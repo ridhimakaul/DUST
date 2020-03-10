@@ -179,7 +179,7 @@ type, abstract, extends(c_elem) :: c_pot_elem
   !> Panel width (= strip width)
   real(wp)              :: dy
   !> Element indices in the component%strip_elem array
-  type(t_elem_p), allocatable :: stripe_elem(:)
+  type(t_pot_elem_p), allocatable :: stripe_elem(:)
 
   contains
 

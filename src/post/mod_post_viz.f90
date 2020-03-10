@@ -81,7 +81,7 @@ use mod_geometry, only: &
 
 use mod_geo_postpro, only: &
   load_components_postpro, update_points_postpro, prepare_geometry_postpro, &
-  expand_actdisk_postpro
+  join_elements
 
 use mod_tecplot_out, only: &
   tec_out_viz ! , tec_out_probes, tec_out_box, tec_out_loads
@@ -229,7 +229,7 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
     ! Move the points
     call update_points_postpro(comps, points, refs_R, refs_off)
     !expand the actuator disks
-    call expand_actdisk_postpro(comps, points, points_exp, elems)
+    call join_elements(comps, points, points_exp, elems)
     if(average) then
       if( .not. allocated(points_ave)) then
         allocate(points_ave(size(points_exp,1),size(points_exp,2)))

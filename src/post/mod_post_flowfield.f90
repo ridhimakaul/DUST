@@ -65,7 +65,7 @@ use mod_aeroel, only: &
   t_elem_p 
 
 
-use mod_wake, only: &
+use mod_wake_vars, only: &
   t_wake
 
 use mod_hdf5_io, only: &

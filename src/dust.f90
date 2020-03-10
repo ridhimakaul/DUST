@@ -85,9 +85,6 @@ use mod_liftlin, only: &
 !solve_liftlin_newton, &
 !solve_liftlin_optim_regul
 
-use mod_actuatordisk, only: &
- update_actdisk
-
 use mod_vortline, only: &
  initialize_vortline
 
@@ -117,9 +114,12 @@ use mod_parse, only: &
   getstr, getlogical, getreal, getint, getrealarray, getintarray, &
   ignoredParameters, finalizeParameters
 
+use mod_wake_vars, only: &
+  t_wake
+
 use mod_wake, only: &
-  t_wake, initialize_wake, update_wake, &
-  prepare_wake, load_wake, complete_wake, destroy_wake
+  initialize_wake, update_wake, &
+  prepare_wake, set_kutta_wake, load_wake, complete_wake, destroy_wake
 
 use mod_vtk_out, only: &
   vtk_out_bin
@@ -176,8 +176,6 @@ type(t_expl_elem_p), allocatable :: elems_expl(:)
 !> Only the lifting line elements
 !type(t_expl_elem_p), allocatable :: elems_ll(:)
 type(t_liftlin_p), allocatable :: elems_ll(:)
-!> Only the actuator disk elements
-type(t_expl_elem_p), allocatable :: elems_ad(:)
 !> All the elements (panels+ll)
 type(t_pot_elem_p), allocatable :: elems_tot(:)
 !> Geometry
@@ -360,6 +358,10 @@ call prms%CreateRealOption('PenetrationAvoidanceElementRadius', &
      'Element impact radius for penetration avoidance','1.5')
 call prms%CreateLogicalOption('ViscosityEffects','Simulate viscosity &
                                                               & effects','F')
+call prms%CreateLogicalOption('LESeparation','Simulate leading edge &
+                                                  & separation effects','F')
+call prms%CreateRealOption('LESeparationTol','Leading edge  separation &
+                            &tolerance','0.2')
 call prms%CreateLogicalOption('ParticlesRedistribution','Employ particles &
                                                         &redistribution','F')
 call prms%CreateIntOption('OctreeLevelSolid','Level at which the panels &
@@ -448,7 +450,7 @@ call printout(nl//'====== Geometry Creation ======')
 t0 = dust_time()
 target_file = trim(sim_param%basename)//'_geo.h5'
 call create_geometry(sim_param%GeometryFile, sim_param%ReferenceFile, &
-                     input_file_name, geo, te, elems, elems_expl, elems_ad, &
+                     input_file_name, geo, te, elems, elems_expl, &
                      elems_ll, elems_tot, airfoil_data, target_file, run_id)
 
 t1 = dust_time()
@@ -576,7 +578,6 @@ do it = 1,nstep
   call prepare_wake(wake, elems_tot, octree)
  
   call update_liftlin(elems_ll,linsys)
-  call update_actdisk(elems_ad,linsys)
 
   !debug geometry printing
   if((sim_param%debug_level .ge. 16).and.time_2_debug_out)&
@@ -639,11 +640,11 @@ do it = 1,nstep
   !------ Update the explicit part ------  % v-----implicit elems: p,v
   if ( size(elems_ll) .gt. 0 ) then
    if ( trim(sim_param%llSolver) .eq. 'GammaMethod' ) then ! Gamma-method
-    call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
-            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
+    call solve_liftlin(elems_ll, elems_tot, elems , &
+            wake%pan_p, wake%vort_p, airfoil_data, it)
    elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
-    call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
-            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
+    call solve_liftlin_piszkin(elems_ll, elems_tot, elems , &
+            wake%pan_p, wake%vort_p, airfoil_data, it,&
              al_kernel )
    else
     call error('dust','dust',' Wrong string for LLsolver. &
@@ -691,7 +692,7 @@ do it = 1,nstep
       select type( el => elems(i_el)%p ) 
         class is(t_vortlatt)
           ! compute vel at 1/4 chord (some approx, see the comments in the fcn)
-          call el%get_vel_ctr_pt( elems_tot, (/ wake%pan_p, wake%rin_p/) )
+          call el%get_vel_ctr_pt( elems_tot, wake%pan_p )
           ! compute dforce using AVL formula
           call el%compute_dforce_jukowski()
           ! update the pressure field, p = df.n / area
@@ -703,45 +704,8 @@ do it = 1,nstep
     end do
   endif
 
-  ! Explicit elements:
-  ! - liftlin: _pres and _dforce computed in solve_liftin()
-  ! - actdisk: avg delta_pressure and force computed here,
-  !            to include thier effects in postpro (e.g. integral loads)
-!$omp parallel do private(i_el)
-  do i_el = 1 , size(elems_ad)
-!   call elems_ad(i_el)%p%compute_pres(sim_param)
-    call elems_ad(i_el)%p%compute_pres( &     ! update surf_vel field too
-             geo%refs( geo%components(elems_ad(i_el)%p%comp_id)%ref_id )%R_g)
-    call elems_ad(i_el)%p%compute_dforce()
-  end do
-!$omp end parallel do
-
-  ! pres_IE +++++
-  !!if ( it .gt. 1 ) then
-  !!  do i_el = 1 , geo%nSurfPan
-  !!    select type ( el => elems(geo%idSurfPan(i_el))%p ) ; class is ( t_surfpan )
-  !!     ! check UHLMAN's EQN -----
-  !!     el%pres = &
-  !!      linsys%res_pres(i_el) - 0.5*sim_param%rho_inf * norm2(el%surf_vel)**2.0_wp 
-! !!     el%pres = &
-! !!      surfpan_H_IE(i_el) - 0.5*sim_param%rho_inf * norm2(el%surf_vel)**2.0_wp + &
-! !!         sim_param%rho_inf * sum(el%surf_vel*el%ub)
-  !!     ! check UHLMAN's EQN -----
-  !!    end select
-  !!  end do
-  !!  
-
-  !!else
-  !!  do i_el = 1 , geo%nSurfPan
-  !!    select type ( el => elems(geo%idSurfPan(i_el))%p ) ; class is ( t_surfpan )
-  !!     el%pres = 0.0_wp
-  !!    end select
-  !!  end do
-  !!end if
-
-
-  ! pres_IE +++++
-
+  !----- Set the intensity of the first wake panels -----
+  call set_kutta_wake(wake)
 
   !----- Print the results -----
   if(time_2_out)  then
@@ -913,6 +877,8 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
     sim_param%pa_elrad_mult = getreal(prms,'PenetrationAvoidanceElementRadius')
   endif
   sim_param%use_ve = getlogical(prms, 'ViscosityEffects')
+  sim_param%use_lesep = getlogical(prms, 'LESeparation')
+  sim_param%lesep_tol = getreal(prms, 'LESeparationTol')
   !Lifting line elements
   sim_param%llSolver                        = getstr(    prms, 'LLsolver')
   sim_param%llReynoldsCorrections           = getlogical(prms, 'LLreynoldsCorrections')

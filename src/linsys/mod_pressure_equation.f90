@@ -72,7 +72,7 @@ use mod_linsys_vars, only: t_linsys
 use mod_geometry, only: &
   t_geo
 
-use mod_wake, only: &
+use mod_wake_vars, only: &
   t_wake
 
 !----------------------------------------------------------------------
@@ -141,7 +141,7 @@ subroutine assemble_pressure_sys(linsys, geo, elems, wake)
  type(t_wake), intent(in) ::  wake
 
  integer :: ie, ip, iw, p1, p2, inext, is
- integer :: ipp(4) , iww(4), ntot
+ integer :: ipp(4) , iww(4), ntot, p_ids(4)
  real(wp) :: elcen(3), dist(3), dist2(3)
  real(wp) :: Pinf, rhoinf, uinf(3)
 
@@ -201,56 +201,39 @@ subroutine assemble_pressure_sys(linsys, geo, elems, wake)
   enddo
 !$omp end parallel do
 
-!$omp parallel do private(ie, iw, dist, dist2, p1, p2, ipp, iww,ip, is, inext, elcen) schedule(dynamic, 64) 
+!TODO: why these two loops are not merged?
+
+!$omp parallel do private(ie, iw, dist, dist2, p1, p2, ipp, iww,ip, is, inext, elcen, p_ids) schedule(dynamic, 64) 
   do ie = 1 , geo%nSurfpan
     elcen = elems( geo%idSurfpan(ie) )%p%cen
     ! (c.2) line elements ( end_vorts )
-    do iw = 1 , wake%n_pan_stripes
-      if( associated( wake%end_vorts(iw)%mag ) ) then
-        dist  = wake%end_vorts(iw)%ver(:,1) - elcen 
-        dist2 = wake%end_vorts(iw)%ver(:,2) - elcen
+    do iw = 1 , size(wake%line_vorts_p)
+        dist  = wake%line_vorts_p(iw)%p%ver(:,1) - elcen 
+        dist2 = wake%line_vorts_p(iw)%p%ver(:,2) - elcen
         linsys%b_pres(ie) = linsys%b_pres(ie) - &
-          0.5_wp * wake%end_vorts(iw)%mag * sum( wake%end_vorts(iw)%edge_vec * &
-               ( cross(dist , wake%end_vorts(iw)%ver_vel(:,1) ) /(norm2(dist )**3.0_wp) + &
-                 cross(dist2, wake%end_vorts(iw)%ver_vel(:,2) ) /(norm2(dist2)**3.0_wp) ) )  
-      end if
+          0.5_wp * wake%line_vorts_p(iw)%p%mag * &
+            sum( wake%line_vorts_p(iw)%p%edge_vec * &
+               ( cross(dist , wake%line_vorts_p(iw)%p%ver_vel(:,1) )  &
+                                             /(norm2(dist )**3.0_wp) + &
+                 cross(dist2, wake%line_vorts_p(iw)%p%ver_vel(:,2) ) &
+                                             /(norm2(dist2)**3.0_wp) ) )  
     end do
     ! (c.3) constant surface doublets = vortex rings ( wake_panels )
-    do ip = 1 , wake%pan_wake_len
-      do iw = 1 , wake%n_pan_stripes
- 
-        p1 = wake%i_start_points(1,iw) 
-        p2 = wake%i_start_points(2,iw)
- 
-        ipp = (/ ip , ip , ip+1, ip+1 /)
-        iww = (/ p1 , p2 , p2  , p1   /)
- 
-        do is = 1 , wake%wake_panels(iw,ip)%n_ver ! do is = 1 , 4 
-          
-          inext = mod(is,wake%wake_panels(iw,ip)%n_ver) + 1 
-          dist  = wake%wake_panels(iw,ip)%ver(:,is   ) - elcen 
-          dist2 = wake%wake_panels(iw,ip)%ver(:,inext) - elcen
-          
-          linsys%b_pres(ie) = linsys%b_pres(ie) - &
-            0.5_wp * wake%wake_panels(iw,ip)%mag * sum( wake%wake_panels(iw,ip)%edge_vec(:,is) * &
-                 ( cross(dist , wake%pan_w_vel(:,iww(is   ),ipp(is   )) ) /(norm2(dist )**3.0_wp) + &
-                   cross(dist2, wake%pan_w_vel(:,iww(inext),ipp(inext)) ) /(norm2(dist2)**3.0_wp) ) )   
-!           ! old ----
-!           0.5_wp * wake%end_vorts(iw)%mag * sum( wake%wake_panels(iw2,iw)%edge_vec(:,is) * &
-!                ( cross(dist , wake%wake_panels(iw2,iw)%ver_vel(:,is   ) ) /(norm2(dist )**3.0_wp) + &
-!                  cross(dist2, wake%wake_panels(iw2,iw)%ver_vel(:,inext) ) /(norm2(dist2)**3.0_wp) ) )  
-!                ( cross(dist , wake%pan_w_vel(:,iw2  , ) ) /(norm2(dist )**3.0_wp) + &
-!                  cross(dist2, wake%pan_w_vel(:,iw2+1, ) ) /(norm2(dist2)**3.0_wp) ) )  
-!           ! old ----
-          
-        end do 
-      end do
-    end do
-    ! (c.4) rings from actuator disks
-    ! TODO: ...
-
-    ! (d) viscous effects
-    ! TODO: to be implemented
+    do ip = 1, size(wake%pan_p)
+      p_ids = wake%panels(wake%pan_p(ip)%p%id)%points_id
+      do is = 1,4 !vertices
+        inext = mod(is,4) + 1
+        dist  = wake%pan_p(ip)%p%ver(:,is   ) - elcen 
+        dist2 = wake%pan_p(ip)%p%ver(:,inext) - elcen
+  linsys%b_pres(ie) = linsys%b_pres(ie) - &
+          0.5_wp * wake%pan_p(ip)%p%mag * &
+          sum( wake%pan_p(ip)%p%edge_vec(:,is) * &
+            ( cross(dist , wake%pan_points_vel(:,p_ids(is))) &
+                /(norm2(dist )**3.0_wp) + &
+              cross(dist2, wake%pan_points_vel(:,p_ids(inext))) &
+                /(norm2(dist2)**3.0_wp) ) )   
+      enddo !is vertices
+    enddo !ip wake panels
 
   end do
 !$omp end parallel do
@@ -262,7 +245,7 @@ subroutine assemble_pressure_sys(linsys, geo, elems, wake)
   !> (a.2) trick of setting B_inf = P_inf + 0.5 * rhoinf * uinf^2 = 0 ===
   ! with the proper value of dPres to be subtracted and added to the Pressure
   ! field.
-  linsys%b_pres = linsys%b_pres + 0.0    ! <- useless line!
+  !linsys%b_pres = linsys%b_pres + 0.0    ! <- useless line!
   ! ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ !
   ! END Assemble the RHS of the linear system for the Bernoulli polynomial !
   ! ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ !

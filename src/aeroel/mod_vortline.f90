@@ -83,6 +83,10 @@ public :: t_vortline, initialize_vortline
 
 !----------------------------------------------------------------------
 
+type :: t_vortline_p
+  class(t_vortline), pointer :: p
+end type
+
 type, extends(c_vort_elem) :: t_vortline
   real(wp) :: ver(3,2)
   real(wp) :: ver_vel(3,2)

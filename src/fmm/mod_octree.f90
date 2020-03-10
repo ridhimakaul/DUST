@@ -65,6 +65,9 @@ use mod_aeroel, only: &
 use mod_vortpart, only: &
   t_vortpart, t_vortpart_p
 
+use mod_vortline, only: &
+  t_vortline_p
+
 use mod_multipole, only: &
   t_multipole, t_polyexp, t_ker_der, set_multipole_param
 
@@ -996,8 +999,8 @@ end subroutine sort_particles
 !----------------------------------------------------------------------
 
 !> Calculate the multipole and local expansion in all the cells
-subroutine calculate_multipole(part,octree)
- type(t_vortpart_p), intent(in), target :: part(:)
+subroutine calculate_multipole(octree)
+ !type(t_vortpart_p), intent(in), target :: part(:)
  type(t_octree), intent(inout) :: octree
 
  integer :: i, j, k, lv, l, child, il
@@ -1133,13 +1136,12 @@ end subroutine calculate_multipole
 
 !> Apply the local expansion and calculate interaction, and also calculate
 !! the interaction from other elements (not particles)
-subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
+subroutine apply_multipole(part,octree, elem, wpan, wvort)
  type(t_vortpart_p), intent(in), target :: part(:)
  type(t_octree), intent(inout) :: octree
  type(t_pot_elem_p), intent(in) :: elem(:)
  type(t_pot_elem_p), intent(in) :: wpan(:)
- type(t_pot_elem_p), intent(in) :: wrin(:)
- class(c_elem), intent(in) :: wvort(:)
+ class(t_vortline_p), intent(in) :: wvort(:)
 
  integer :: i, j, k, lv, ip, ipp, m, ie, iln
  real(wp) :: Rnorm2, vel(3), pos(3), v(3), stretch(3), str(3), alpha(3), dir(3)
@@ -1321,15 +1323,9 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
         vel = vel + v/(4*pi)
       enddo
 
-      ! calculate the influence of the wake rings
-      do ie=1,size(wrin)
-        call wrin(ie)%p%compute_vel(pos, sim_param%u_inf, v)
-        vel = vel+ v/(4*pi)
-      enddo
-
       !calculate the influence of the end vortex
       do ie=1,size(wvort)
-        call wvort(ie)%compute_vel(pos, sim_param%u_inf, v)
+        call wvort(ie)%p%compute_vel(pos, sim_param%u_inf, v)
         vel = vel+ v/(4*pi)
       enddo
       
@@ -1340,28 +1336,26 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
 
       !> Vortex stretching
       stretch_elem = 0.0_wp
-      ! Influence of the body elements
-      do ie=1,size(elem)
-        call elem(ie)%p%compute_grad(pos, sim_param%u_inf, grad_elem)
-        stretch_elem = stretch_elem + & 
-            matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
-      enddo
-      ! Influence of the wake panels
-      do ie=1,size(wpan)
-        call wpan(ie)%p%compute_grad(pos, sim_param%u_inf, grad_elem)
-        stretch_elem = stretch_elem + & 
-            matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
-      enddo
-      ! Influence of the end vortex
-      do ie=1,size(wvort)
-        call wvort(ie)%compute_grad(pos, sim_param%u_inf, grad_elem)
-        stretch_elem = stretch_elem + & 
-            matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
-      enddo
-
-!     ! debug ---
-!     write(*,*) ' stretch, stretch_elem : ' , stretch, stretch_elem
-!     ! debug ---
+      if(sim_param%use_vs ) then
+        ! Influence of the body elements
+        do ie=1,size(elem)
+          call elem(ie)%p%compute_grad(pos, sim_param%u_inf, grad_elem)
+          stretch_elem = stretch_elem + & 
+              matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
+        enddo
+        ! Influence of the wake panels
+        do ie=1,size(wpan)
+          call wpan(ie)%p%compute_grad(pos, sim_param%u_inf, grad_elem)
+          stretch_elem = stretch_elem + & 
+              matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
+        enddo
+        ! Influence of the end vortex
+        do ie=1,size(wvort)
+          call wvort(ie)%p%compute_grad(pos, sim_param%u_inf, grad_elem)
+          stretch_elem = stretch_elem + & 
+              matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
+        enddo
+      endif
 
       !evolve the position in time
       if(sim_param%use_vs .or. sim_param%use_vd) then

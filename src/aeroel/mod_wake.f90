@@ -59,9 +59,6 @@ use mod_handling, only: &
 use mod_geometry, only: &
   t_geo, t_tedge, calc_geo_data_pan, calc_node_vel
 
-!use mod_aero_elements, only: &
-!  c_elem, t_elem_p
-
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
@@ -80,9 +77,6 @@ use mod_vortline, only: &
 
 use mod_vortpart, only: &
   t_vortpart, t_vortpart_p
-
-use mod_actuatordisk, only: &
-  t_actdisk
 
 use mod_hdf5_io, only: &
    h5loc, &
@@ -104,171 +98,25 @@ use mod_octree, only: &
 
 !$ use omp_lib, only: &
 !$   omp_get_thread_num, omp_get_num_threads
+
+use mod_wake_vars, only: &
+  t_wake, add_panel, remove_panel, add_point, remove_point, add_to_list, &
+  remove_from_list, purge_free, add_line, remove_line
+
+use mod_le_separation, only: &
+  identify_le_seplines, generate_le_separation, generate_le_panels, &
+  join_le_te
 !----------------------------------------------------------------------
 
 implicit none
 
-public :: t_wake, initialize_wake, update_wake, &
-          prepare_wake, complete_wake, load_wake, destroy_wake
+public :: initialize_wake, update_wake, &
+          prepare_wake, complete_wake, set_kutta_wake, load_wake, destroy_wake
 
 private
 
-
-!> Type containing wake panels information
-type :: t_wake
-
- !> Number of maximum streamwise panels
- integer :: nmax_pan
-
- !> Number of maximum "rows" of disks
- integer :: nmax_rin
-
- !> Number of actual streamwise panels
- integer :: pan_wake_len
-
- !> Actual number of rings in the ring wake
- integer :: rin_wake_len
-
- !> Number of wake stripes ("spanwise" panels)
- integer :: n_pan_stripes
-
- !> Number of wake points in the "spanwise" direction
- integer :: n_pan_points
-
- !> Number of generating disks
- integer :: ndisks
-
- !> Number of points for each "row"
- integer :: np_row
-
- !> Pointer and index of the 2 generating elements of the panel wake
- !! (2 x n_pan_stripes)
- type(t_pot_elem_p), allocatable :: pan_gen_elems(:,:)
- integer, allocatable :: pan_gen_elems_id(:,:)
-
- !> Generating actuator disk elements
- type(t_pot_elem_p), allocatable :: rin_gen_elems(:)
-
- !> Index of the 2 generating points of each wake point
- !! (2 x n_pan_points)
- integer, allocatable :: pan_gen_points(:,:)
-
- !> Direction of the wake at the trailing edge
- !! (3xn_pan_points)
- real(wp), allocatable :: pan_gen_dir(:,:)
-
- !> Reference frame of the generating points (id)
- !! (n_pan_points)
- integer, allocatable :: pan_gen_ref(:)
-
- !> Individual scaling of the firs element of the wake
- real(wp), allocatable :: pan_gen_scaling(:)
-
- !> Panels neighbours in wake numbering
- integer, allocatable :: pan_neigh(:,:)
-
- !> Relative orientation of neighbours
- integer, allocatable :: pan_neigh_o(:,:)
-
- !> Index in the stripes of end elements in panel wake
- integer, allocatable :: pan_i_ends(:)
-
- !> Index of the joined trailing edges
- integer, allocatable :: joined_tes(:,:,:)
-
- !> Wake starting points: calculated from the 2 (or 1) starting points of the
- !! geometry possibly moved
- real(wp), allocatable :: w_start_points(:,:)
-
- !> Index of the 2 wake starting points for each wake stripe
- !! (2 x n_pan_stripes)
- integer, allocatable :: i_start_points(:,:)
-
- !> Points of the wake, in a structured way
- !! (3 x n_pan_points x npan+1)
- real(wp), allocatable :: pan_w_points(:,:,:)
- !> Velocities of the wake panels
- !! (3 x n_pan_points x npan+1) !!!! now used for rotational effects on pressure !!!!
- real(wp), allocatable :: pan_w_vel(:,:,:)
-
- !> Relative velocity ( u_inf - ub ) of the nodes at the TE
- !! (3 x n_pan_points)
- !! used to determine the first prescribed panel of the wake
- real(wp), allocatable :: w_vel_te(:,:)
-
- !> Velocity at the nodes of the wake. For output only
- !! (3 x n_pan_points x npan+1)
- real(wp), allocatable :: w_vel(:,:,:)
-
- !> elements of the panels
- type(t_vortlatt), allocatable :: wake_panels(:,:)
-
- !> Ring elements
- type(t_actdisk), allocatable :: wake_rings(:,:)
-
- !> end vortices
- type(t_vortline), allocatable :: end_vorts(:)
-
- !> doublets intensities
- real(wp), allocatable :: pan_idou(:,:)
-
- !> vortex intensities
- real(wp), allocatable :: rin_idou(:,:)
-
- !> pointer to the wake elements to be passed to the linsys
- !! solver
- type(t_pot_elem_p), allocatable :: pan_p(:)
-
- !> pointer to the wake elements to be passed to the linsys
- !! solver
- type(t_pot_elem_p), allocatable :: rin_p(:)
-
-
- !! Particles data
-
- !> Maximum number of particles
- integer :: nmax_prt
-
- !> Actual number of particles
- integer :: n_prt
-
- !> Wake particles
- type(t_vortpart), allocatable :: wake_parts(:)
-
- !> Magnitude of particles vorticity
- real(wp), allocatable :: prt_ivort(:)
-
- !> Rate of change of the particles vorticity
- real(wp), allocatable :: prt_vortevol(:,:)
-
- !> Velocity of the particles !!!! now used for rotational effects on pressure !!!!
- !real(wp), allocatable :: prt_vel(:,:)
-
- !> Wake particles pointer
- type(t_vortpart_p), allocatable :: part_p(:)
-
- !> Bounding box
- real(wp) :: part_box_min(3), part_box_max(3)
-
- type(t_vort_elem_p), allocatable :: vort_p(:)
-
- !> Last vortex intensity from removed panels
- real(wp), allocatable :: last_pan_idou(:)
-
- !> Last vortex intensity from removed panels
- real(wp), allocatable :: end_pan_idou(:)
-
- !> Are the panels full? (and so need to produce particles...)
- logical :: full_panels=.false.
-
- !> Are the rings full? (and so need to produce particles...)
- logical :: full_rings=.false.
-
-end type
-
 !module variables to share among the different subroutines
  real(wp), allocatable :: points_end(:,:)
- real(wp), allocatable :: points_end_ring(:,:)
 
 !> Class to change methods from different wake implementations
 type, abstract :: c_wake_mov
@@ -316,13 +164,7 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
  integer, intent(in) :: nrings
  integer, intent(in) :: nparts
 
- integer :: iw, ip, nsides
- integer :: ic, nad, ie, npt, id, ir, nend
- integer :: p1, p2
- real(wp) :: dist(3) , vel_te(3)
-
-! real(wp) , parameter :: te_min_v = 1.0_wp ! hard-coded
-! replaced with sim_param%min_vel_at_te
+ integer  :: iw, ip, ie, nend, p1, p2
 
   if (sim_param%rigid_wake) then
     allocate(t_rigid_wake::wake_movement)
@@ -333,6 +175,7 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
   wake%nmax_pan = npan
   wake%n_pan_stripes = size(te%e,2)
   wake%n_pan_points  = size(te%i,2)
+  !Trailing edge variables
   allocate(wake%pan_gen_elems(2,wake%n_pan_stripes))
   allocate(wake%pan_gen_elems_id(2,wake%n_pan_stripes))
   allocate(wake%pan_gen_points(2,wake%n_pan_points))
@@ -343,84 +186,37 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
   allocate(wake%i_start_points(2,wake%n_pan_stripes))
   allocate(wake%pan_neigh(2,wake%n_pan_stripes))
   allocate(wake%pan_neigh_o(2,wake%n_pan_stripes))
-  allocate(wake%pan_w_points(3,wake%n_pan_points,npan+1))
-  allocate(wake%pan_w_vel(   3,wake%n_pan_points,npan+1))
-  allocate(wake%w_vel(3,wake%n_pan_points,npan+1))
-  allocate(wake%wake_panels(wake%n_pan_stripes,npan))
-  allocate(wake%end_vorts(wake%n_pan_stripes))
-  allocate(wake%pan_idou(wake%n_pan_stripes,npan))
-
-  !ring wake: count the number of actuator disks and points
-  nad = 0; npt = 0;
-  do ic = 1, size(geo%components)
-    if(geo%components(ic)%comp_el_type(1:1) .eq. 'a') then
-      nad = nad + geo%components(ic)%nelems
-      do ie = 1, size(geo%components(ic)%el)
-        npt = npt + geo%components(ic)%el(ie)%n_ver
-      enddo
-    endif
-  enddo
-  !ring wake: set and allocate all the relevant variables
-  wake%nmax_rin = nrings
-  wake%ndisks = nad
-  wake%np_row = npt
-  allocate(wake%rin_gen_elems(wake%ndisks))
-  allocate(wake%wake_rings(wake%ndisks,wake%nmax_rin))
-  allocate(wake%rin_idou(wake%ndisks,wake%nmax_rin))
-
-  !panel wake: Associate for each panel the relevant intensity 
-  ! and allocate all the relevant fields
-  nsides = 4
-  do ip = 1,npan
-    do iw=1,wake%n_pan_stripes
-     wake%wake_panels(iw,ip)%mag => wake%pan_idou(iw,ip)
-     wake%wake_panels(iw,ip)%n_ver = nsides
-     allocate(wake%wake_panels(iw,ip)%ver(3,nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_vec(3,nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_len(nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_uni(3,nsides))
-    enddo
-  enddo
-
-  !ring wake: associate the generating elements
-  id = 1
-  do ic = 1, size(geo%components)
-    if(geo%components(ic)%comp_el_type(1:1) .eq. 'a') then
-      do ie = 1,size(geo%components(ic)%el)
-        wake%rin_gen_elems(id)%p => geo%components(ic)%el(ie)
-        id = id+1
-      enddo
-    endif
-  enddo
   
-  !ring wake: allocate the relevant fields of each ring
-  do id = 1,wake%ndisks
-    do ir = 1,wake%nmax_rin
-      wake%wake_rings(id,ir)%mag => wake%rin_idou(id,ir)
-      nsides = wake%rin_gen_elems(id)%p%n_ver
-      wake%wake_rings(id,ir)%n_ver = nsides
-      allocate(wake%wake_rings(id,ir)%ver(3,nsides))
-      allocate(wake%wake_rings(id,ir)%edge_vec(3,nsides))
-      allocate(wake%wake_rings(id,ir)%edge_len(nsides))
-      allocate(wake%wake_rings(id,ir)%edge_uni(3,nsides))
-    enddo
-    wake%wake_rings(id,:)%moving = wake%rin_gen_elems(id)%p%moving
+  !Panel wake variables
+  !start by allocating all necessary for the standard panel wake,
+  !can be expanded
+  allocate(wake%pan_points(3,wake%n_pan_points*(npan+1)))
+  allocate(wake%pan_points_vel(3,wake%n_pan_points*(npan+1)))
+  allocate(wake%free_pan_points(wake%n_pan_points*(npan+1)))
+  allocate(wake%panels(wake%n_pan_stripes*npan))
+  allocate(wake%trailing_panels_p(wake%n_pan_stripes))
+  ! at the beginning all the panels are free, and there are no panels
+  do ip = 1,wake%n_pan_stripes*npan
+    wake%panels(ip)%free = .true.
   enddo
-  !Starting length of the ring wake is
-  wake%rin_wake_len = 0
-  allocate(wake%rin_p(0))
+  wake%free_pan_points = .true.
+  wake%n_pan = 0
+  wake%n_points = 0
+  wake%i_start_point = 1
+  wake%i_start_linvort = 1
+  wake%i_start_pan = 1
+  allocate(wake%panels_p(0))
+  allocate(wake%free_upd_pan_points(0))
+  allocate(wake%fix_upd_pan_points(wake%n_pan_points))
 
-  !panel wake: set the generating elements and points from the trailing edge
+  !Line vortices
+  allocate(wake%line_vorts(wake%n_pan_stripes))
+  wake%line_vorts%free=.true.
+  allocate(wake%line_vorts_p(0))
+  wake%n_line_vorts = 0
+
+  !panel wake: set the trailing edge variables
   wake%pan_gen_elems  = te%e
-  !do iw=1,size(te%e,2)
-  !!TODO: consider shifting the whole t.e. to c_pot_elem to avoid this nightmare
-  !select type(el => te%e(1,iw)%p); class is(c_pot_elem)
-  !  wake%gen_elems(1,iw)%p => el
-  !end select
-  !select type(el => te%e(2,iw)%p); class is(c_pot_elem)
-  !  wake%gen_elems(2,iw)%p => el
-  !end select
-  !enddo
   wake%pan_gen_points = te%i
   wake%pan_gen_dir = te%t
   wake%pan_gen_ref = te%ref
@@ -439,10 +235,9 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
     if(any(wake%pan_neigh(:,iw).eq.0)) nend = nend+1
   enddo
   
-  if (sim_param%join_te) then
+  if (sim_param%join_te .or. sim_param%use_lesep) then
     !Store the indices of the ends of the panel wakes
     allocate(wake%pan_i_ends(nend))
-    allocate(wake%joined_tes(2,nend,npan+1)); wake%joined_tes = 0
     ie = 1
     do iw=1,wake%n_pan_stripes
       if(any(wake%pan_neigh(:,iw).eq.0)) then
@@ -452,72 +247,33 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
     enddo
   endif
 
-  wake%pan_idou = 0.0_wp
-  wake%rin_idou = 0.0_wp
+  
+
+  !initialize the first fixed points at t.e., in set first points
+  !will be pushed forward one row
+  do ip=1,wake%n_pan_points
+    call add_point(wake, wake%w_start_points(:,ip), &
+                  (/0.0_wp, 0.0_wp, 0.0_wp/), wake%fix_upd_pan_points(ip))
+  enddo
+
+  allocate(wake%pan_p(0))
+   
+  !If using leading edge separation, identify now the potential separation
+  !lines
+  if(sim_param%use_lesep) call identify_le_seplines(geo, te, wake)
   
   !panel wake: The whole first line of (implicit) panels is initialized 
   !here to be used during linear system initialization
+  call set_first_points(wake, geo, .true.)
 
-  !the first line of points is calculated from the mesh points
-  wake%w_start_points = 0.5_wp * (geo%points(:,wake%pan_gen_points(1,:)) + &
-                                  geo%points(:,wake%pan_gen_points(2,:)))
-  wake%pan_w_points(:,:,1) = wake%w_start_points
-  wake%pan_w_vel(   :,:,:) = 0.0_wp 
-
-  !Second row of points: first row + 0.3*|uinf|*t with t = R*t0
-  do ip=1,wake%n_pan_points
-!   dist = matmul(geo%refs(wake%pan_gen_ref(ip))%R_g,wake%pan_gen_dir(:,ip))
-    call calc_node_vel( wake%w_start_points(:,ip), &
-            geo%refs(wake%pan_gen_ref(ip))%G_g, &
-            geo%refs(wake%pan_gen_ref(ip))%f_g, &
-            vel_te )
-    if ( norm2(sim_param%u_inf-vel_te) .gt. sim_param%min_vel_at_te ) then
-
-      dist = matmul(geo%refs(wake%pan_gen_ref(ip))%R_g,wake%pan_gen_dir(:,ip))
-
-      wake%pan_w_points(:,ip,2) = wake%pan_w_points(:,ip,1) +  &
-                  dist*wake%pan_gen_scaling(ip)* &
-                  norm2(sim_param%u_inf-vel_te)*sim_param%dt / norm2(dist)
-  ! normalisation occurs here! --------------------------------------^
-
-    else
-
-      dist = matmul(geo%refs(wake%pan_gen_ref(ip))%R_g,wake%pan_gen_dir(:,ip))
-
-      wake%pan_w_points(:,ip,2) = wake%pan_w_points(:,ip,1) +  &
-                  dist*wake%pan_gen_scaling(ip) * & ! next line may be commented
-                  sim_param%min_vel_at_te*sim_param%dt
-    end if
-
-  enddo
-
-  !Starting length of the panel wake is 1
-  wake%pan_wake_len = 1
-  
-  !Associate the first implicit row
-  allocate(wake%pan_p(wake%n_pan_stripes))
-  do iw = 1,wake%n_pan_stripes
-    wake%wake_panels(iw,:)%moving = geo%refs(wake%pan_gen_ref(iw))%moving
-    wake%pan_p(iw)%p => wake%wake_panels(iw,1)
-  enddo
-
-  !set the end vortexes to null
-  do iw = 1,wake%n_pan_stripes
-    wake%end_vorts(iw)%mag => null()
-  enddo
-  
-  ! Calculate geometrical quantities of first row
-  do iw = 1,wake%n_pan_stripes
+  !Set the geometrical quantities of the first (implicit) panels set
+  do iw = 1,wake%n_pan
+    !accessing directly since they should be the first and only
     p1 = wake%i_start_points(1,iw)
     p2 = wake%i_start_points(2,iw)
-    call wake%wake_panels(iw,1)%calc_geo_data( &
-         reshape((/wake%pan_w_points(:,p1,1),   wake%pan_w_points(:,p2,1), &
-                   wake%pan_w_points(:,p2,1+1), wake%pan_w_points(:,p1,1+1)/),&
-                                                                   (/3,4/)))
+    call wake%panels(iw)%calc_geo_data &
+                      (wake%pan_points(:,wake%panels(iw)%points_id))
   enddo
-
-  if (sim_param%join_te) call join_first_panels(wake,sim_param%join_te_factor)
-
 
   !Particles
   wake%nmax_prt = nparts
@@ -532,11 +288,8 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
   wake%part_box_max = sim_param%particles_box_max
 
   allocate(wake%vort_p(0))
-  allocate(wake%last_pan_idou(wake%n_pan_stripes))
-  allocate(wake%end_pan_idou(wake%n_pan_stripes))
-  wake%last_pan_idou = 0.0_wp
-
-  wake%full_panels = .false.
+  !=allocate(wake%last_pan_idou(wake%n_pan_stripes))
+  !=wake%last_pan_idou = 0.0_wp
 
 end subroutine initialize_wake
 
@@ -549,130 +302,172 @@ subroutine destroy_wake(wake)
  !dummy to avoid compiler warnings
  wake%nmax_pan = -1
  if(allocated(points_end)) deallocate(points_end)
- if(allocated(points_end_ring)) deallocate(points_end_ring)
 
 end subroutine
 
 !----------------------------------------------------------------------
 
 !> Load the wake panels solution from a previous result
+!!
+!!HIC SUNT LEONES
+!!Need to rewrite all
 subroutine load_wake(filename, wake, elems)
  character(len=*), intent(in) :: filename
  type(t_wake), intent(inout), target :: wake
  type(t_pot_elem_p), intent(inout) :: elems(:)
 
  integer(h5loc) :: floc, gloc
- real(wp), allocatable :: wpoints(:,:,:), wvels(:,:,:), wvort(:,:)
+ real(wp), allocatable :: wpoints(:,:), wvels(:,:), wvort(:)
+ integer, allocatable  :: wpan_conn(:,:), wpan_age(:), wpan_neigh(:,:)
+ integer, allocatable  :: wpan_first(:), wpoints_fix(:)
+ integer, allocatable  :: wpoints_key(:), wpan_key(:)
+ integer,allocatable :: wpan_deployed(:), wpoints_deployed(:)
  real(wp), allocatable :: vppoints(:,:), vpvort(:,:) , vpvels(:,:)
- integer, allocatable :: start_points(:,:)
  integer, allocatable :: conn_pe(:)
- integer :: ipan, iw, p1, p2, ipt
- integer :: id, ir, ip, np
+ integer :: ipan, iw, p1, p2, ipt, j
+ integer :: id, ir, ip, np, il, points_id(4)
+ real(wp), allocatable :: line_points(:,:,:), line_vels(:,:,:), line_mags(:)
+ integer, allocatable :: line_lid(:)
+ character, allocatable :: line_ltype(:)
  character(len=*), parameter :: this_sub_name = 'load_wake'
-   
+  
+  !First, erease all the present panels and points
+  do ip = 1,size(wake%panels)
+    if(.not. wake%panels(ip)%free) call remove_panel(wake, wake%panels(ip))
+  enddo
+  do ip = 1,size(wake%pan_points,2)
+    if(.not. wake%free_pan_points(ip)) call remove_point(wake, ip)
+  enddo
+  !reset counters
+  wake%i_start_point = 1
+  wake%i_start_linvort = 1
+  wake%i_start_pan = 1
+  !reset the lists
+  deallocate(wake%free_upd_pan_points)
+  allocate(wake%free_upd_pan_points(0))
+
+
   call open_hdf5_file(filename, floc)
 
   !=== Panels ===
   !Read the past results
   call open_hdf5_group(floc, 'PanelWake', gloc)
-
   call read_hdf5_al(wpoints,'WakePoints',gloc)
   call read_hdf5_al(wvels  ,'WakeVels'  ,gloc)
-  call read_hdf5_al(start_points,'StartPoints',gloc)
+  call read_hdf5_al(wpan_conn,'WakePanConn',gloc)
   call read_hdf5_al(wvort,'WakeVort',gloc)
+  call read_hdf5_al(wpan_age,'WakeAge',gloc)
+  call read_hdf5_al(wpan_neigh,'WakeNeigh',gloc)
+  call read_hdf5_al(wpan_first,'WakeFirst',gloc)
+  call read_hdf5_al(wpoints_fix,'WakePointsRigid',gloc)
+  
+  allocate(wpoints_key(0:size(wpoints,2))); wpoints_key(0) = 0
+  allocate(wpan_key(0:size(wpan_conn,2))); wpan_key(0) = 0
 
+  !add all the panels points
+  do ip = 1,size(wpoints,2)
+    call add_point(wake, wpoints(:,ip), wvels(:,ip),id)
+    wpoints_key(ip) = id
+  enddo
+  !all the panel points set to evolve free
+  call add_to_list(wake%free_upd_pan_points, wpoints_key(1:size(wpoints,2)))
+
+  !add all the panels with their points id, and add some values
+  do ip = 1,size(wpan_conn,2)
+    points_id = wpoints_key(wpan_conn(:,ip))
+    call add_panel(wake, points_id, id)
+    wpan_key(ip) = id
+    wake%panels(id)%mag = wvort(ip)
+    wake%panels(id)%age = wpan_age(ip)
+    call wake%panels(id)%calc_geo_data(wake%pan_points(:,points_id))
+  enddo
+
+  !add the panels neighbours
+  do ip = 1,size(wpan_conn,2)
+    id = wpan_key(ip)
+    wake%panels(id)%neigh_id(1) = wpan_key(wpan_neigh(1,ip))
+    wake%panels(id)%neigh_id(2) = wpan_key(wpan_neigh(2,ip))
+    wake%panels(id)%prev_id     = wpan_key(wpan_neigh(3,ip))
+  enddo
+
+  !add the trailing edge panels vector
+  if(size(wpan_first) .ne. wake%n_pan_stripes) call error(this_sub_name, &
+    this_mod_name,'Number of trailing edge panels loaded different from the &
+    &built one, incompatible geometries')
+  do ip=1,wake%n_pan_stripes
+    wake%trailing_panels_p(ip)%p => wake%panels(wpan_key(wpan_first(ip)))
+  enddo
+
+  !get the fixed point list
+  if(size(wpoints_fix) .ne. size(wake%fix_upd_pan_points)) &
+    call error(this_sub_name, this_mod_name,'Number of trailing edge points&
+    & loaded different from the built one, incompatible geometries')
+  wake%fix_upd_pan_points = wpoints_key(wpoints_fix)
+
+  !remove them from the free update list
+  call remove_from_list(wake%free_upd_pan_points, wake%fix_upd_pan_points)
+
+  !recreate the pointer vector pan_p
+  deallocate(wake%pan_p); allocate(wake%pan_p(wake%n_pan))
+  do ip = 1, wake%n_pan
+    wake%pan_p(ip)%p => wake%panels(wpan_key(ip))
+  enddo
+
+  if(sim_param%use_lesep) then
+    if(check_dset_hdf5('WakePanDeployed',gloc)) then
+      call read_hdf5_al(wpan_deployed,'WakePanDeployed',gloc)
+      call read_hdf5_al(wpoints_deployed,'WakePtsDeployed',gloc)
+      wake%pan_sep%pts_deployed = wpoints_key(wpoints_deployed)
+      wake%pan_sep%pan_deployed = wpan_key(wpan_deployed)
+      
+    else
+      call warning(this_sub_name, this_mod_name, 'No previous information&
+      & on panel separtation found in restart file. No problem if restarted&
+      & from a simulation without panel separation, otherwise there might be&
+      & unexpected behaviours')
+    endif
+  endif
   call close_hdf5_group(gloc)
-  !call close_hdf5_file(floc)
+  
 
-  !Perform a few checks to be sure that the correct size solution was loaded
-  if(.not. all(start_points .eq. wake%i_start_points)) call error( &
-    this_sub_name, this_mod_name, 'Different wake trailing edge connectivity&
-    & between the loded and built geometry')
 
-  !the wake length is the loaded one, or less if imposed so
-  wake%pan_wake_len = min(wake%nmax_pan, size(wvort,2))
-
-  !store points position and doublets intensity
-  wake%pan_w_points(:,:,1:wake%pan_wake_len+1) = wpoints(:,:,1:wake%pan_wake_len+1)
-  wake%pan_w_vel(   :,:,1:wake%pan_wake_len+1) = wvels(  :,:,1:wake%pan_wake_len+1)
-  wake%pan_idou(:,1:wake%pan_wake_len) = wvort(:,1:wake%pan_wake_len)
-
-  deallocate(wake%pan_p)
-  allocate(wake%pan_p(wake%n_pan_stripes*wake%pan_wake_len))
-  ! Update the panels geometrical quantities of all the panels
-  ipt = 1
-  do ipan = 1,wake%pan_wake_len
-    do iw = 1,wake%n_pan_stripes
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      call wake%wake_panels(iw,ipan)%calc_geo_data( &
-           reshape((/wake%pan_w_points(:,p1,ipan),   wake%pan_w_points(:,p2,ipan), &
-                    wake%pan_w_points(:,p2,ipan+1), wake%pan_w_points(:,p1,ipan+1)/),&
-                                                                     (/3,4/)))
-      wake%pan_p(ipt)%p => wake%wake_panels(iw,ipan)
-      ipt = ipt + 1
-    enddo
+  !=== Line Vortices ===
+  call open_hdf5_group(floc, 'LinesWake', gloc)
+  call read_hdf5_al(line_points,'LinePoints',gloc)
+  call read_hdf5_al(line_vels,'LineVels',gloc)
+  call read_hdf5_al(line_mags,'LineVort',gloc)
+  if(size(line_mags) .gt. 0) then
+    call read_hdf5_al(line_ltype,'LineLtype',gloc)
+  else
+    allocate(line_ltype(0))
+  endif
+  call read_hdf5_al(line_lid,'LineLid',gloc)
+  do il = 1, size(line_mags)
+    call add_line(wake, line_ltype(il), line_lid(il), id)
+    wake%line_vorts(id)%mag = line_mags(il)
+    call wake%line_vorts(id)%calc_geo_data(line_points(:,:,il))
+    wake%line_vorts(id)%ver_vel = line_vels(:,:,il)
+    select case (line_ltype(il))
+     case('f')
+      wake%panels(line_lid(il))%line_vort_id(1) = id
+     case('r')
+      wake%panels(line_lid(il))%line_vort_id(2) = id
+     case('p')
+      wake%pan_sep%le_lin_vort(line_lid(il)) = id
+    end select
   enddo
-
-  deallocate(wpoints, wvels, wvort, start_points)
-
-  !=== Rings ===
-  !Read the past results
-  !call open_hdf5_file(filename, floc)
-  call open_hdf5_group(floc, 'RingWake', gloc)
-
-  call read_hdf5_al(wpoints,'WakePoints',gloc)
-  call read_hdf5_al(conn_pe,'Conn_pe',gloc)
-  call read_hdf5_al(wvort,'WakeVort',gloc)
-
   call close_hdf5_group(gloc)
-  !call close_hdf5_file(floc)
 
-  !check the consistency
-  ip = 1
-  do id = 1,wake%ndisks
-    np = wake%rin_gen_elems(id)%p%n_ver
-    if (.not. all(conn_pe(ip:ip+np-1) .eq. id)) call error( &
-    this_sub_name, this_mod_name, 'Different wake disk connectivity&
-    & between the loded and built geometry')
-    ip = ip+np
-  enddo
-
-  !the wake length is the loaded one, or less if imposed so
-  wake%rin_wake_len = min(wake%nmax_rin, size(wvort,2))
-
-  !Load the old results
-  ip = 1
-  do id = 1,wake%ndisks
-    np = wake%rin_gen_elems(id)%p%n_ver
-    do ir = 1,wake%rin_wake_len
-      wake%wake_rings(id,ir)%ver(:,:) = wpoints(:,ip:ip+np-1,ir)
-    enddo
-    ip = ip+np
-  enddo
-  wake%rin_idou(:,1:wake%rin_wake_len) = wvort(:,1:wake%rin_wake_len)
-
-  deallocate(wake%rin_p); allocate(wake%rin_p(wake%ndisks*wake%rin_wake_len))
-
-  !Update the geometrical quantities
-  ipt = 1
-  do ir = 1,wake%rin_wake_len
-    do id = 1,wake%ndisks
-      call wake%wake_rings(id,ir)%calc_geo_data( &
-                    wake%wake_rings(id,ir)%ver)
-      wake%rin_p(ipt)%p => wake%wake_rings(id,ir)
-      ipt = ipt + 1
-    enddo
-  enddo
 
   !=== Particles ===
   call open_hdf5_group(floc, 'ParticleWake', gloc)
   call read_hdf5_al(vppoints,'WakePoints',gloc)
   if ( check_dset_hdf5('WakeVels',gloc) ) then
-    call read_hdf5_al(vpvels,'WakeVels',gloc) ! <<<< restart with Bernoulli integral equation
+    call read_hdf5_al(vpvels,'WakeVels',gloc) ! <restart with Bernoulli 
+                                                 !integral equation
   end if
   call read_hdf5_al(vpvort,'WakeVort',gloc)
-  call read_hdf5(wake%last_pan_idou,'LastPanIdou',gloc)
+  !call read_hdf5(wake%last_pan_idou,'LastPanIdou',gloc)
   call close_hdf5_group(gloc)
   
   if(size(vpvort,2) .gt. wake%nmax_prt) call error(this_sub_name, &
@@ -682,7 +477,9 @@ subroutine load_wake(filename, wake, elems)
     & higher amount of maximum particles')
 
   wake%n_prt = size(vpvort,2)
-
+  
+  !=== Recreate the Pointers === TODO: really, aren't they recreated at 
+  !cycle beginning?
   deallocate(wake%part_p)
   allocate(wake%part_p(wake%n_prt))
   if(wake%n_prt .gt. 0) then
@@ -693,13 +490,13 @@ subroutine load_wake(filename, wake, elems)
       allocate(wake%vort_p(wake%n_prt+wake%n_pan_stripes))
     endif
 
-    do iw = 1, wake%n_pan_stripes 
-      if(sim_param%use_fmm_pan) then
-        wake%vort_p(iw)%p => wake%end_vorts(iw)
-      else
-        wake%vort_p(wake%n_prt+iw)%p => wake%end_vorts(iw)
-      endif
-    enddo
+    !=do iw = 1, wake%n_pan_stripes 
+    !=  if(sim_param%use_fmm_pan) then
+    !=    wake%vort_p(iw)%p => wake%end_vorts(iw)
+    !=  else
+    !=    wake%vort_p(wake%n_prt+iw)%p => wake%end_vorts(iw)
+    !=  endif
+    !=enddo
   endif
 
   do ip = 1,wake%n_prt
@@ -721,18 +518,18 @@ subroutine load_wake(filename, wake, elems)
   call close_hdf5_file(floc)
 
 
-  if(wake%pan_wake_len .eq. wake%nmax_pan) wake%full_panels=.true.
-  !If the wake is full, attach the end vortex
-  if (wake%full_panels) then
-    do iw = 1,wake%n_pan_stripes
-      wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      call wake%end_vorts(iw)%calc_geo_data( &
-          reshape((/wake%pan_w_points(:,p1,wake%pan_wake_len+1),  &
-                    wake%pan_w_points(:,p2,wake%pan_wake_len+1)/), (/3,2/)))
-    enddo
-  endif
+  !=if(wake%pan_wake_len .eq. wake%nmax_pan) wake%full_panels=.true.
+  !=!If the wake is full, attach the end vortex
+  !=if (wake%full_panels) then
+  !=  do iw = 1,wake%n_pan_stripes
+  !=    wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
+  !=    p1 = wake%i_start_points(1,iw)
+  !=    p2 = wake%i_start_points(2,iw)
+  !=    call wake%end_vorts(iw)%calc_geo_data( &
+  !=        reshape((/wake%pan_w_points(:,p1,wake%pan_wake_len+1),  &
+  !=                  wake%pan_w_points(:,p2,wake%pan_wake_len+1)/), (/3,2/)))
+  !=  enddo
+  !=endif
   
 !!!  !If there are particles and the multipole is employed, i
 !!!  !need to pre-compute the particles induced velocity now
@@ -749,7 +546,6 @@ subroutine load_wake(filename, wake, elems)
 !!!!$omp end parallel do
 !!!  endif
 
-
 end subroutine load_wake
 
 !----------------------------------------------------------------------
@@ -762,30 +558,35 @@ subroutine prepare_wake(wake, elems, octree)
  type(t_pot_elem_p), intent(inout) :: elems(:)
  type(t_octree), intent(inout) :: octree
 
- integer :: k, ip, ir, iw, ie, n_end_vort
+ integer :: k, ip, ir, ie, n_end_vort, strt
   
   !reset all the vorticity induced velocity
   do ie = 1,size(elems)
     elems(ie)%p%uvort = 0.0_wp
   enddo
-
+  
+  !Perform initial octree tasks: 
+  !-sort the particles
+  !-compute the multipole expansion
+  !-apply the multipole to panels
   if (sim_param%use_fmm) then
     call sort_particles(wake%wake_parts, wake%n_prt, elems, octree)
-    call calculate_multipole(wake%part_p, octree)
-    call apply_multipole_panels(octree, elems)
+    call calculate_multipole(octree)
+    !TODO: this is ok like this or needs an if for fmm_panels?
+    if(sim_param%use_fmm_pan) call apply_multipole_panels(octree, elems)
   endif
 
   !==>Recreate sturctures and pointers, if particles are present
-  if(wake%full_panels .or. wake%full_rings .or. (wake%n_prt.gt.0) ) then
+  if( wake%n_prt.gt.0 ) then
     !Recreate the pointer vector
-    if(allocated(wake%part_p)) deallocate(wake%part_p)
+    deallocate(wake%part_p)
     allocate(wake%part_p(wake%n_prt))
     deallocate(wake%vort_p)
-    ! to add or not line vortices at the (only when ring or panel wakes are full )
-    n_end_vort = 0
-    if ( wake%full_panels .or. wake%full_rings ) then
-      n_end_vort = wake%n_pan_stripes
-    end if
+    deallocate(wake%line_vorts_p)
+    allocate(wake%line_vorts_p(wake%n_line_vorts))
+    ! to add or not line vortices at the 
+    ! (only when ring or panel wakes are full )
+    n_end_vort = wake%n_line_vorts
     if(sim_param%use_fmm_pan) then ! particles vel treated in FMM
       allocate(wake%vort_p( n_end_vort))
     else !particles velocity treated alongside the end vortices
@@ -798,24 +599,65 @@ subroutine prepare_wake(wake, elems, octree)
         if(.not. wake%wake_parts(ir)%free) then
           k = ir+1
           wake%part_p(ip)%p => wake%wake_parts(ir)
-          if(.not.sim_param%use_fmm_pan) wake%vort_p(ip)%p => wake%wake_parts(ir)
+          if(.not.sim_param%use_fmm_pan) wake%vort_p(ip)%p => &
+                                                          wake%wake_parts(ir)
           exit
         endif
       enddo
     enddo
-    !Add the end vortex to the votical elements pointer
-!   if ( wake%full_panels .or. wake%full_rings ) then ! useless if ( n_end_vort may be 0 )
-    do iw = 1, n_end_vort
-      if(sim_param%use_fmm_pan) then
-        wake%vort_p(iw)%p => wake%end_vorts(iw)
-      else
-        wake%vort_p(wake%n_prt+iw)%p => wake%end_vorts(iw)
+    !Add the end vortex to the vortical elements pointer
+    k = 0
+    if(sim_param%use_fmm_pan) then
+      strt = 0
+    else
+      strt = wake%n_prt
+    endif
+    do ir=1,size(wake%line_vorts)
+      if(.not. wake%line_vorts(ir)%free) then
+        k = k+1
+        wake%vort_p(strt+k)%p => wake%line_vorts(ir)
+        wake%line_vorts_p(k)%p => wake%line_vorts(ir)
       endif
     enddo
-!   end if
+
   endif
 
+  !create the pointer vector for the panels
+  deallocate(wake%panels_p)
+  allocate(wake%panels_p(wake%n_pan))
+  k = 1
+  do ip = 1, wake%n_pan
+    do ir=k,size(wake%panels)
+      if(.not. wake%panels(ir)%free) then
+        k = ir+1
+        wake%panels_p(ip)%p => wake%panels(ir)
+        exit
+      endif
+    enddo
+  enddo
+
+
 end subroutine prepare_wake
+
+!----------------------------------------------------------------------
+
+!can this be set sowhere else, kinda at the end of the linear system?
+subroutine set_kutta_wake(wake)
+ type(t_wake), intent(inout), target :: wake
+ integer :: iw
+
+!$omp parallel do private(iw)
+  do iw = 1,wake%n_pan_stripes
+    if      ( associated(wake%pan_gen_elems(2,iw)%p) ) then
+      wake%trailing_panels_p(iw)%p%mag  = wake%pan_gen_elems(1,iw)%p%mag - &
+                                          wake%pan_gen_elems(2,iw)%p%mag
+    else if ( .not. associated(wake%pan_gen_elems(2,iw)%p) ) then
+      wake%trailing_panels_p(iw)%p%mag  = wake%pan_gen_elems(1,iw)%p%mag
+    end if
+  enddo
+!$omp end parallel do
+
+end subroutine set_kutta_wake
 
 !----------------------------------------------------------------------
 
@@ -829,192 +671,33 @@ subroutine update_wake(wake, elems, octree)
  type(t_pot_elem_p), intent(in) :: elems(:)
  type(t_octree), intent(inout) :: octree
 
- integer :: iw, ipan, ie, ip, np, iq
- integer :: id, ir
+ integer ::  ip, iq, id
  real(wp) :: pos_p(3), vel_p(3)
  real(wp) :: str(3), stretch(3)
  real(wp) :: df(3), diff(3)
  real(wp) :: hcas_vel(3)
- type(t_pot_elem_p), allocatable :: pan_p_temp(:)
- real(wp), allocatable :: point_old(:,:,:)
- real(wp), allocatable :: points(:,:,:)
- logical :: increase_wake
- integer :: size_old
  character(len=*), parameter :: this_sub_name='update_wake'
 
-  wake%w_vel = 0.0_wp
   if(sim_param%HCAS) hcas_vel = get_vel_hcas()
-
-  if(wake%pan_wake_len .eq. wake%nmax_pan) wake%full_panels=.true.
-
-  !==> Panels:  Update the first row of vortex intensities:
-  !      it was already calculated (implicitly) in the linear system
-  do iw = 1,wake%n_pan_stripes
-    !
-    if      ( associated(wake%pan_gen_elems(2,iw)%p) ) then
-      wake%wake_panels(iw,1)%mag  = wake%pan_gen_elems(1,iw)%p%mag - &
-                                     wake%pan_gen_elems(2,iw)%p%mag
-    else if ( .not. associated(wake%pan_gen_elems(2,iw)%p) ) then
-      wake%wake_panels(iw,1)%mag  = wake%pan_gen_elems(1,iw)%p%mag
-    end if
-
-  enddo
-
-  !==> Panels: Update wake points position ==
-
-  !Save the old positions for the integration
-  allocate(point_old(size(wake%pan_w_points,1),size(wake%pan_w_points,2), &
-                                               size(wake%pan_w_points,3)))
-  point_old = wake%pan_w_points
-
-  !calculate the velocities at the old positions of the points and then
-  !update the positions (from the third row of points: the first is the
-  !trailing edge, the second is extrapolated from the trailing edge)
-  np = wake%pan_wake_len+1
-  !if(wake%pan_wake_len .lt. wake%nmax_pan) np = np + 1
-  if(.not.wake%full_panels) np = np + 1
-
-!$omp parallel do collapse(2) private(pos_p, vel_p, ie, ipan, iw) schedule(dynamic)
-  do ipan = 3,np
-    do iw = 1,wake%n_pan_points
-      pos_p = point_old(:,iw,ipan-1)
-      vel_p = 0.0_wp
-
-      !call compute_vel_from_all(elems, wake, pos_p, sim_param, vel_p)
-
-      !! for OUTPUT only -----
-      !wake%w_vel(:,iw,ipan-1) = vel_p
-
-      !vel_p    = vel_p   + sim_param%u_inf
-      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
-
-      !update the position in time
-      wake%pan_w_vel(   :,iw,ipan) = vel_p
-      wake%pan_w_points(:,iw,ipan) = point_old(:,iw,ipan-1) + vel_p*sim_param%dt
-    enddo
-  enddo
-!$omp end parallel do
   
-  !if the wake is full, calculate another row of points to generate the 
-  !particles
-  if(wake%full_panels) then
-    if(.not.allocated(points_end)) allocate(points_end(3,wake%n_pan_points)) 
-
-    ! create another row of points
-!$omp parallel do private(iw, pos_p, vel_p) schedule(dynamic)
-    do iw = 1,wake%n_pan_points
-      pos_p = point_old(:,iw,wake%pan_wake_len+1)
-      vel_p = 0.0_wp
-
-      !call compute_vel_from_all(elems, wake, pos_p, sim_param, vel_p)
-
-      !vel_p    = vel_p   + sim_param%u_inf
-      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
-
-      !update the position in time
-      points_end(:,iw) = pos_p + vel_p*sim_param%dt
-    enddo
+  !==>    Panels: update the position of the points
+!$omp parallel do private(ip, id, pos_p, vel_p)
+  do ip = 1,size(wake%free_upd_pan_points)
+    id = wake%free_upd_pan_points(ip)
+    pos_p = wake%pan_points(:,id)
+    vel_p = 0.0_wp
+    call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
+    !DEBUG: force rigid movemetn
+    !vel_p = sim_param%rigid_wake_vel
+    wake%pan_points(:,id) = wake%pan_points(:,id) + vel_p*sim_param%dt
+    wake%pan_points_vel(:,id) = vel_p 
+  enddo
 !$omp end parallel do
-  endif
-  
-
-  deallocate(point_old)
-
-  !==> Rings: Update wake points position ==
-
-  !Save the old positions for the integration
-  increase_wake = .false.
-  if(wake%rin_wake_len .lt. wake%nmax_rin) then
-    wake%rin_wake_len = wake%rin_wake_len+1
-    increase_wake = .true.
-  else
-    wake%full_rings = .true.
-  endif
-  allocate(points(3,wake%np_row,wake%rin_wake_len))
-
-  !Store at the beginning the disk points
-  ip=1
-  do id = 1,wake%ndisks
-    np = wake%rin_gen_elems(id)%p%n_ver
-    points(:,ip:ip+np-1,1) = wake%rin_gen_elems(id)%p%ver
-    ip = ip+np
-  enddo
-
-  !Then store the old points of the rest of the wake (the shift forward
-  ! of the points in the array is happening here)
-  do ir = 1,wake%rin_wake_len-1
-    ip=1
-    do id = 1,wake%ndisks
-      np = wake%wake_rings(id,ir)%n_ver
-      points(:,ip:ip+np-1,ir+1) = wake%wake_rings(id,ir)%ver(:,:)
-      ip = ip+np
-    enddo
-  enddo
-
-  !calculate the velocities at the old positions of the points and then
-  !update the positions
-
-!$omp parallel do private(pos_p, vel_p, ip, ir)
-  do ip = 1,size(points,2)
-    do ir = 1,size(points,3)
-      pos_p = points(:,ip,ir)
-      vel_p = 0.0_wp
-
-      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
-
-      !update the position in time
-      points(:,ip,ir) = points(:,ip,ir) + vel_p*sim_param%dt
-    enddo !ir
-  enddo !ip
-!$omp end parallel do
-
-  !if the wake is full, calculate another row of points to generate the 
-  !particles
-  if(wake%full_rings) then
-    if(.not.allocated(points_end_ring)) allocate(points_end_ring(3,wake%np_row)) 
-    !Store the end points
-    ip=1
-    do id = 1,wake%ndisks
-      np = wake%wake_rings(id,ir)%n_ver
-      points_end_ring(:,ip:ip+np-1) = wake%wake_rings(id,ir)%ver(:,:)
-      ip = ip+np
-    enddo
-    ! calculate velocity and evolve them
-    do ip = 1,wake%np_row
-      pos_p = points_end_ring(:,ip)
-      vel_p = 0.0_wp
-
-      !call compute_vel_from_all(elems, wake, pos_p, sim_param, vel_p)
-
-      !vel_p    = vel_p   + sim_param%u_inf
-      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel,  vel_p)
-
-      !update the position in time
-      points_end_ring(:,ip) = pos_p + vel_p*sim_param%dt
-    enddo
-  endif
-
-  !redistribute the points
-  do ir = 1,wake%rin_wake_len
-    ip = 1
-    do id = 1,wake%ndisks
-      np = wake%wake_rings(id,ir)%n_ver
-      wake%wake_rings(id,ir)%ver = points(:,ip:ip+np-1,ir)
-      ip = ip + np
-    enddo
-  enddo
-
-  deallocate(points)
 
 
   !==>    Particles: evolve the position in time
-
   allocate(wake%prt_vortevol(3,wake%n_prt))
   wake%prt_vortevol = 0.0_wp
-
-  !if ( allocated(wake%prt_vel) ) deallocate(wake%prt_vel)
-  !allocate(wake%prt_vel(3,wake%n_prt))
-
 
   !calculate the velocities at the points
 !$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str)
@@ -1026,12 +709,9 @@ subroutine update_wake(wake, elems, octree)
     
     !If not using the fast multipole, update particles position now
     if (.not.sim_param%use_fmm) then
+
       pos_p = wake%part_p(ip)%p%cen
-
       call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
-
-      !wake%prt_vel(:,ip) = vel_p    ! *****(old) vel_prt(:,ip) = vel_p
-      !wake%part_p(ip)%p%vel =  wake%prt_vel(:,ip)  ! *****(old) vel_prt(:,ip)
       wake%part_p(ip)%p%vel     =  vel_p
 
       !if using vortex stretching, calculate it now
@@ -1071,14 +751,14 @@ subroutine update_wake(wake, elems, octree)
       endif !use_vd
     end if !use_fmm
 
-    
   enddo
 !$omp end parallel do
   
+  !if using the fast multipole apply it to get the velocity
   if (sim_param%use_fmm) then
     t0 = dust_time()
-    call apply_multipole(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
-                         wake%end_vorts)
+    call apply_multipole(wake%part_p, octree, elems, wake%pan_p, &
+                         wake%line_vorts_p)
     if (sim_param%HCAS) then
       do ip = 1, wake%n_prt
         wake%part_p(ip)%p%vel = wake%part_p(ip)%p%vel + hcas_vel
@@ -1091,132 +771,6 @@ subroutine update_wake(wake, elems, octree)
     if(sim_param%debug_level.ge.5) call printout(msg)
   endif
 
-  !Check the difference
-  !err = norm2(points_prt-points_prt_fmm)/norm2(points_prt)
-  !write(*,*) 'error',err
-
-  !!Assign the moved points, if they get outside the bounding box free the 
-  !!particles
-  !n_part = wake%n_prt
-  !do ip = 1, n_part
-  !  if(sim_param%use_pa) call avoid_collision(elems, wake, &
-  !                      wake%part_p(ip)%p, sim_param, wake%part_p(ip)%p%vel)
-  !                         !wake%part_p(ip)%p, sim_param, wake%prt_vel(:,ip))
-  !  if(.not. wake%part_p(ip)%p%free) then
-  !    !pos_p = wake%part_p(ip)%p%cen + wake%prt_vel(:,ip)*sim_param%dt
-  !    pos_p = wake%part_p(ip)%p%cen + wake%part_p(ip)%p%vel*sim_param%dt
-  !    if(all(pos_p .ge. wake%part_box_min) .and. &
-  !       all(pos_p .le. wake%part_box_max)) then
-  !      !wake%part_p(ip)%p%cen = points_prt(:,ip)
-  !      wake%part_p(ip)%p%cen = pos_p
-  !      if(sim_param%use_vs .or. sim_param%use_vd) then
-  !        alpha_p = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag + &
-  !                        vortevol_prt(:,ip)*sim_param%dt
-  !        wake%part_p(ip)%p%mag = norm2(alpha_p)
-  !        if(wake%part_p(ip)%p%mag .ne. 0.0_wp) &
-  !           wake%part_p(ip)%p%dir = alpha_p/wake%part_p(ip)%p%mag
-  !      endif
-  !    else
-  !      wake%part_p(ip)%p%free = .true.
-  !      wake%n_prt = wake%n_prt -1
-  !    endif
-  !  endif
-  !  !nullify(wake%part_p(ip)%p%npos)
-  !  !nullify(wake%part_p(ip)%p%vel)
-  !  if(sim_param%use_vs) nullify(wake%part_p(ip)%p%stretch)
-  !enddo
-
-  !==> Panels:  Increase the length of the wake, if it is necessary
-  !if (wake%pan_wake_len .lt. wake%nmax_pan) then
-  if (.not.wake%full_panels) then
-      wake%pan_wake_len = wake%pan_wake_len + 1
-      allocate(pan_p_temp(wake%n_pan_stripes*wake%pan_wake_len))
-
-      do ip = 1,size(wake%pan_p)
-        pan_p_temp(ip) = wake%pan_p(ip)
-      enddo
-      do iw = 1,wake%n_pan_stripes
-        pan_p_temp(wake%n_pan_stripes*(wake%pan_wake_len-1)+iw)%p &
-                                        => wake%wake_panels(iw,wake%pan_wake_len)
-      enddo
-      if(allocated(wake%pan_p)) deallocate(wake%pan_p)
-      allocate(wake%pan_p(size(pan_p_temp)))
-      do ip = 1,size(wake%pan_p)
-        wake%pan_p(ip) = pan_p_temp(ip)
-      enddo
-      deallocate(pan_p_temp)
-
-  endif
-
-
-  !==> Rings:  Increase the length of the wake, if it is necessary
-  if (increase_wake) then
-    allocate(pan_p_temp(wake%ndisks*wake%rin_wake_len))
-    size_old = 0; if(allocated(wake%rin_p)) size_old = size(wake%rin_p)
-
-    do ip = 1,size_old
-      pan_p_temp(ip) = wake%rin_p(ip)
-    enddo
-    do id = 1,wake%ndisks
-      pan_p_temp(size_old+id)%p => wake%wake_rings(id,wake%rin_wake_len)
-    enddo
-
-    !manual move alloc
-    if(allocated(wake%rin_p)) deallocate(wake%rin_p)
-    allocate(wake%rin_p(size(pan_p_temp)))
-    do ip = 1,size(wake%rin_p)
-      wake%rin_p(ip) = pan_p_temp(ip)
-    enddo
-    deallocate(pan_p_temp)
-  endif
-
-  !==> Panels:  Update the intensities of the panels
-  !       From the back, all the vortex intensities come from
-  !       the previous panel
-
-  !QUICK AND DIRTY
-  do iw = 1,wake%n_pan_stripes
-    wake%end_pan_idou(iw) = wake%wake_panels(iw,wake%pan_wake_len)%mag
-  enddo
-  do ipan = wake%pan_wake_len,2,-1
-    do iw = 1,wake%n_pan_stripes
-      wake%wake_panels(iw,ipan)%mag = wake%wake_panels(iw,ipan-1)%mag
-    enddo
-  enddo
-
-  !==> End vortices: If the wake is full, attach the end vortex
-  !if (wake%pan_wake_len .eq. wake%nmax_pan) then
-  ! Should be done in complete wake
-  !if (wake%full_panels) then
-  !  do iw = 1,wake%n_pan_stripes
-  !    wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
-  !  enddo
-  !endif
-
-  !==> Rings: Update the intensities of the rings
-  !       From the back, all the vortex intensities come from the 
-  !       previous panel
-  do ir = wake%rin_wake_len,2,-1
-    do id = 1,wake%ndisks
-      wake%wake_rings(id,ir)%mag = wake%wake_rings(id,ir-1)%mag
-    enddo
-  enddo
-  do id = 1,wake%ndisks
-    wake%wake_rings(id,1)%mag  = wake%rin_gen_elems(id)%p%mag
-  enddo
-
-  !==> Rings: Update rings geometrical quantities
-  do ir = 1,wake%rin_wake_len
-    do id = 1,wake%ndisks
-      call wake%wake_rings(id,ir)%calc_geo_data( &
-                    wake%wake_rings(id,ir)%ver)
-    enddo
-  enddo
-
-  ! The geometrical quantities of the panels will be all updated in prepare
-  ! wake after the geometry have been updated
-
-
 end subroutine update_wake
 
 !----------------------------------------------------------------------
@@ -1228,67 +782,16 @@ subroutine complete_wake(wake, geo, elems)
  type(t_geo), intent(in) :: geo
  type(t_pot_elem_p), intent(in) :: elems(:)
 
- integer  :: p1, p2
- integer  :: ip, iw, ipan, id, is, nprev
- real(wp) :: dist(3) , vel_te(3), pos_p(3)
- real(wp) :: dir(3), partvec(3), ave, alpha_p(3), alpha_p_n
- integer  :: k, n_part
+ integer  :: ip, k, n_part
+ real(wp) :: alpha_p(3), alpha_p_n, pos_p(3)
  real(wp) :: vel_in(3), vel_out(3)
 
  ! flow separation variables
  integer :: i_comp , i_elem , n_elem
 
  character(len=max_char_len) :: msg
- character(len=*), parameter :: this_sub_name='prepare_wake'
+ character(len=*), parameter :: this_sub_name='complete_wake'
 
-  !==> Panels: update the first rows of panels
-
-  !first row  of new points comes from geometry
-  wake%w_start_points = 0.5_wp * (geo%points(:,wake%pan_gen_points(1,:)) + &
-                                  geo%points(:,wake%pan_gen_points(2,:)))
-  wake%pan_w_points(:,:,1) = wake%w_start_points
-
-  !Second row of points: first row + 0.3*|uinf|*t with t = R*t0
-  do ip=1,wake%n_pan_points
-    dist = matmul(geo%refs(wake%pan_gen_ref(ip))%R_g,wake%pan_gen_dir(:,ip))
-    call calc_node_vel( wake%w_start_points(:,ip), &
-            geo%refs(wake%pan_gen_ref(ip))%G_g, &
-            geo%refs(wake%pan_gen_ref(ip))%f_g, &
-            vel_te )
-    if ( norm2(sim_param%u_inf-vel_te) .gt. sim_param%min_vel_at_te ) then
-      wake%pan_w_points(:,ip,2) = wake%pan_w_points(:,ip,1) + &
-                          dist*wake%pan_gen_scaling(ip)* &
-                          norm2(sim_param%u_inf-vel_te)*sim_param%dt / norm2(dist)
-  ! normalisation occurs here! -------------------------------------------^
-    else
-      wake%pan_w_points(:,ip,2) = wake%pan_w_points(:,ip,1) +  &
-                  dist*wake%pan_gen_scaling(ip)* & ! next line may be commented
-                  sim_param%min_vel_at_te*sim_param%dt / norm2(dist)
-    end if
-  enddo
-  
-  !==> Check if the panels need to be joined
-  if(sim_param%join_te) then
-    wake%joined_tes(:,:,2:wake%nmax_pan+1) = &
-          wake%joined_tes(:,:,1:wake%nmax_pan)
-    wake%joined_tes(:,:,1) = 0
-    call join_first_panels(wake,sim_param%join_te_factor)
-  endif
-
-  !==> Panels:  update the panels geometrical quantities of all the panels, 
-  !      the first two row of points have just been updated, the other 
-  !      rows of points were updated at the end of the last iteration
-  do ipan = 1,wake%pan_wake_len
-    do iw = 1,wake%n_pan_stripes
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      call wake%wake_panels(iw,ipan)%calc_geo_data( &
-          reshape((/wake%pan_w_points(:,p1,ipan),   wake%pan_w_points(:,p2,ipan), &
-                    wake%pan_w_points(:,p2,ipan+1), wake%pan_w_points(:,p1,ipan+1)/),&
-                                                                     (/3,4/)))
-    enddo
-  enddo
-  
   !==> Particles: update the position and intensity in time, avoid penetration
   !               and chech if remain into the boundaries
   n_part = wake%n_prt
@@ -1335,163 +838,25 @@ subroutine complete_wake(wake, geo, elems)
 !$omp end atomic
       endif
     endif
-    !nullify(wake%part_p(ip)%p%npos)
-    !nullify(wake%part_p(ip)%p%vel)
     if(sim_param%use_vs) nullify(wake%part_p(ip)%p%stretch)
   enddo
 !$omp end parallel do
   deallocate(wake%prt_vortevol)
 
-  !==> Particles: if the panel wake is at the end, create a particle
-  if(wake%full_panels) then
-    k = 1
-    do iw = 1,wake%n_pan_stripes
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      partvec = 0.0_wp
-      !Left side
-      dir = wake%pan_w_points(:,p1,wake%nmax_pan+1)-points_end(:,p1)
-      if (wake%pan_neigh(1,iw) .gt. 0) then
-        !ave = wake%wake_panels(iw,wake%pan_wake_len)%mag - &
-        !      real(wake%pan_neigh_o(1,iw),wp)* &
-        !      wake%wake_panels(wake%pan_neigh(1,iw),wake%pan_wake_len)%mag
-        ave = wake%end_pan_idou(iw) - &
-              real(wake%pan_neigh_o(1,iw),wp)* &
-              wake%end_pan_idou(wake%pan_neigh(1,iw))
-        ave = ave/2.0_wp
-      else !has no fixed neighbour
-        if(sim_param%join_te) then
-          ave = get_joined_intensity(wake, iw, 1)
-        else
-          !ave = wake%wake_panels(iw,wake%pan_wake_len)%mag
-          ave = wake%end_pan_idou(iw)
-        endif
-      endif
-      partvec = partvec + dir*ave
 
-      !Right side
-      dir = -wake%pan_w_points(:,p2,wake%nmax_pan+1)+points_end(:,p2)
-      if (wake%pan_neigh(2,iw) .gt. 0) then
-        !ave = wake%wake_panels(iw,wake%pan_wake_len)%mag - &
-        !      real(wake%pan_neigh_o(2,iw),wp)* &
-        !      wake%wake_panels(wake%pan_neigh(2,iw),wake%pan_wake_len)%mag
-        ave = wake%end_pan_idou(iw) - &
-              real(wake%pan_neigh_o(2,iw),wp)* &
-              wake%end_pan_idou(wake%pan_neigh(2,iw))
-        ave = ave/2.0_wp
-      else
-        if(sim_param%join_te) then
-          ave = get_joined_intensity(wake, iw, 2)
-        else
-          !ave = wake%wake_panels(iw,wake%pan_wake_len)%mag
-          ave = wake%end_pan_idou(iw)
-        endif
-      endif
-      partvec = partvec + dir*ave
-
-      !End side
-      dir = points_end(:,p1) - points_end(:,p2)
-      !ave = wake%wake_panels(iw,wake%pan_wake_len)%mag-wake%last_pan_idou(iw)
-      ave = wake%end_pan_idou(iw)-wake%last_pan_idou(iw)
-      !wake%last_pan_idou(iw) = wake%wake_panels(iw,wake%pan_wake_len)%mag
-      wake%last_pan_idou(iw) = wake%end_pan_idou(iw)
-      partvec = partvec + dir*ave
-
-      !Calculate the center
-      pos_p = (points_end(:,p1)+points_end(:,p2)+ &
-              wake%pan_w_points(:,p1,wake%nmax_pan+1) + &
-              wake%pan_w_points(:,p2,wake%nmax_pan+1) )/4.0_wp
-
-      !pos_p = (1.5_wp*points_end(:,p1)+1.5_wp*points_end(:,p2)+ &
-      !        wake%pan_w_points(:,p1,wake%nmax_pan+1) + &
-      !        wake%pan_w_points(:,p2,wake%nmax_pan+1) )/5.0_wp
-
-      !pos_p = (points_end(:,p1)+points_end(:,p2))/2.0_wp
-
-      !Add the particle (if it is in the box)
-      if(all(pos_p .ge. wake%part_box_min) .and. &
-         all(pos_p .le. wake%part_box_max)) then
-        do ip = k, size(wake%wake_parts)
-          if (wake%wake_parts(ip)%free) then
-            
-            wake%wake_parts(ip)%free = .false.
-            k = ip+1
-            wake%n_prt = wake%n_prt+1
-            wake%wake_parts(ip)%mag = norm2(partvec)
-            if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then
-              wake%wake_parts(ip)%dir = partvec/wake%wake_parts(ip)%mag
-            else
-              wake%wake_parts(ip)%dir = partvec
-            endif
-            wake%wake_parts(ip)%cen = pos_p
-
-            wake%wake_parts(ip)%vel = 0.5_wp * &
-                             ( wake%pan_w_vel(:,p1,wake%nmax_pan+1) + &
-                               wake%pan_w_vel(:,p2,wake%nmax_pan+1) )
-            exit
-          endif
-        enddo
-        if (ip .gt. wake%nmax_prt) then
-          write(msg,'(A,I0,A)') 'Exceeding the maximum number of ', &
-            wake%nmax_prt, ' wake particles introduced. Stopping. Consider &
-            &restarting with a higher number of maximum wake particles'
-        call error(this_sub_name, this_mod_name, trim(msg))
-        endif !max number of particles
-      endif !inside the box
-      
-    enddo !iw
-  endif !full wake 
-
-  if(wake%full_rings) then
-    k = 1
-    nprev = 0
-    do id = 1,wake%ndisks
-      do is = 1,wake%wake_rings(id,wake%rin_wake_len)%n_ver
-        p1 = is + nprev
-        p2 = nprev + 1 + mod(is,wake%wake_rings(id,wake%rin_wake_len)%n_ver)
-        partvec = 0.0_wp
-
-        dir = points_end_ring(:,p2)-points_end_ring(:,p1)
-        ave = wake%wake_rings(id,wake%rin_wake_len)%mag
-        partvec =dir*ave
-
-        !Calculate the center
-        pos_p = (points_end_ring(:,p1)+points_end_ring(:,p2))/2.0_wp
-
-        !Add the particle
-        if(all(pos_p .ge. wake%part_box_min) .and. &
-           all(pos_p .le. wake%part_box_max)) then
-          do ip = k, size(wake%wake_parts)
-            if (wake%wake_parts(ip)%free) then
-              
-              wake%wake_parts(ip)%free = .false.
-              k = ip+1
-              wake%n_prt = wake%n_prt+1
-              wake%wake_parts(ip)%mag = norm2(partvec)
-              if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then
-                wake%wake_parts(ip)%dir = partvec/wake%wake_parts(ip)%mag
-              else
-                wake%wake_parts(ip)%dir = partvec
-              endif
-              wake%wake_parts(ip)%cen = pos_p
-              exit
-            endif
-          enddo  !ip
-          if (ip .gt. wake%nmax_prt) then
-            write(msg,'(A,I0,A)') 'Exceeding the maximum number of ', &
-              wake%nmax_prt, ' wake particles introduced. Stopping. Consider &
-              &restarting with a higher number of maximum wake particles'
-          call error(this_sub_name, this_mod_name, trim(msg))
-          endif
-        endif
-      enddo !is
-      nprev = nprev + wake%wake_rings(id,wake%rin_wake_len)%n_ver
-    enddo !id
-  endif
-
-
+  !==> Panels: update the first rows of panels
+  !all the previous panels become older
+!$omp parallel do private(ip)
+  do ip = 1,wake%n_pan
+    wake%panels_p(ip)%p%age = wake%panels_p(ip)%p%age + 1
+  enddo
+!$omp end parallel do
+  call set_first_points(wake, geo, .false.)
+  
+  
   ! +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
   ! Treat flow separations 
+  ! HIC SUNT LEONES: all this section is likely to be really outdated
   ! +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
   if(sim_param%use_ve) then
     do i_comp = 1 , size( geo%components)! ***** loop #1 over components *****
@@ -1551,22 +916,338 @@ subroutine complete_wake(wake, geo, elems)
   endif !calculate the viscous particles detachment
 
 
-  !If the wake is full, attach the end vortex
-  if (wake%full_panels) then
-    do iw = 1,wake%n_pan_stripes
-      !wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
-      wake%end_vorts(iw)%mag => wake%last_pan_idou(iw)
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      call wake%end_vorts(iw)%calc_geo_data( &
-          reshape((/wake%pan_w_points(:,p1,wake%pan_wake_len+1),  &
-                    wake%pan_w_points(:,p2,wake%pan_wake_len+1)/), (/3,2/)))
-      wake%end_vorts(iw)%ver_vel(:,1) = wake%pan_w_vel(:,p1,wake%pan_wake_len+1)
-      wake%end_vorts(iw)%ver_vel(:,2) = wake%pan_w_vel(:,p2,wake%pan_wake_len+1) 
+  !Reset the counters since I could have freed some panels and lines
+  wake%i_start_point = 1
+  wake%i_start_linvort = 1
+  wake%i_start_pan = 1
+
+end subroutine complete_wake
+
+!----------------------------------------------------------------------
+
+!> Set the geometry of the first two rows of points of the panel wake, 
+!! which are rigid with respect to the solid body
+subroutine set_first_points(wake, geo, suppress_first)
+ type(t_wake), intent(inout), target :: wake
+ type(t_geo), intent(in) :: geo
+ logical, intent(in) :: suppress_first
+ 
+ integer :: ip, ipp
+ real(wp) :: dist(3), vel_te(3)
+ real(wp) :: point(3), vel(3)
+ integer :: points_id(4), id, p1, p2, v_ids(2), p_ids(4)
+ integer, allocatable :: new_ids(:), old_ids(:)
+ integer, allocatable :: te_ids(:), prev_ids(:), pan_ids(:)
+ character(len=*), parameter :: this_sub_name = 'set_first_points'
+
+  !first row  of new points comes from geometry
+  wake%w_start_points = 0.5_wp * (geo%points(:,wake%pan_gen_points(1,:)) + &
+                                  geo%points(:,wake%pan_gen_points(2,:)))
+  
+  allocate(new_ids(wake%n_pan_points))
+  allocate(old_ids(wake%n_pan_points))
+  old_ids = wake%fix_upd_pan_points 
+  !could get away without this if fix_upd_pan updated after adding panels,
+  !but is clearer this way
+  if(.not. suppress_first) then
+    !save the last row of ids
+    allocate(prev_ids(wake%n_pan_stripes))
+    do ip=1,wake%n_pan_stripes
+      prev_ids(ip) = wake%trailing_panels_p(ip)%p%id
     enddo
   endif
 
-end subroutine complete_wake
+  !1)==== add the old fixed points to the list of the free points
+  call add_to_list(wake%free_upd_pan_points, wake%fix_upd_pan_points)
+
+
+
+  do ip=1,wake%n_pan_points
+    !2)==== update the position of the fixed points
+    dist = matmul(geo%refs(wake%pan_gen_ref(ip))%R_g,wake%pan_gen_dir(:,ip))
+    call calc_node_vel( wake%w_start_points(:,ip), &
+            geo%refs(wake%pan_gen_ref(ip))%G_g, &
+            geo%refs(wake%pan_gen_ref(ip))%f_g, &
+            vel_te )
+    if ( norm2(sim_param%u_inf-vel_te) .gt. sim_param%min_vel_at_te ) then
+      vel = norm2(sim_param%u_inf-vel_te)
+      point = wake%w_start_points(:,ip) + dist*sim_param%first_panel_scaling &
+               * vel*sim_param%dt / norm2(dist)
+    else
+      vel = sim_param%min_vel_at_te
+      point = wake%w_start_points(:,ip) + dist*sim_param%first_panel_scaling &
+                * vel*sim_param%dt / norm2(dist)
+    end if
+    wake%pan_points(:,old_ids(ip)) = point
+    wake%pan_points_vel(:,old_ids(ip)) = vel*(/0.0_wp, 0.0_wp, 0.0_wp/)
+
+
+    !3)==== add all the generating points to the panels points list
+    call add_point(wake, wake%w_start_points(:,ip), &
+                   vel*(/0.0_wp, 0.0_wp, 0.0_wp/), new_ids(ip))
+    ! add the new id to the fixed points ids
+    wake%fix_upd_pan_points(ip) = new_ids(ip)
+  enddo
+  if(.not.suppress_first .and. sim_param%use_lesep)   &
+     call generate_le_separation(wake, geo)
+
+  !4)==== compute the geometrical quantities for all the panels
+!$omp parallel do private(ip, points_id, p_ids, v_ids)
+  do ip=1,wake%n_pan
+    points_id = wake%panels_p(ip)%p%points_id
+    call wake%panels_p(ip)%p%calc_geo_data(wake%pan_points(:,points_id))
+    !if the age is not enough to convert, and if the panel has some
+    !line vortices attached, update their position
+    if(wake%panels_p(ip)%p%age .le. wake%nmax_pan .and. &
+       any(wake%panels_p(ip)%p%line_vort_id .ne. 0)) then
+      p_ids = wake%panels_p(ip)%p%points_id
+      v_ids = wake%panels_p(ip)%p%line_vort_id
+      if(v_ids(1) .ne. 0) then
+        call wake%line_vorts(v_ids(1))%calc_geo_data( &
+                                            wake%pan_points(:,p_ids(1:2)))
+        wake%line_vorts(v_ids(1))%ver_vel = wake%pan_points_vel(:,p_ids(1:2))
+      endif
+      if(v_ids(2) .ne. 0) then
+        call wake%line_vorts(v_ids(2))%calc_geo_data( &
+                                            wake%pan_points(:,p_ids(3:4)))
+        wake%line_vorts(v_ids(2))%ver_vel = wake%pan_points_vel(:,p_ids(3:4))
+      endif
+    endif
+  enddo
+!$omp end parallel do
+
+
+  !save all the panels ids that are not t.e.
+  allocate(pan_ids(wake%n_pan))
+  ipp = 1
+  do ip=1,size(wake%panels_p)
+    if(.not. wake%panels_p(ip)%p%free) then
+      pan_ids(ipp) = wake%panels_p(ip)%p%id
+      ipp = ipp+1
+    endif
+  enddo
+
+
+ 
+  !5)==== create a new set of panels
+  !allocate(te_ids(wake%n_pan_stripes))
+  allocate(te_ids(0:wake%n_pan_stripes))
+  te_ids(0) = 0 !to index the neighbours correctly
+  do ip=1,wake%n_pan_stripes
+    p1 = wake%i_start_points(1,ip)
+    p2 = wake%i_start_points(2,ip)
+    points_id(1) = new_ids(p1)
+    points_id(2) = new_ids(p2)
+    points_id(3) = old_ids(p2)
+    points_id(4) = old_ids(p1)
+    
+    call add_panel(wake, points_id, id)
+    ! wake%trailing_panels_p(ip)%p => wake%panels(id)
+    te_ids(ip) = id
+    wake%panels(id)%moving = geo%refs(wake%pan_gen_ref(ip))%moving
+
+  enddo
+  if(.not.suppress_first .and. sim_param%use_lesep)   &
+     call generate_le_panels(wake, geo, pan_ids)
+
+  !6)==== recreate the trailing panels pointer vector (could be broken 
+  ! when expanding the panel vector during add phase)
+  !add the neighbours and previous panels
+  do ip=1,wake%n_pan_stripes
+    wake%trailing_panels_p(ip)%p => wake%panels(te_ids(ip))
+    wake%panels(te_ids(ip))%neigh_id(1) = te_ids(wake%pan_neigh(1,ip)) *  &
+                                          wake%pan_neigh_o(1,ip)
+    wake%panels(te_ids(ip))%neigh_id(2) = te_ids(wake%pan_neigh(2,ip)) * &
+                                          wake%pan_neigh_o(2,ip)
+  enddo
+
+  if (sim_param%join_te) call join_first_panels(wake, new_ids, old_ids, &
+                    te_ids, sim_param%join_te_factor)
+                    
+  if(.not.suppress_first .and. sim_param%use_lesep) call join_le_te(wake)
+
+  if(.not. suppress_first) then
+    !add the previous panels 
+    do ip=1,wake%n_pan_stripes
+      wake%panels(prev_ids(ip))%prev_id = wake%trailing_panels_p(ip)%p%id
+      !set the first panels the previous intensity, just in conformity with the old stuff TODO change!!
+      !wake%trailing_panels_p(ip)%p%mag = wake%panels(prev_ids(ip))%mag
+    enddo
+    deallocate(prev_ids)
+  endif
+
+  call convert_panels(wake, pan_ids)
+  call purge_free(wake%free_upd_pan_points, wake%free_pan_points)
+
+  deallocate(wake%pan_p)
+  allocate(wake%pan_p(wake%n_pan))
+
+  
+  do ip=1,wake%n_pan_stripes
+    wake%pan_p(ip)%p => wake%panels(te_ids(ip))
+  enddo
+  ipp = 1
+  do ip = 1,size(pan_ids)
+    if(.not.wake%panels(pan_ids(ip))%free) then
+      wake%pan_p(wake%n_pan_stripes+ipp)%p => wake%panels(pan_ids(ip))
+      ipp = ipp + 1
+    endif
+  enddo
+  !do ip=wake%n_pan_stripes+1,wake%n_pan
+  !  wake%pan_p(ip)%p => wake%panels(pan_ids(ip-wake%n_pan_stripes))
+  !enddo
+
+  !7)==== compute the geometrical quantities for the newly added panels
+!$omp parallel do private(ip, points_id)
+  do ip=1,wake%n_pan_stripes
+    points_id = wake%trailing_panels_p(ip)%p%points_id
+    call wake%trailing_panels_p(ip)%p%calc_geo_data(wake%pan_points(:,points_id))
+  enddo
+!$omp end parallel do
+
+
+  deallocate(new_ids, old_ids, te_ids)
+
+end subroutine set_first_points
+
+!----------------------------------------------------------------------
+
+subroutine convert_panels(wake, pan_ids)
+ type(t_wake), intent(inout), target :: wake
+ integer, intent(in) :: pan_ids(:)
+
+ integer :: ipw, ip, p_ids(4), neigh, s, k, id, vid
+ real(wp) :: dir(3), ave, partvec(3), pos_p(3)
+ character(len=*), parameter :: this_sub_name='convert_panels'
+  
+  k=1
+  do ipw = 1,size(pan_ids)!wake%n_pan
+    if(wake%panels(pan_ids(ipw))%age .gt. wake%nmax_pan) then
+      partvec = 0.0_wp
+      p_ids = wake%panels(pan_ids(ipw))%points_id
+
+      !Left side
+      dir = wake%pan_points(:,p_ids(1))-wake%pan_points(:,p_ids(4))
+      if(wake%panels(pan_ids(ipw))%neigh_id(1) .ne. 0) then
+        neigh = abs(wake%panels(pan_ids(ipw))%neigh_id(1))
+        s = sign(1,wake%panels(pan_ids(ipw))%neigh_id(1))
+        ave = (wake%panels(pan_ids(ipw))%mag - real(s,wp)*wake%panels(neigh)%mag) &
+              /2.0_wp
+      else
+        ave = wake%panels(pan_ids(ipw))%mag
+      endif
+      partvec = partvec + dir*ave
+
+      !Right side
+      dir = wake%pan_points(:,p_ids(3))-wake%pan_points(:,p_ids(2))
+      if(wake%panels(pan_ids(ipw))%neigh_id(2) .ne. 0) then
+        neigh = abs(wake%panels(pan_ids(ipw))%neigh_id(2))
+        s = sign(1,wake%panels(pan_ids(ipw))%neigh_id(2))
+        ave = (wake%panels(pan_ids(ipw))%mag - real(s,wp)*wake%panels(neigh)%mag) &
+              /2.0_wp
+      else
+        ave = wake%panels(pan_ids(ipw))%mag
+      endif
+      partvec = partvec + dir*ave
+
+      !End side
+      dir = wake%pan_points(:,p_ids(4))-wake%pan_points(:,p_ids(3))
+      !ave = wake%panels(pan_ids(ipw))%mag - wake%panels(pan_ids(ipw))%last_mag
+      ave = wake%panels(pan_ids(ipw))%mag
+      if(wake%panels(pan_ids(ipw))%line_vort_id(2) .ne. 0) then
+        ave = ave - wake%line_vorts(wake%panels(pan_ids(ipw))%line_vort_id(2))%mag
+      endif
+      partvec = partvec + dir*ave
+      neigh = wake%panels(pan_ids(ipw))%prev_id
+      !if(neigh.gt.0) wake%panels(neigh)%last_mag = wake%panels(pan_ids(ipw))%mag
+      !check if I am the last panel
+      if(wake%panels(pan_ids(ipw))%line_vort_id(1) .eq. 0) then
+        !I should not be the last panel, pass a vortex to the next
+        !== attach an end vortex
+        !check if the panel has already a vortex attached
+        if(wake%panels(pan_ids(ipw))%line_vort_id(2) .ne. 0) then
+          !gather the already present vortex, to change magnitude and 
+          !geometrical data
+          id = wake%panels(pan_ids(ipw))%line_vort_id(2)
+          wake%line_vorts(id)%link_id = neigh
+        else
+          !create a new one
+          call add_line(wake, 'r',neigh, id)
+        endif
+        !wake%line_vorts(id)%mag = wake%panels(neigh)%last_mag
+        wake%line_vorts(id)%mag = wake%panels(pan_ids(ipw))%mag
+        call wake%line_vorts(id)%calc_geo_data(wake%pan_points(:,p_ids(1:2)))
+        wake%line_vorts(id)%ver_vel = wake%pan_points_vel(:,p_ids(1:2))
+        !attach it to the previous panel
+        wake%panels(neigh)%line_vort_id(2) = id
+      else
+        !I am the last panel of this stripe: account also for the first
+        !vortex, then cancel both first and last vortex
+        !First side
+        dir = wake%pan_points(:,p_ids(2))-wake%pan_points(:,p_ids(1))
+        vid = wake%panels(pan_ids(ipw))%line_vort_id(1)
+        ave = wake%panels(pan_ids(ipw))%mag - wake%line_vorts(vid)%mag
+        partvec = partvec + dir*ave
+        !eliminate the vortices
+        call remove_line(wake, wake%line_vorts(vid))
+        vid = wake%panels(pan_ids(ipw))%line_vort_id(2)
+        call remove_line(wake, wake%line_vorts(vid))
+      endif
+      
+
+      !== Calculate the center
+      pos_p = (sum(wake%pan_points(:,p_ids),2))/4.0_wp
+
+      !== Add the particle (if it is in the box)
+      if(all(pos_p .ge. wake%part_box_min) .and. &
+         all(pos_p .le. wake%part_box_max)) then
+        do ip = k, size(wake%wake_parts)
+          if (wake%wake_parts(ip)%free) then
+            
+            wake%wake_parts(ip)%free = .false.
+            k = ip+1
+            wake%n_prt = wake%n_prt+1
+            wake%wake_parts(ip)%mag = norm2(partvec)
+            if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then
+              wake%wake_parts(ip)%dir = partvec/wake%wake_parts(ip)%mag
+            else
+              wake%wake_parts(ip)%dir = partvec
+            endif
+            wake%wake_parts(ip)%cen = pos_p
+
+            wake%wake_parts(ip)%vel = 0.5_wp * &
+                             ( wake%pan_points_vel(:,p_ids(1)) + &
+                               wake%pan_points_vel(:,p_ids(2)) )
+                               !FIX THIS: add the contribution of
+                               !all the 4 points
+            exit
+          endif
+        enddo
+        if (ip .gt. wake%nmax_prt) then
+          write(msg,'(A,I0,A)') 'Exceeding the maximum number of ', &
+            wake%nmax_prt, ' wake particles introduced. Stopping. Consider &
+            &restarting with a higher number of maximum wake particles'
+        call error(this_sub_name, this_mod_name, trim(msg))
+        endif !max number of particles
+      endif !inside the box
+
+      !mark the panel as free
+      wake%panels(pan_ids(ipw))%free = .true.
+
+    endif !too old panel
+  enddo !panels
+
+  !now remove the free panels (if done before the neighbours will be lost)
+  do ipw = 1,size(pan_ids)!wake%n_pan
+    if(wake%panels(pan_ids(ipw))%free) then
+      p_ids = wake%panels(pan_ids(ipw))%points_id
+      call remove_panel(wake, wake%panels(pan_ids(ipw)))
+      call remove_point(wake, p_ids(3))
+      call remove_point(wake, p_ids(4))
+    endif
+  enddo
+
+end subroutine convert_panels
 
 !----------------------------------------------------------------------
 
@@ -1593,16 +1274,9 @@ subroutine compute_vel_from_all(elems, wake, pos, vel)
     vel = vel + v/(4*pi)
   enddo
 
-  ! calculate the influence of the wake rings
-  do ie=1,size(wake%rin_p)
-    call wake%rin_p(ie)%p%compute_vel(pos, sim_param%u_inf, v)
-    vel = vel+ v/(4*pi)
-  enddo
-
   !calculate the influence of the end vortex
-  !TODO: check what happens when it is not active
-  do ie=1,size(wake%end_vorts)
-    call wake%end_vorts(ie)%compute_vel(pos, sim_param%u_inf, v)
+  do ie=1,size(wake%line_vorts_p)
+    call wake%line_vorts_p(ie)%p%compute_vel(pos, sim_param%u_inf, v)
     vel = vel+ v/(4*pi)
   enddo
 
@@ -1662,8 +1336,9 @@ end function get_vel_hcas
 
 !----------------------------------------------------------------------
 
-subroutine join_first_panels(wake, te_fact)
+subroutine join_first_panels(wake, id_p1, id_p2, id_pan, te_fact)
  type(t_wake), intent(inout) :: wake
+ integer, intent(in)         :: id_p1(:), id_p2(:), id_pan(:)
  real(wp)    , intent(in)    :: te_fact
 
  real(wp) :: lmin
@@ -1671,6 +1346,8 @@ subroutine join_first_panels(wake, te_fact)
  real(wp) :: sp1(3), sp2(3), sp1_1(3), sp2_1(3), l1, l2, tol, pos_p(3)
 
 !integer :: n_joined_te
+
+!TODO: consider removing the points, and not putting them together
 
   do i = 1,size(wake%pan_i_ends)
     iw = wake%pan_i_ends(i)
@@ -1697,206 +1374,144 @@ subroutine join_first_panels(wake, te_fact)
         lmin = norm2(sp2_1-sp2) ; i_case = 4
       end if 
       
-      !checking only one side is enough, it is the opposite side for the other
-      !end
-      if ( i_case .eq. 1 ) then
+      select case (i_case)
+       case(1)
         if( norm2(sp1-sp1_1).lt.tol) then
  
           pos_p = (sp1+sp1_1)/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(1,iw),1) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(1,ir),1) = pos_p
-          pos_p = (wake%pan_w_points(:,wake%i_start_points(1,iw),2) + &
-                   wake%pan_w_points(:,wake%i_start_points(1,ir),2))/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(1,iw),2) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(1,ir),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,iw),1) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,ir),1) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(1,iw))) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(1,ir))) = pos_p
+          !pos_p = (wake%pan_w_points(:,wake%i_start_points(1,iw),2) + &
+          !         wake%pan_w_points(:,wake%i_start_points(1,ir),2))/2.0_wp
+          !wake%pan_w_points(:,wake%i_start_points(1,iw),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,ir),2) = pos_p
+          pos_p = (wake%pan_points(:,id_p2(wake%i_start_points(1,iw)))+ &
+                   wake%pan_points(:,id_p2(wake%i_start_points(1,ir))))/2.0_wp
+          wake%pan_points(:,id_p2(wake%i_start_points(1,iw))) = pos_p
+          wake%pan_points(:,id_p2(wake%i_start_points(1,ir))) = pos_p
   
-          wake%joined_tes(1,i,1) = ir
-          wake%joined_tes(1,j,1) = iw
+          !wake%joined_tes(1,i,1) = ir
+          !wake%joined_tes(1,j,1) = iw
+          wake%panels(id_pan(iw))%neigh_id(1) = id_pan(ir)
+          wake%panels(id_pan(ir))%neigh_id(1) = id_pan(iw)
+
+
 
         end if
-      elseif ( i_case .eq. 2 ) then
+       case(2)
         if( norm2(sp1-sp2_1).lt.tol) then 
 
           pos_p = (sp1+sp2_1)/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(1,iw),1) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(2,ir),1) = pos_p
-          pos_p = (wake%pan_w_points(:,wake%i_start_points(1,iw),2) + &
-                   wake%pan_w_points(:,wake%i_start_points(2,ir),2))/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(1,iw),2) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(2,ir),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,iw),1) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,ir),1) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(1,iw))) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(2,ir))) = pos_p
+          !pos_p = (wake%pan_w_points(:,wake%i_start_points(1,iw),2) + &
+          !         wake%pan_w_points(:,wake%i_start_points(2,ir),2))/2.0_wp
+          !wake%pan_w_points(:,wake%i_start_points(1,iw),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,ir),2) = pos_p
+          pos_p = (wake%pan_points(:,id_p2(wake%i_start_points(1,iw)))+ &
+                   wake%pan_points(:,id_p2(wake%i_start_points(2,ir))))/2.0_wp
+          wake%pan_points(:,id_p2(wake%i_start_points(1,iw))) = pos_p
+          wake%pan_points(:,id_p2(wake%i_start_points(2,ir))) = pos_p
   
-          wake%joined_tes(1,i,1) = ir
-          wake%joined_tes(2,j,1) = iw
+          !wake%joined_tes(1,i,1) = ir
+          !wake%joined_tes(2,j,1) = iw
+          wake%panels(id_pan(iw))%neigh_id(1) = id_pan(ir)
+          wake%panels(id_pan(ir))%neigh_id(2) = id_pan(iw)
 
         end if
-      elseif ( i_case .eq. 3 ) then
+       case(3)
         if( norm2(sp2-sp1_1).lt.tol) then 
 
           pos_p = (sp2+sp1_1)/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(2,iw),1) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(1,ir),1) = pos_p
-          pos_p = (wake%pan_w_points(:,wake%i_start_points(2,iw),2) + &
-                   wake%pan_w_points(:,wake%i_start_points(1,ir),2))/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(2,iw),2) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(1,ir),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,iw),1) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,ir),1) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(2,iw))) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(1,ir))) = pos_p
+          !pos_p = (wake%pan_w_points(:,wake%i_start_points(2,iw),2) + &
+          !         wake%pan_w_points(:,wake%i_start_points(1,ir),2))/2.0_wp
+          !wake%pan_w_points(:,wake%i_start_points(2,iw),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(1,ir),2) = pos_p
+          pos_p = (wake%pan_points(:,id_p2(wake%i_start_points(2,iw)))+ &
+                   wake%pan_points(:,id_p2(wake%i_start_points(1,ir))))/2.0_wp
+          wake%pan_points(:,id_p2(wake%i_start_points(2,iw))) = pos_p
+          wake%pan_points(:,id_p2(wake%i_start_points(1,ir))) = pos_p
   
-          wake%joined_tes(2,i,1) = ir
-          wake%joined_tes(1,j,1) = iw
+          !wake%joined_tes(2,i,1) = ir
+          !wake%joined_tes(1,j,1) = iw
+          wake%panels(id_pan(iw))%neigh_id(2) = id_pan(ir)
+          wake%panels(id_pan(ir))%neigh_id(1) = id_pan(iw)
 
         end if
-      elseif ( i_case .eq. 4 ) then
+       case(4)
         if( norm2(sp2-sp2_1).lt.tol) then 
 
           pos_p = (sp2+sp2_1)/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(2,iw),1) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(2,ir),1) = pos_p
-          pos_p = (wake%pan_w_points(:,wake%i_start_points(2,iw),2) + &
-                   wake%pan_w_points(:,wake%i_start_points(2,ir),2))/2.0_wp
-          wake%pan_w_points(:,wake%i_start_points(2,iw),2) = pos_p
-          wake%pan_w_points(:,wake%i_start_points(2,ir),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,iw),1) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,ir),1) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(2,iw))) = pos_p
+          wake%pan_points(:,id_p1(wake%i_start_points(2,ir))) = pos_p
+          !pos_p = (wake%pan_w_points(:,wake%i_start_points(2,iw),2) + &
+          !         wake%pan_w_points(:,wake%i_start_points(2,ir),2))/2.0_wp
+          !wake%pan_w_points(:,wake%i_start_points(2,iw),2) = pos_p
+          !wake%pan_w_points(:,wake%i_start_points(2,ir),2) = pos_p
+          pos_p = (wake%pan_points(:,id_p2(wake%i_start_points(2,iw)))+ &
+                   wake%pan_points(:,id_p2(wake%i_start_points(2,ir))))/2.0_wp
+          wake%pan_points(:,id_p2(wake%i_start_points(2,iw))) = pos_p
+          wake%pan_points(:,id_p2(wake%i_start_points(2,ir))) = pos_p
   
-          wake%joined_tes(2,i,1) = ir
-          wake%joined_tes(2,j,1) = iw
+          !wake%joined_tes(2,i,1) = ir
+          !wake%joined_tes(2,j,1) = iw
+          wake%panels(id_pan(iw))%neigh_id(2) = id_pan(ir)
+          wake%panels(id_pan(ir))%neigh_id(2) = id_pan(iw)
 
         end if
-      endif
+      end select
     enddo
   enddo
-
-  ! check ---
-  ! write(*,* ) ' n_joined_te = ' , n_joined_te ! ; stop
 
 end subroutine join_first_panels
 
 !----------------------------------------------------------------------
-
-function get_joined_intensity(wake, iw, side) result(ave)
- type(t_wake), intent(in) :: wake
- integer, intent(in)      :: iw
- integer, intent(in)      :: side
- real(wp)                 :: ave
-
- integer :: iend, ineigh
- real(wp) :: orient
-
-  !this is the clean call, but gfortran...
-  !iend = findloc(wake%pan_i_ends,iw,1)
-  do iend = 1,size(wake%pan_i_ends)
-    if(wake%pan_i_ends(iend) .eq. iw) exit
-  enddo
-
-
-  ineigh = wake%joined_tes(side,iend,wake%nmax_pan+1)
-  if (ineigh .ne. 0) then
-    !check orientation
-    if(sum(wake%wake_panels(iw,1)%nor * wake%wake_panels(ineigh,1)%nor) &
-       .ge. 0.0_wp) then 
-      orient = 1.0_wp
-    else
-      orient = -1.0_wp
-    endif
-    ave = wake%wake_panels(iw,wake%pan_wake_len)%mag - &
-          orient * wake%wake_panels(ineigh,wake%pan_wake_len)%mag
-    ave = ave/2.0_wp
-  else
-    ave = wake%wake_panels(iw,wake%pan_wake_len)%mag
-  endif
-
-end function get_joined_intensity
+!! DISCONTINUED: from old wake
+!!function get_joined_intensity(wake, iw, side) result(ave)
+!! type(t_wake), intent(in) :: wake
+!! integer, intent(in)      :: iw
+!! integer, intent(in)      :: side
+!! real(wp)                 :: ave
+!!
+!! integer :: iend, ineigh
+!! real(wp) :: orient
+!!
+!!  !this is the clean call, but gfortran...
+!!  !iend = findloc(wake%pan_i_ends,iw,1)
+!!  do iend = 1,size(wake%pan_i_ends)
+!!    if(wake%pan_i_ends(iend) .eq. iw) exit
+!!  enddo
+!!
+!!
+!!  ineigh = wake%joined_tes(side,iend,wake%nmax_pan+1)
+!!  if (ineigh .ne. 0) then
+!!    !check orientation
+!!    if(sum(wake%wake_panels(iw,1)%nor * wake%wake_panels(ineigh,1)%nor) &
+!!       .ge. 0.0_wp) then 
+!!      orient = 1.0_wp
+!!    else
+!!      orient = -1.0_wp
+!!    endif
+!!    ave = wake%wake_panels(iw,wake%pan_wake_len)%mag - &
+!!          orient * wake%wake_panels(ineigh,wake%pan_wake_len)%mag
+!!    ave = ave/2.0_wp
+!!  else
+!!    ave = wake%wake_panels(iw,wake%pan_wake_len)%mag
+!!  endif
+!!
+!!end function get_joined_intensity
 
 !----------------------------------------------------------------------
-
-!subroutine avoid_collision(elems, wake, part, sim_param, vel)
-! type(t_pot_elem_p), intent(in) :: elems(:)
-! type(t_wake), intent(inout) :: wake
-! type(t_vortpart), intent(inout) :: part
-! type(t_sim_param), intent(in) :: sim_param
-! real(wp), intent(inout) :: vel(3)
-!
-! integer :: ie
-! real(wp) :: dist(3), n(3)
-! real(wp) :: pos(3)
-! real(wp) :: distn, distnor, distnor_prev, normvel, normvel1
-! real(wp) :: check_radius, cont, rad_mult, k, r2d2, elrad
-! real(wp) :: dtnor, facedist, tanvel(3)
-!
-! cont = 0.8_wp
-! rad_mult = 1000_wp
-! pos = part%cen
-! k = 0.85_wp
-! r2d2 = sqrt(2.0_wp)/2.0_wp
-!
-!  do ie=1,size(elems)
-!
-!    !dist = pos-elems(ie)%p%cen
-!    dist = pos-(elems(ie)%p%cen+elems(ie)%p%ub*sim_param%dt)
-!    elrad = maxval(elems(ie)%p%edge_len)*r2d2
-!    check_radius = sim_param%dt*sim_param%u_ref*rad_mult + elrad
-!    distn = norm2(dist)
-!
-!    !if it is in the check radius perform calculations
-!    if ((distn .lt. check_radius) ) then
-!
-!      n = elems(ie)%p%nor
-!      normvel = sum(vel*n) 
-!      tanvel  = vel -normvel*n
-!      distnor = sum(dist * elems(ie)%p%nor)
-!      distnor_prev = sum((pos-elems(ie)%p%cen) * elems(ie)%p%nor)
-!
-!      if(distnor*distnor_prev .lt. 0.0_wp) then
-!        write(*,*) 'distnor, distnor_prev', distnor, distnor_prev
-!        part%free = .true.
-!        wake%n_prt = wake%n_prt -1
-!        return
-!      endif
-!
-!
-!      if(normvel .lt. -k*distnor/sim_param%dt .and. distnor .ge. 0.0_wp) then
-!
-!        dtnor = -distnor/normvel
-!        facedist = norm2(elems(ie)%p%cen-(pos+vel*dtnor)) 
-!
-!         !DEBUG
-!         !write(*,*) 'facedist, elrad',facedist, elrad
-!        if (facedist .le. 2.0_wp*elrad) then
-!         write(*,*) 'fato'
-!          !normvel = -distnor/sim_param%dt*(1 - &
-!          !                         1/(-normvel*sim_param%dt/8.0_wp/distnor+1)**8)
-!          normvel1 = -distnor/sim_param%dt*(1.0-k)*(1.0 - &
-!                   1.0/(-(normvel+k*distnor/sim_param%dt)* &
-!                   sim_param%dt/8.0_wp/distnor/(1-k) + 1.0)**8)-k*distnor/sim_param%dt
-!          tanvel = tanvel * sqrt(1+(normvel**2-normvel1**2)/sum(tanvel**2))
-!          !normvel = max(normvel,-distnor/sim_param%dt)
-!          
-!          vel = tanvel + normvel1*n
-!
-!          !DEBUG
-!          write(*,*) 'distnor',distnor
-!          !if(distnor .lt. 10_wp) then
-!          if(normvel .lt. -cont*distnor/sim_param%dt) then
-!            write(*,*) 'schife!'
-!            part%free = .true.
-!            wake%n_prt = wake%n_prt -1
-!            return
-!          endif
-!        endif
-!      endif
-!      !vel = vel - (sum(vel*n) - normvel) * n
-!
-!      !vel = vel - (sum(vel*n) + cont*distnor/sim_param%dt) * n
-!      !vel = vel - sum(vel*n) * (1-damp) * n
-!      !distnor = sum(dist * elems(ie)%p%nor)
-!      !if (abs(distnor) .lt. 0.03_wp*minval(elems(ie)%p%edge_len)) then
-!      !  part%free = .true.
-!      !  wake%n_prt = wake%n_prt -1
-!      !  return
-!      !endif
-!    endif
-!  enddo
-!
-!
-!
-!end subroutine avoid_collision
 
 subroutine avoid_collision(elems, wake, part, vel_in, vel_out)
  type(t_pot_elem_p), intent(in) :: elems(:)

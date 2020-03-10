@@ -89,9 +89,6 @@ use mod_vortlatt, only: &
 use mod_liftlin, only: &
   t_liftlin
 
-use mod_actuatordisk, only: &
-  t_actdisk
-
 use mod_c81, only: &
   t_aero_tab , read_c81_table , interp_aero_coeff
 
@@ -125,7 +122,7 @@ use mod_stringtools, only: &
 implicit none
 
 public :: load_components_postpro, update_points_postpro , &
-          prepare_geometry_postpro, expand_actdisk_postpro
+          prepare_geometry_postpro, join_elements
 
 private
 
@@ -362,8 +359,6 @@ subroutine load_components_postpro(comps, points, nelem, floc, &
         allocate(t_vortlatt::comps(i_comp)%el(size(ee,2)))
        case('l')
         allocate(t_liftlin::comps(i_comp)%el(size(ee,2)))
-       case('a')
-        allocate(t_actdisk::comps(i_comp)%el(size(ee,2)))
        case default
         call error(this_sub_name, this_mod_name, &
                  'Unknown type of element: '//comps(i_comp)%comp_el_type)
@@ -477,11 +472,6 @@ subroutine prepare_geometry_postpro(comps)
      !!  ! elem%airfoil(2)  !! 
 
      !!  ! elem%theta   <-- ??? 
-      class is(t_actdisk)
-       allocate(elem%edge_vec(3,nsides))
-       allocate(elem%edge_len(nsides))
-       allocate(elem%edge_uni(3,nsides))
-
       class default
        call error(this_sub_name, this_mod_name, 'Unknown element type')
      end select
@@ -516,47 +506,23 @@ subroutine calc_geo_data_postpro(elem,vert)
   ! center
   elem%cen =  sum ( vert,2 ) / real(nsides,wp)
 
-  select type(elem)
-
-   class default
-
-    ! unit normal and area
-    if ( nsides .eq. 4 ) then
-      nor = cross( vert(:,3) - vert(:,1) , &
-                   vert(:,4) - vert(:,2)     )
-    else if ( nSides .eq. 3 ) then
-      nor = cross( vert(:,3) - vert(:,2) , &
-                   vert(:,1) - vert(:,2)     )
-    end if
-    
-    elem%area = 0.5_wp * norm2(nor)
-    elem%nor = nor / norm2(nor)
-
-    ! local tangent unit vector as in PANAIR
-    tanl = 0.5_wp * ( vert(:,nsides) + vert(:,1) ) - elem%cen
- 
-    elem%tang(:,1) = tanl / norm2(tanl)
-    elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
-
-   class is(t_actdisk)
+  ! unit normal and area
+  if ( nsides .eq. 4 ) then
+    nor = cross( vert(:,3) - vert(:,1) , &
+                 vert(:,4) - vert(:,2)     )
+  else if ( nSides .eq. 3 ) then
+    nor = cross( vert(:,3) - vert(:,2) , &
+                 vert(:,1) - vert(:,2)     )
+  end if
   
-    elem%area = 0.0_wp; elem%nor = 0.0_wp
-    do is = 1, nsides
-      nxt = 1+mod(is,nsides)
-      nor = cross(vert(:,is) - elem%cen,&
-                  vert(:,nxt) - elem%cen )
-      elem%area = elem%area + 0.5_wp * norm2(nor)
-      elem%nor = elem%nor + nor/norm2(nor)
-    enddo
-      elem%nor = elem%nor/real(nsides,wp)
+  elem%area = 0.5_wp * norm2(nor)
+  elem%nor = nor / norm2(nor)
 
-    ! local tangent unit vector: aligned with first node, normal to n
-    tanl = (vert(:,1)-elem%cen)-sum((vert(:,1)-elem%cen)*elem%nor)*elem%nor
-    
-    elem%tang(:,1) = tanl / norm2(tanl)
-    elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
-
-  end select
+  ! local tangent unit vector as in PANAIR
+  tanl = 0.5_wp * ( vert(:,nsides) + vert(:,1) ) - elem%cen
+ 
+  elem%tang(:,1) = tanl / norm2(tanl)
+  elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
 
   ! vector connecting two consecutive vertices: 
   ! edge_vec(:,1) =  ver(:,2) - ver(:,1)
@@ -652,15 +618,16 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, refs_G , refs_
   end associate
  enddo
 
-!DEBUG
-!write(*,*) ' ***** '
-
-
 end subroutine update_points_postpro
 
 !----------------------------------------------------------------------
 
-subroutine expand_actdisk_postpro(comps, points, points_exp, elems)
+!> Join the elements of the various components in a single set 
+!! of elements and points
+!!
+!! it was mainly meant to expand the actuator discs, but still is necessary,
+!! even if it can be included before when loading the components
+subroutine join_elements(comps, points, points_exp, elems)
  type(t_geo_component), intent(in) :: comps(:)
  real(wp), intent(in) :: points(:,:)
  real(wp), allocatable, intent(out) :: points_exp(:,:)
@@ -676,43 +643,6 @@ subroutine expand_actdisk_postpro(comps, points, points_exp, elems)
   allocate(points_exp(3,0), elems(4,0))
   do i_comp = 1,size(comps)
     associate(cmp=>comps(i_comp))
-    select type(el => cmp%el)
-     type is(t_actdisk) 
-      !make space also for the centers
-      allocate(pt_tmp(3,size(points_exp,2) + &
-               size(cmp%loc_points,2) + cmp%nelems))
-      pt_tmp(:,1:size(points_exp,2)) = points_exp
-      start_pts = size(points_exp,2)
-      start_cen = size(points_exp,2) + size(cmp%i_points)
-      pt_tmp(:,start_pts+1 : start_cen) = points(:,cmp%i_points)
-      do ie = 1,cmp%nelems
-        pt_tmp(:,start_cen+ie) = el(ie)%cen
-      enddo
-      call move_alloc(pt_tmp, points_exp)
-      extra_offset = extra_offset + cmp%nelems
-
-      allocate(ee_tmp(4,size(elems,2)+size(cmp%i_points)))
-      ee_tmp(:,1:size(elems,2)) = elems
-      ee_tmp(:,size(elems,2)+1:size(ee_tmp,2)) = 0
-
-      ipt = 1
-      do ie = 1,cmp%nelems
-        ipt1 = ipt
-        do iv = 1,el(ie)%n_ver-1
-          ee_tmp(1,size(elems,2)+ipt) = start_pts+ipt
-          ee_tmp(2,size(elems,2)+ipt) = start_pts+ipt+1
-          ee_tmp(3,size(elems,2)+ipt) = start_cen+ie
-          ipt = ipt+1
-        enddo
-        !last element
-          ee_tmp(1,size(elems,2)+ipt) = start_pts+ipt
-          ee_tmp(2,size(elems,2)+ipt) = start_pts+ipt1
-          ee_tmp(3,size(elems,2)+ipt) = start_cen+ie
-          ipt = ipt+1
-      enddo
-      call move_alloc(ee_tmp, elems)
-
-     class default
       allocate(pt_tmp(3,size(points_exp,2)+size(cmp%loc_points,2)))
       pt_tmp(:,1:size(points_exp,2)) = points_exp
       pt_tmp(:,size(points_exp,2)+1:size(pt_tmp,2)) = points(:,cmp%i_points)
@@ -722,17 +652,14 @@ subroutine expand_actdisk_postpro(comps, points, points_exp, elems)
       ee_tmp(:,1:size(elems,2)) = elems
       ee_tmp(:,size(elems,2)+1:size(ee_tmp,2)) = 0
       do ie = 1,cmp%nelems
-        ee_tmp(1:el(ie)%n_ver,size(elems,2)+ie) =  &
-                                                el(ie)%i_ver+extra_offset 
+        ee_tmp(1:cmp%el(ie)%n_ver,size(elems,2)+ie) =  &
+                                               cmp%el(ie)%i_ver+extra_offset 
       enddo
       call move_alloc(ee_tmp, elems)
-      
 
-
-    end select
     end associate
   enddo
-end subroutine
+end subroutine join_elements
 !----------------------------------------------------------------------
 
 end module mod_geo_postpro

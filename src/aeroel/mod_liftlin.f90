@@ -427,14 +427,13 @@ end subroutine build_ll_kernel
 !! iterative solution.
 subroutine solve_liftlin_piszkin( &
                          elems_ll, elems_tot, &
-                         elems_impl, elems_ad, &
+                         elems_impl, &
                          elems_wake, elems_vort, &
                          airfoil_data, it, al_kernel)
  !type(t_expl_elem_p), intent(inout) :: elems_ll(:)
  type(t_liftlin_p), intent(inout) :: elems_ll(:)
  type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
  type(t_impl_elem_p), intent(in)    :: elems_impl(:)
- type(t_expl_elem_p), intent(in)    :: elems_ad(:)
  type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
  type(t_vort_elem_p), intent(in)    :: elems_vort(:)
  type(t_aero_tab),    intent(in)    :: airfoil_data(:)
@@ -517,10 +516,6 @@ subroutine solve_liftlin_piszkin( &
   do i_l = 1,size(elems_ll)
     do j = 1,size(elems_impl) ! body panels: liftlin, vor che tenga contotlat 
       call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
-      vel_w(:,i_l) = vel_w(:,i_l) + v
-    enddo
-    do j = 1,size(elems_ad) ! actuator disks 
-      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%cen,uinf,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     do j = 1,size(elems_wake) ! wake panels
@@ -870,14 +865,13 @@ end subroutine solve_liftlin_piszkin
 !! system. It is fully explicit, but by being nonlinear requires an
 !! iterative solution.
 subroutine solve_liftlin(elems_ll, elems_tot, &
-                         elems_impl, elems_ad, &
+                         elems_impl,  &
                          elems_wake, elems_vort, &
                          airfoil_data, it)
  !type(t_expl_elem_p), intent(inout) :: elems_ll(:)
  type(t_liftlin_p), intent(inout) :: elems_ll(:)
  type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
  type(t_impl_elem_p), intent(in)    :: elems_impl(:)
- type(t_expl_elem_p), intent(in)    :: elems_ad(:)
  type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
  type(t_vort_elem_p), intent(in)    :: elems_vort(:)
  type(t_aero_tab),    intent(in)    :: airfoil_data(:)
@@ -954,10 +948,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   do i_l = 1,size(elems_ll)
     do j = 1,size(elems_impl) ! body panels: liftlin, vor che tenga contotlat 
       call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
-      vel_w(:,i_l) = vel_w(:,i_l) + v
-    enddo
-    do j = 1,size(elems_ad) ! actuator disks 
-      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%cen,uinf,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     do j = 1,size(elems_wake) ! wake panels

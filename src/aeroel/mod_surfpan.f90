@@ -539,12 +539,6 @@ subroutine add_wake_surfpan(this, wake_elems, impl_wake_ind, linsys, uinf, &
 
     linsys%b(ie) = linsys%b(ie) - a*wake_elems(j1)%p%mag
 
-!   ! debug ---
-!   if ( ie .eq. 42 ) then
-!     write(*,*) 'wake_elems(' , j1 , '): ' , a
-!   end if
-!   ! debug ---
-
   end do
 
 end subroutine add_wake_surfpan
@@ -1161,7 +1155,6 @@ subroutine get_vort_vel_surfpan(this, vort_elems, uinf)
  real(wp) :: vel(3)
 
  !this%uvort = 0.0_wp
-
  do iv=1,size(vort_elems)
    call vort_elems(iv)%p%compute_vel(this%cen, uinf, vel)
    this%uvort = this%uvort + vel/(4*pi)

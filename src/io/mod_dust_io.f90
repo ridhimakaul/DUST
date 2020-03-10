@@ -93,7 +93,7 @@ use mod_hdf5_io, only: &
 use mod_geometry, only: &
   t_geo, t_geo_component
 
-use mod_wake, only: &
+use mod_wake_vars, only: &
   t_wake
 
 use mod_stringtools, only: &
@@ -149,6 +149,28 @@ subroutine save_status(geo, wake, it, time, run_id)
  real(wp), allocatable :: alpha_isolated(:), vel_2d_isolated(:)
  real(wp), allocatable :: vel_outplane_isolated(:), aero_coeff(:,:)
  integer :: ir, id, ip, np
+ !Panel wake data
+ real(wp), allocatable :: pan_wake_points(:,:)
+ real(wp), allocatable :: pan_wake_points_vel(:,:)
+ real(wp), allocatable :: pan_wake_mag(:)
+ integer, allocatable  :: pan_points_key(:)
+ integer, allocatable  :: pan_wake_points_rigid(:)
+ integer, allocatable  :: pan_wake_key(:)
+ integer, allocatable  :: pan_wake_age(:)
+ integer, allocatable  :: pan_wake_neigh(:,:)
+ integer, allocatable  :: pan_wake_conn(:,:)
+ integer, allocatable  :: pan_wake_first(:), fix_upd_pts(:)
+ integer, allocatable  :: pan_wake_deployed(:), pts_wake_deployed(:)
+ integer               :: pan_wake_nlast
+ real(wp), allocatable :: pan_wake_lastmag(:)
+ !Line vortices
+ real(wp), allocatable :: line_points(:,:,:) 
+ real(wp), allocatable :: line_vels(:,:,:) 
+ real(wp), allocatable :: line_mags(:) 
+ character, allocatable :: line_ltype(:)
+ integer, allocatable  :: line_lid(:)
+
+ integer :: ii, ij
 
   !create the output file
   write(sit,'(I4.4)') it
@@ -257,54 +279,120 @@ subroutine save_status(geo, wake, it, time, run_id)
   call close_hdf5_group(gloc1)
   
   ! 2) %%%% Wake:
-  ! just print the whole points, the solution and the starting row
-  ! connectivity to build connectivity after
-  !=== Panels ===
+  ! 2.1) === Panels ===
   call new_hdf5_group(floc, 'PanelWake', gloc1)
 
-  !call write_hdf5(wake_pan%w_points(:,:,1:wake_pan%wake_len+1),'WakePoints',gloc1 )
-  !call write_hdf5(wake_pan%i_start_points,'StartPoints',gloc1)
-  !call write_hdf5(wake_pan%idou(:,1:wake_pan%wake_len),'WakeVort',gloc1)
-  call write_hdf5(wake%pan_w_points(:,:,1:wake%pan_wake_len+1),'WakePoints',gloc1 )
-! ! debug ----
-! write(*,*) ' shape(wake%pan_w_points(   :,:,:))                     : ' , &
-!              shape(wake%pan_w_points(   :,:,:))
-! write(*,*) ' shape(wake%pan_w_points(   :,:,1:wake%pan_wake_len+1)) : ' , &
-!              shape(wake%pan_w_points(   :,:,1:wake%pan_wake_len+1))
-! write(*,*) ' shape(wake%pan_w_vel(   :,:,:))                        : ' , &
-!              shape(wake%pan_w_vel(   :,:,:))
-! write(*,*) ' shape(wake%pan_w_vel(   :,:,1:wake%pan_wake_len+1))    : ' , &
-!              shape(wake%pan_w_vel(   :,:,1:wake%pan_wake_len+1))
-! ! debug ----
-  call write_hdf5(wake%pan_w_vel(   :,:,1:wake%pan_wake_len+1),'WakeVels'  ,gloc1 ) ! <<<< restart with Bernoulli integral equation
-  call write_hdf5(wake%i_start_points,'StartPoints',gloc1)
-  call write_hdf5(wake%pan_idou(:,1:wake%pan_wake_len),'WakeVort',gloc1)
-
-  call close_hdf5_group(gloc1)
-
-  !=== Rings ===
-  call new_hdf5_group(floc, 'RingWake', gloc1)
-  allocate(points_w(3,wake%np_row,wake%rin_wake_len))
-  allocate(conn_pe(wake%np_row))
-  allocate(cent(3,wake%ndisks,wake%rin_wake_len))
-  ip = 1
-  do id = 1,wake%ndisks
-    np = wake%rin_gen_elems(id)%p%n_ver
-    do ir = 1,wake%rin_wake_len
-      points_w(:,ip:ip+np-1,ir) = wake%wake_rings(id,ir)%ver(:,:)
-      cent(:,id,ir) = wake%wake_rings(id,ir)%cen(:)
-    enddo
-    conn_pe(ip:ip+np-1) = id
-    ip = ip+np
+  allocate(pan_points_key(0:size(wake%pan_points,2))); pan_points_key(0)=0
+  allocate(pan_wake_key(0:size(wake%panels))); pan_wake_key(0) = 0
+  pan_wake_key(1:size(wake%panels)) = -666
+  allocate(pan_wake_points(3,wake%n_points))
+  allocate(pan_wake_points_vel(3,wake%n_points))
+  allocate(pan_wake_points_rigid(wake%n_pan_points))
+  allocate(pan_wake_conn(4,wake%n_pan))
+  allocate(pan_wake_mag(wake%n_pan))
+  allocate(pan_wake_age(wake%n_pan))
+  allocate(pan_wake_neigh(3,wake%n_pan))
+  ii = 1
+  do ip = 1,size(wake%pan_points,2)
+    if(.not.wake%free_pan_points(ip)) then
+      pan_wake_points(:,ii) = wake%pan_points(:,ip)
+      pan_wake_points_vel(:,ii) = wake%pan_points_vel(:,ip)
+      pan_points_key(ip) = ii
+      ii = ii + 1
+    endif
   enddo
-  call write_hdf5(points_w,'WakePoints',gloc1)
-  call write_hdf5(conn_pe,'Conn_pe',gloc1)
-  call write_hdf5(cent,'WakeCenters',gloc1)
-  call write_hdf5(wake%rin_idou(:,1:wake%rin_wake_len),'WakeVort',gloc1)
-  call close_hdf5_group(gloc1)
-  deallocate(points_w, conn_pe, cent)
 
-  !=== Particles ===
+  ii = 1
+  pan_wake_nlast = 0
+  do ip = 1,size(wake%panels)
+    if(.not.wake%panels(ip)%free) then
+      do id = 1,4
+        pan_wake_conn(id,ii) = pan_points_key(wake%panels(ip)%points_id(id))
+      enddo
+      pan_wake_mag(ii) = wake%panels(ip)%mag
+      pan_wake_age(ii) = wake%panels(ip)%age
+      pan_wake_key(ip) = ii
+      if(wake%panels(ip)%age .eq. wake%nmax_pan) &
+        pan_wake_nlast = pan_wake_nlast + 1
+      ii = ii+1
+    endif
+  enddo
+
+  allocate(pan_wake_first(wake%n_pan_stripes))
+  ii = 1; ij = 1
+  do ip = 1,size(wake%panels)
+    if(.not.wake%panels(ip)%free) then
+      !if(wake%panels(ip)%neigh_id(1) .gt. 0) then
+      !endif
+
+      pan_wake_neigh(1,ii) = pan_wake_key(wake%panels(ip)%neigh_id(1))
+      pan_wake_neigh(2,ii) = pan_wake_key(wake%panels(ip)%neigh_id(2))
+      pan_wake_neigh(3,ii) = pan_wake_key(wake%panels(ip)%prev_id)
+      ii = ii + 1
+    endif
+  enddo
+  do ip=1,wake%n_pan_stripes
+    pan_wake_first(ip) = pan_wake_key(wake%trailing_panels_p(ip)%p%id)
+  enddo
+  pan_wake_points_rigid = pan_points_key(wake%fix_upd_pan_points)
+  call write_hdf5(pan_wake_points,'WakePoints',gloc1 )
+  call write_hdf5(pan_wake_points_vel,'WakeVels',gloc1 )
+  call write_hdf5(pan_wake_conn,'WakePanConn',gloc1 )
+  call write_hdf5(pan_wake_mag,'WakeVort',gloc1 )
+  call write_hdf5(pan_wake_age,'WakeAge',gloc1 )
+  call write_hdf5(pan_wake_neigh,'WakeNeigh',gloc1 )
+  call write_hdf5(pan_wake_first,'WakeFirst',gloc1 )
+  call write_hdf5(pan_wake_points_rigid,'WakePointsRigid',gloc1 )
+  if(sim_param%use_lesep) then
+    allocate(pan_wake_deployed(size(wake%pan_sep%pan_deployed)))
+    allocate(pts_wake_deployed(size(wake%pan_sep%pts_deployed)))
+    pan_wake_deployed = pan_wake_key(wake%pan_sep%pan_deployed)
+    pts_wake_deployed = pan_points_key(wake%pan_sep%pts_deployed)
+    call write_hdf5(pan_wake_deployed,'WakePanDeployed',gloc1 )
+    call write_hdf5(pts_wake_deployed,'WakePtsDeployed',gloc1 )
+  endif
+
+  
+
+  !call write_hdf5(wake%pan_w_points(:,:,1:wake%pan_wake_len+1),'WakePoints',gloc1 )
+  !call write_hdf5(wake%pan_w_vel(   :,:,1:wake%pan_wake_len+1),'WakeVels'  ,gloc1 ) ! <<<< restart with Bernoulli integral equation
+  !call write_hdf5(wake%i_start_points,'StartPoints',gloc1)
+  !call write_hdf5(wake%pan_idou(:,1:wake%pan_wake_len),'WakeVort',gloc1)
+
+  call close_hdf5_group(gloc1)
+
+  ! 2.2) === Line vortices ===
+  !when we'll have better ideas we will print a limited number of points and 
+  !link the end vortices with a connectivity, for the moment they are all 
+  !printed
+  call new_hdf5_group(floc, 'LinesWake', gloc1)
+  allocate(line_points(3,2,wake%n_line_vorts))
+  allocate(line_vels(3,2,wake%n_line_vorts))
+  allocate(line_mags(wake%n_line_vorts))
+  allocate(line_ltype(wake%n_line_vorts))
+  allocate(line_lid(wake%n_line_vorts))
+  do ip = 1,wake%n_line_vorts
+    line_points(:,1,ip) = wake%line_vorts(ip)%ver(:,1)
+    line_points(:,2,ip) = wake%line_vorts(ip)%ver(:,2)
+    line_vels(:,1,ip) = wake%line_vorts(ip)%ver_vel(:,1)
+    line_vels(:,2,ip) = wake%line_vorts(ip)%ver_vel(:,2)
+    line_mags(ip) = wake%line_vorts(ip)%mag
+    line_ltype(ip) = wake%line_vorts(ip)%link_type
+    select case(line_ltype(ip))
+     case('f','r')
+      line_lid(ip) = pan_wake_key(wake%line_vorts(ip)%link_id)
+     case('p')
+      line_lid(ip) = wake%line_vorts(ip)%link_id
+    end select
+  enddo
+  call write_hdf5(line_points,'LinePoints',gloc1 )
+  call write_hdf5(line_vels,'LineVels',gloc1 )
+  call write_hdf5(line_mags,'LineVort',gloc1 )
+  call write_hdf5(line_ltype,'LineLtype',gloc1 )
+  call write_hdf5(line_lid,'LineLid',gloc1 )
+  call close_hdf5_group(gloc1)
+
+  ! 2.3) === Particles ===
   call new_hdf5_group(floc, 'ParticleWake', gloc1)
   allocate(points_w(3,wake%n_prt,1))
   allocate(vort_v(3,wake%n_prt))
@@ -319,9 +407,7 @@ subroutine save_status(geo, wake, it, time, run_id)
   call write_hdf5(points_w(:,:,1),'WakePoints',gloc1)
   call write_hdf5(   vel_w(:,:,1),'WakeVels'  ,gloc1)
   call write_hdf5( turbvisc,'turbvisc'  ,gloc1)
-  
   call write_hdf5(vort_v,'WakeVort',gloc1)
-  call write_hdf5(wake%last_pan_idou,'LastPanIdou',gloc1)
   call close_hdf5_group(gloc1)
   deallocate(points_w, vort_v, vel_w, turbvisc)
 

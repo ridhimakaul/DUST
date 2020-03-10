@@ -45,7 +45,7 @@
 
 !> Module containing the specific subroutines for the actuator disks
 !! elements
-module mod_actuatordisk
+module mod_actuatordisk_remove
 
 use mod_param, only: &
   wp, pi
@@ -368,4 +368,4 @@ subroutine calc_geo_data_actdisk(this, vert)
 end subroutine calc_geo_data_actdisk
 !----------------------------------------------------------------------
 
-end module mod_actuatordisk
+end module mod_actuatordisk_remove

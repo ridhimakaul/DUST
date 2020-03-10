@@ -91,6 +91,8 @@ type, extends(c_impl_elem) :: t_vortlatt
 
   real(wp) :: vel_ctr_pt(3) 
 
+  real(wp) :: le_mag = 0.0_wp
+
   !TODO: consider applying the correct element pointer here
   contains
   
@@ -114,7 +116,7 @@ type, extends(c_impl_elem) :: t_vortlatt
   procedure, pass(this) :: get_vel_ctr_pt   => get_vel_ctr_pt_vortlatt
   procedure, pass(this) :: compute_dforce_jukowski => &
                            compute_dforce_jukowski_vortlatt
-
+  procedure, pass(this) :: allocate_fields   => allocate_fields_vortlatt
 end type
 
 
@@ -537,7 +539,7 @@ subroutine compute_dforce_jukowski_vortlatt(this)
  
  else
  
-   this%dforce = sim_param%rho_inf * gam * this%mag
+   this%dforce = sim_param%rho_inf * gam * (this%mag + this%le_mag)
  
  end if
 
@@ -708,4 +710,23 @@ end function
 
 !----------------------------------------------------------------------
 
+!> Given the number of vertices (and sides) allocate
+!! the panel fields.
+!!
+!! Most of the fields have fixed size, however some are dependent on the number of sides, and thus need to be allocated knowing it 
+subroutine allocate_fields_vortlatt(this, nver)
+  class(t_vortlatt), intent(inout) :: this
+  integer, intent(in) :: nver
+
+  character(len=*), parameter :: this_sub_name = 'allocate_fields_vortlatt'
+  
+  this%n_ver = nver
+  allocate(this%ver(     3, nver))
+  allocate(this%edge_vec(3, nver))
+  allocate(this%edge_len(   nver))
+  allocate(this%edge_uni(3, nver))
+
+end subroutine allocate_fields_vortlatt
+
+!----------------------------------------------------------------------
 end module mod_vortlatt

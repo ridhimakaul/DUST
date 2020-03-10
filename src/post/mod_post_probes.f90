@@ -79,11 +79,8 @@ use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
 
-use mod_wake, only: &
+use mod_wake_vars, only: &
   t_wake
-
-use mod_actuatordisk, only: &
-  t_actdisk
 
 use mod_post_load, only: &
   load_refs, load_res, load_wake_post

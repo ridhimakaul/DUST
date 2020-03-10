@@ -66,16 +66,13 @@ use mod_hdf5_io, only: &
    check_dset_hdf5, &
    get_dset_dimensions_hdf5
 
-use mod_actuatordisk, only: &
-  t_actdisk
-
 use mod_surfpan, only: &
   t_surfpan
 
 use mod_liftlin, only: &
   t_liftlin
 
-use mod_wake, only: &
+use mod_wake_vars, only: &
   t_wake
 
 use mod_aeroel, only: &
@@ -85,7 +82,7 @@ implicit none
 
 public :: load_refs , load_res ,  load_ll, &
           load_wake_post, load_wake_viz , &
-          load_wake_pan , load_wake_ring , &
+          load_wake_pan , &
           check_if_components_exist
 
 private
@@ -160,12 +157,7 @@ subroutine load_res(floc, comps, vort, press, t, surfvel)
   ncomps = size(comps)
   nelems = 0
   do icomp = 1, ncomps
-    select type(el=>comps(icomp)%el)
-     class default
-      nelems = nelems + comps(icomp)%nelems 
-     type is(t_actdisk)
-      nelems = nelems + size(comps(icomp)%loc_points,2)
-    end select
+    nelems = nelems + comps(icomp)%nelems 
   enddo
   
   call read_hdf5(t,'time',floc)
@@ -233,31 +225,14 @@ subroutine load_res(floc, comps, vort, press, t, surfvel)
     call close_hdf5_group(gloc3)
     call close_hdf5_group(gloc2)
 
-    select type(el =>comps(icomp)%el)
-     class default
-      vort(offset+1:offset+nelems_comp) = vort_read
-      press(offset+1:offset+nelems_comp) = pres_read
-      if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read
-      offset = offset + nelems_comp
-      do ie = 1,nelems_comp
-        if(associated(comps(icomp)%el(ie)%mag)) &
-                        comps(icomp)%el(ie)%mag = vort_read(ie)
-      enddo
-     type is(t_actdisk)
-      do ie = 1,nelems_comp
-        vort(offset+1:offset+el(ie)%n_ver) = vort_read(ie)
-        press(offset+1:offset+el(ie)%n_ver) = pres_read(ie)
-        if(got_surfvel) then
-          surfvel(1,offset+1:offset+el(ie)%n_ver) = surfvel_read(1,ie)
-          surfvel(2,offset+1:offset+el(ie)%n_ver) = surfvel_read(2,ie)
-          surfvel(3,offset+1:offset+el(ie)%n_ver) = surfvel_read(3,ie)
-        endif
-        offset = offset + el(ie)%n_ver
-        if(associated(comps(icomp)%el(ie)%mag)) then
-                        comps(icomp)%el(ie)%mag = vort_read(ie)
-        endif
-      enddo
-    end select
+    vort(offset+1:offset+nelems_comp) = vort_read
+    press(offset+1:offset+nelems_comp) = pres_read
+    if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read
+    offset = offset + nelems_comp
+    do ie = 1,nelems_comp
+      if(associated(comps(icomp)%el(ie)%mag)) &
+                      comps(icomp)%el(ie)%mag = vort_read(ie)
+    enddo
 
     deallocate(vort_read, pres_read, dforce_read)
     if(got_surfvel) deallocate(surfvel_read)
@@ -363,101 +338,51 @@ subroutine load_wake_viz(floc, wpoints, welems, wvort, vppoints,  vpvort, &
   !get the panel wake
   got_dset = check_dset_hdf5('PanelWake',floc)
   if(got_dset) then
- 
+    
     call open_hdf5_group(floc,'PanelWake',gloc)
-    call read_hdf5_al(wpoints_read,'WakePoints',gloc)
-    call read_hdf5_al(wstart,'StartPoints',gloc)
-    call read_hdf5_al(wvort_read,'WakeVort',gloc)
+
+
+    !OLD STUFF
+    !call read_hdf5_al(wpoints_read,'WakePoints',gloc)
+    !call read_hdf5_al(wstart,'StartPoints',gloc)
+    !call read_hdf5_al(wvort_read,'WakeVort',gloc)
  
  
-    nstripes = size(wvort_read,1); nrows = size(wvort_read,2);
-    npoints_row = size(wpoints_read,2)
-    nelem_w = nstripes*nrows
+    !nstripes = size(wvort_read,1); nrows = size(wvort_read,2);
+    !npoints_row = size(wpoints_read,2)
+    !nelem_w = nstripes*nrows
  
-    allocate(wpoints_pan(3,npoints_row*(nrows+1)))
-    allocate(welems_pan(4,nelem_w))
-    allocate(wvort_pan(nelem_w))
+    !allocate(wpoints_pan(3,npoints_row*(nrows+1)))
+    !allocate(welems_pan(4,nelem_w))
+    !allocate(wvort_pan(nelem_w))
  
-    wpoints_pan = reshape(wpoints_read, (/3,npoints_row*(nrows+1)/))
-    wvort_pan = reshape(wvort_read, (/nelem_w/))
-    iew = 0
-    do ir = 1,nrows
-      do is = 1,nstripes
-        iew = iew+1
-        welems_pan(:,iew) = (/wstart(1,is)+npoints_row*(ir-1), &
-                              wstart(2,is)+npoints_row*(ir-1), &
-                              wstart(2,is)+npoints_row*(ir), &
-                              wstart(1,is)+npoints_row*(ir)/)
-      enddo
-    enddo
+    !wpoints_pan = reshape(wpoints_read, (/3,npoints_row*(nrows+1)/))
+    !wvort_pan = reshape(wvort_read, (/nelem_w/))
+    !iew = 0
+    !do ir = 1,nrows
+    !  do is = 1,nstripes
+    !    iew = iew+1
+    !    welems_pan(:,iew) = (/wstart(1,is)+npoints_row*(ir-1), &
+    !                          wstart(2,is)+npoints_row*(ir-1), &
+    !                          wstart(2,is)+npoints_row*(ir), &
+    !                          wstart(1,is)+npoints_row*(ir)/)
+    !  enddo
+    !enddo
    
-    deallocate(wpoints_read, wstart, wvort_read)
+    !deallocate(wpoints_read, wstart, wvort_read)
+
+    !NEW STUFF
+    call read_hdf5_al(wpoints_pan,'WakePoints',gloc)
+    call read_hdf5_al(welems_pan,'WakePanConn',gloc)
+    call read_hdf5_al(wvort_pan,'WakeVort',gloc)
+
     call close_hdf5_group(gloc)
   else
     !panel wake not present, allocate stuff at zero size
     allocate(wvort_pan(0), wpoints_pan(3,0), welems_pan(4,0))
   endif
  
-  !get the ring wake
-  got_dset = check_dset_hdf5('RingWake',floc)
-  if(got_dset) then
- 
-    call open_hdf5_group(floc,'RingWake',gloc)
-    call read_hdf5_al(wpoints_read,'WakePoints',gloc)
-    call read_hdf5_al(wconn,'Conn_pe',gloc)
-    call read_hdf5_al(wcen,'WakeCenters',gloc)
-    call read_hdf5_al(wvort_read,'WakeVort',gloc)
-    
-    ndisks = size(wvort_read,1); nrows = size(wvort_read,2)
-    npoints_row = size(wpoints_read,2)
- 
-    nelem_w = ndisks*nrows
- 
-    allocate(wpoints_rin(3,npoints_row*nrows+nelem_w))
-    allocate(welems_rin(4,npoints_row*nrows))
-    allocate(wvort_rin(npoints_row*nrows))
- 
-    wpoints_rin(:,1:npoints_row*nrows) = reshape(wpoints_read, &
-                                            (/3,npoints_row*nrows/))
-    wpoints_rin(:,npoints_row*nrows+1:size(wpoints_rin,2)) = &
-           reshape(wcen, (/3,nelem_w/))
- 
-    iew = 0; act_disk = 0
-    do ir = 1,nrows
-      do ip = 1, npoints_row
-        iew = iew+1
- 
-        if(ip .eq. 1) then
-          first_elem = iew
-        else
-          if(wconn(ip-1) .ne. wconn(ip)) first_elem = iew
-        endif
- 
-        if(ip.lt.npoints_row) then
-          if(wconn(ip+1) .ne. wconn(ip)) then
-            next_elem = first_elem
-          else
-            next_elem = iew + 1
-          endif
-        else
-          next_elem = first_elem
-        endif
- 
-        welems_rin(1,iew) = iew
-        welems_rin(2,iew) = next_elem
-        !welems_rin(3,iew) = npoints_row*nrows+(ir-1)*nelem_w+wconn(ip)
-        welems_rin(3,iew) = npoints_row*nrows+(ir-1)*ndisks+wconn(ip)
-        welems_rin(4,iew) = 0
- 
-        wvort_rin(iew) = wvort_read(wconn(ip),ir)
-      enddo
-    enddo
- 
-    call close_hdf5_group(gloc)
-    deallocate(wpoints_read, wconn, wcen, wvort_read) 
-  else
-    allocate(wvort_rin(0), wpoints_rin(3,0), welems_rin(4,0))
-  endif
+  allocate(wvort_rin(0), wpoints_rin(3,0), welems_rin(4,0))
  
   !Stitch together the two wakes
   allocate(wpoints(3,size(wpoints_pan,2)+size(wpoints_rin,2)))
@@ -516,28 +441,6 @@ end subroutine load_wake_pan
 
 !----------------------------------------------------------------------
 
-subroutine load_wake_ring(floc, wpoints, wconn, wvort)
- integer(h5loc), intent(in) :: floc 
- real(wp), allocatable, intent(out) :: wpoints(:,:,:)
- integer, allocatable, intent(out) :: wconn(:)
- !real(wp), allocatable, intent(out) :: wcen(:,:,:)
- real(wp), allocatable, intent(out) :: wvort(:,:)
-
- integer(h5loc) :: gloc
-  
-  call open_hdf5_group(floc,'RingWake',gloc)
-  
-  call read_hdf5_al(wpoints,'WakePoints',gloc)
-  call read_hdf5_al(wconn,'Conn_pe',gloc)
-!  call read_hdf5_al(wcen,'WakeCenters',gloc)
-  call read_hdf5_al(wvort,'WakeVort',gloc)
-
-  call close_hdf5_group(gloc)
-
-end subroutine load_wake_ring
-
-!----------------------------------------------------------------------
-
 !> Load the wake for the postprocessing. 
 !! do everything 
 subroutine load_wake_post(floc, wake, wake_p)
@@ -560,175 +463,126 @@ subroutine load_wake_post(floc, wake, wake_p)
  integer :: npt_disk
  integer, allocatable :: disk_pts(: )
 
-  !=== Panels ===
-  call open_hdf5_group(floc,'PanelWake',gloc)
-  call read_hdf5_al(wpoints_pan,'WakePoints',gloc)
-  call read_hdf5_al(wstart_pan,'StartPoints',gloc)
-  call read_hdf5_al(wvort_pan,'WakeVort',gloc)
-  call close_hdf5_group(gloc)
+  !/\!=== Panels ===
+  !/\call open_hdf5_group(floc,'PanelWake',gloc)
+  !/\call read_hdf5_al(wpoints_pan,'WakePoints',gloc)
+  !/\call read_hdf5_al(wstart_pan,'StartPoints',gloc)
+  !/\call read_hdf5_al(wvort_pan,'WakeVort',gloc)
+  !/\call close_hdf5_group(gloc)
 
-  n_wake_stripes = size(wstart_pan ,2)
-  npan           = size(wvort_pan  ,2) 
+  !/\n_wake_stripes = size(wstart_pan ,2)
+  !/\npan           = size(wvort_pan  ,2) 
 
-  wake%nmax_pan = npan
-  wake%n_pan_stripes = n_wake_stripes
-  wake%pan_wake_len = npan
-  wake%n_pan_points = size(wpoints_pan,2)
-  allocate(wake%i_start_points(2,wake%n_pan_stripes))
-  allocate(wake%pan_w_points(3,wake%n_pan_points,npan+1))
-  allocate(wake%wake_panels(wake%n_pan_stripes,npan))
-  allocate(wake%pan_idou(wake%n_pan_stripes,npan))
+  !/\wake%nmax_pan = npan
+  !/\wake%n_pan_stripes = n_wake_stripes
+  !/\wake%pan_wake_len = npan
+  !/\wake%n_pan_points = size(wpoints_pan,2)
+  !/\allocate(wake%i_start_points(2,wake%n_pan_stripes))
+  !/\allocate(wake%pan_w_points(3,wake%n_pan_points,npan+1))
+  !/\allocate(wake%wake_panels(wake%n_pan_stripes,npan))
+  !/\allocate(wake%pan_idou(wake%n_pan_stripes,npan))
 
-  wake%i_start_points     = wstart_pan
-  wake%pan_w_points       = wpoints_pan
+  !/\wake%i_start_points     = wstart_pan
+  !/\wake%pan_w_points       = wpoints_pan
 
-  nsides = 4 
-  do ip = 1,npan
-    do iw=1,wake%n_pan_stripes
-     wake%wake_panels(iw,ip)%mag => wake%pan_idou(iw,ip)
-     wake%wake_panels(iw,ip)%n_ver = nsides
-     allocate(wake%wake_panels(iw,ip)%ver(3,nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_vec(3,nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_len(nsides))
-     allocate(wake%wake_panels(iw,ip)%edge_uni(3,nsides))
-    enddo
-  enddo
+  !/\nsides = 4 
+  !/\do ip = 1,npan
+  !/\  do iw=1,wake%n_pan_stripes
+  !/\   wake%wake_panels(iw,ip)%mag => wake%pan_idou(iw,ip)
+  !/\   wake%wake_panels(iw,ip)%n_ver = nsides
+  !/\   allocate(wake%wake_panels(iw,ip)%ver(3,nsides))
+  !/\   allocate(wake%wake_panels(iw,ip)%edge_vec(3,nsides))
+  !/\   allocate(wake%wake_panels(iw,ip)%edge_len(nsides))
+  !/\   allocate(wake%wake_panels(iw,ip)%edge_uni(3,nsides))
+  !/\  enddo
+  !/\enddo
 
-  do ip = 1,wake%pan_wake_len
-   do iw = 1,wake%n_pan_stripes
-       p1 = wake%i_start_points(1,iw)
-       p2 = wake%i_start_points(2,iw)
-       call wake%wake_panels(iw,ip)%calc_geo_data( &
-       reshape((/wake%pan_w_points(:,p1,ip),   wake%pan_w_points(:,p2,ip), &
-                 wake%pan_w_points(:,p2,ip+1), wake%pan_w_points(:,p1,ip+1)/),&
-                                                                   (/3,4/)))
-       wake%wake_panels(iw,ip)%mag = wvort_pan(iw,ip) 
-   end do
-  end do
+  !/\do ip = 1,wake%pan_wake_len
+  !/\ do iw = 1,wake%n_pan_stripes
+  !/\     p1 = wake%i_start_points(1,iw)
+  !/\     p2 = wake%i_start_points(2,iw)
+  !/\     call wake%wake_panels(iw,ip)%calc_geo_data( &
+  !/\     reshape((/wake%pan_w_points(:,p1,ip),   wake%pan_w_points(:,p2,ip), &
+  !/\               wake%pan_w_points(:,p2,ip+1), wake%pan_w_points(:,p1,ip+1)/),&
+  !/\                                                                 (/3,4/)))
+  !/\     wake%wake_panels(iw,ip)%mag = wvort_pan(iw,ip) 
+  !/\ end do
+  !/\end do
 
-  !=== Rings ===
-  call open_hdf5_group(floc,'RingWake',gloc)
-  call read_hdf5_al(wpoints_rin,'WakePoints',gloc)
-  call read_hdf5_al(wconn_rin,'Conn_pe',gloc)
-  call read_hdf5_al(wvort_rin,'WakeVort',gloc)
-  call close_hdf5_group(gloc)
+  !/\!=== Particles + Line vortex ===
+  !/\call open_hdf5_group(floc, 'ParticleWake', gloc)
+  !/\call read_hdf5_al(vppoints,'WakePoints',gloc)
+  !/\call read_hdf5_al(vpvort,'WakeVort',gloc)
+  !/\call close_hdf5_group(gloc)
 
-  ndisks = size(wvort_rin,1)
-  nrows = size(wvort_rin,2)
-  wake%ndisks = ndisks; wake%rin_wake_len = nrows
-  allocate(wake%wake_rings(wake%ndisks,wake%rin_wake_len))
-  allocate(wake%rin_idou(wake%ndisks,wake%rin_wake_len))
+  !/\wake%n_prt = size(vpvort,2)
+  !/\wake%nmax_prt = size(vpvort,2)
 
-  do id = 1,wake%ndisks
-    !reverse the connectivity, from pts2disk to disk2pts
-    npt_disk = count(wconn_rin .eq. id)
-    allocate(disk_pts(npt_disk))
-    iconn = 1
-    do ip = 1,size(wconn_rin)
-      if(wconn_rin(ip) .eq. id) then
-        disk_pts(iconn) = ip
-        iconn = iconn+1
-      endif
-    enddo
+  !/\allocate(wake%wake_parts(wake%nmax_prt))
+  !/\allocate(wake%prt_ivort(wake%nmax_prt))
+  !/\allocate(wake%part_p(wake%n_prt))
+  !/\if(wake%n_prt .gt. 0) then
+  !/\  allocate(wake%vort_p(wake%n_prt+wake%n_pan_stripes))
+  !/\  allocate(wake%end_vorts(wake%n_pan_stripes))
+  !/\  do iw = 1, wake%n_pan_stripes 
+  !/\    wake%vort_p(wake%n_prt+iw)%p => wake%end_vorts(iw)
+  !/\    wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
+  !/\    p1 = wake%i_start_points(1,iw)
+  !/\    p2 = wake%i_start_points(2,iw)
+  !/\    call wake%end_vorts(iw)%calc_geo_data( &
+  !/\        reshape((/wake%pan_w_points(:,p1,wake%pan_wake_len+1),  &
+  !/\                  wake%pan_w_points(:,p2,wake%pan_wake_len+1)/), (/3,2/)))
+  !/\  enddo
+  !/\else
+  !/\  allocate(wake%vort_p(wake%n_prt))
+  !/\endif
 
-    nsides = npt_disk
-    do ir = 1,wake%rin_wake_len
-      wake%wake_rings(id,ir)%mag => wake%rin_idou(id,ir)
-      wake%wake_rings(id,ir)%n_ver = nsides
-      allocate(wake%wake_rings(id,ir)%ver(3,nsides))
-      allocate(wake%wake_rings(id,ir)%edge_vec(3,nsides))
-      allocate(wake%wake_rings(id,ir)%edge_len(nsides))
-      allocate(wake%wake_rings(id,ir)%edge_uni(3,nsides))
-      call wake%wake_rings(id,ir)%calc_geo_data(wpoints_rin(:,disk_pts,ir))
-      wake%wake_rings(id,ir)%mag = wvort_rin(id,ir)
-      
-    enddo
-    deallocate(disk_pts)
-  enddo
+  !/\do ip = 1,wake%n_prt
+  !/\  wake%wake_parts(ip)%cen = vppoints(:,ip)
+  !/\  wake%wake_parts(ip)%mag => wake%prt_ivort(ip)
+  !/\  wake%wake_parts(ip)%mag = norm2(vpvort(:,ip))
+  !/\  if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then
+  !/\    wake%wake_parts(ip)%dir = vpvort(:,ip)/wake%wake_parts(ip)%mag
+  !/\  else
+  !/\    wake%wake_parts(ip)%dir = vpvort(:,ip)
+  !/\  endif
+  !/\  wake%wake_parts(ip)%free = .false.
+  !/\  wake%part_p(ip)%p => wake%wake_parts(ip)
+  !/\  wake%vort_p(ip)%p => wake%wake_parts(ip)
+  !/\enddo
+  !/\
+  !/\deallocate(vppoints, vpvort)
 
-  !=== Particles + Line vortex ===
-  call open_hdf5_group(floc, 'ParticleWake', gloc)
-  call read_hdf5_al(vppoints,'WakePoints',gloc)
-  call read_hdf5_al(vpvort,'WakeVort',gloc)
-  call close_hdf5_group(gloc)
-
-  wake%n_prt = size(vpvort,2)
-  wake%nmax_prt = size(vpvort,2)
-
-  allocate(wake%wake_parts(wake%nmax_prt))
-  allocate(wake%prt_ivort(wake%nmax_prt))
-  allocate(wake%part_p(wake%n_prt))
-  if(wake%n_prt .gt. 0) then
-    allocate(wake%vort_p(wake%n_prt+wake%n_pan_stripes))
-    allocate(wake%end_vorts(wake%n_pan_stripes))
-    do iw = 1, wake%n_pan_stripes 
-      wake%vort_p(wake%n_prt+iw)%p => wake%end_vorts(iw)
-      wake%end_vorts(iw)%mag => wake%wake_panels(iw,wake%pan_wake_len)%mag
-      p1 = wake%i_start_points(1,iw)
-      p2 = wake%i_start_points(2,iw)
-      call wake%end_vorts(iw)%calc_geo_data( &
-          reshape((/wake%pan_w_points(:,p1,wake%pan_wake_len+1),  &
-                    wake%pan_w_points(:,p2,wake%pan_wake_len+1)/), (/3,2/)))
-    enddo
-  else
-    allocate(wake%vort_p(wake%n_prt))
-  endif
-
-  do ip = 1,wake%n_prt
-    wake%wake_parts(ip)%cen = vppoints(:,ip)
-    wake%wake_parts(ip)%mag => wake%prt_ivort(ip)
-    wake%wake_parts(ip)%mag = norm2(vpvort(:,ip))
-    if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then
-      wake%wake_parts(ip)%dir = vpvort(:,ip)/wake%wake_parts(ip)%mag
-    else
-      wake%wake_parts(ip)%dir = vpvort(:,ip)
-    endif
-    wake%wake_parts(ip)%free = .false.
-    wake%part_p(ip)%p => wake%wake_parts(ip)
-    wake%vort_p(ip)%p => wake%wake_parts(ip)
-  enddo
-  
-  deallocate(vppoints, vpvort)
-
-  !Stitch everything together
-  if(wake%n_prt .gt. 0) then
-    allocate(wake_p(wake%n_pan_stripes*wake%pan_wake_len &
-    + wake%ndisks*wake%rin_wake_len + &
-      wake%n_pan_stripes+ wake%n_prt))
-  else
-    allocate(wake_p(wake%n_pan_stripes*wake%pan_wake_len &
-    + wake%ndisks*wake%rin_wake_len))
-  endif
+  !/\!Stitch everything together
+  !/\if(wake%n_prt .gt. 0) then
+  !/\  allocate(wake_p(wake%n_pan_stripes*wake%pan_wake_len &
+  !/\  + wake%n_pan_stripes+ wake%n_prt))
+  !/\else
+  !/\  allocate(wake_p(wake%n_pan_stripes*wake%pan_wake_len))
+  !/\endif
  
 
-  i=0
-  !panels
-  do ip = 1,wake%pan_wake_len
-    do iw=1,wake%n_pan_stripes
-    i = i+1
-    wake_p(i)%p => wake%wake_panels(iw,ip)
-    enddo
-  enddo
-  !rings
-  do ir = 1,wake%rin_wake_len
-    do id = 1,wake%ndisks
-    i = i+1
-    wake_p(i)%p => wake%wake_rings(id,ir)
-    enddo
-  enddo
+  !/\i=0
+  !/\!panels
+  !/\do ip = 1,wake%pan_wake_len
+  !/\  do iw=1,wake%n_pan_stripes
+  !/\  i = i+1
+  !/\  wake_p(i)%p => wake%wake_panels(iw,ip)
+  !/\  enddo
+  !/\enddo
 
-  if(wake%n_prt .gt. 0) then
-    !end vortices
-    do iw=1,wake%n_pan_stripes
-      i = i+1
-      wake_p(i)%p => wake%end_vorts(iw)
-    enddo
-    !particles
-    do ip = 1,wake%n_prt
-      i = i+1
-      wake_p(i)%p => wake%wake_parts(ip)
-    enddo
-  endif
+  !/\if(wake%n_prt .gt. 0) then
+  !/\  !end vortices
+  !/\  do iw=1,wake%n_pan_stripes
+  !/\    i = i+1
+  !/\    wake_p(i)%p => wake%end_vorts(iw)
+  !/\  enddo
+  !/\  !particles
+  !/\  do ip = 1,wake%n_prt
+  !/\    i = i+1
+  !/\    wake_p(i)%p => wake%wake_parts(ip)
+  !/\  enddo
+  !/\endif
 
 end subroutine
 

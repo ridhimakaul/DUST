@@ -70,9 +70,6 @@ use mod_cgns_io, only: &
 use mod_parametric_io, only: &
   read_mesh_parametric
 
-!use mod_aero_elements, only: &
-!  c_elem, t_elem_p
-
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
@@ -86,9 +83,6 @@ use mod_vortlatt, only: &
 
 use mod_liftlin, only: &
   t_liftlin, t_liftlin_p
-
-use mod_actuatordisk, only: &
-  t_actdisk
 
 use mod_c81, only: &
   t_aero_tab , read_c81_table , interp_aero_coeff
@@ -179,8 +173,6 @@ type :: t_geo_component
  integer :: nVortRin
  !> Number of lifting line elements in the component
  integer :: nLiftLin
- !> Number of lifting line ele
- integer :: nActDisk
 
  !> Is the component moving?
  logical :: moving
@@ -229,8 +221,6 @@ type :: t_geo
  integer :: nVortLatt
  !> Number of lifting line elements
  integer :: nLiftLin
- !> Number of Actuator disk elements
- integer :: nActDisk
 
  ! Only for implicit elements (for slicing)
  !> Global id of surface panel elements
@@ -239,8 +229,6 @@ type :: t_geo
  integer, allocatable :: idVortLatt(:)
 !!> Global id of lifting line elements
 !integer, allocatable :: idLiftLin(:)
-!!> Global id of actuator disk elements
-!integer, allocatable :: idActDisk(:)
  !> Surfpan id of global surface panel elements (G2L: global to local)
  integer, allocatable :: idSurfPanG2L(:)
 
@@ -275,7 +263,6 @@ end type t_geo
 type t_tedge
 
  !> Global id of the elements at the TE
- !integer , allocatable :: e(:,:)
  type(t_pot_elem_p), allocatable :: e(:,:)
 
  !> Global id of the nodes on the TE
@@ -301,6 +288,9 @@ type t_tedge
 
  !> Individual scaling for each component
  real(wp), allocatable :: scaling(:)
+
+ !> Pointer to the component of each te segment
+ integer, allocatable:: comp_id(:)
 
 
 end type t_tedge
@@ -336,7 +326,7 @@ contains
 !!    moving elements after, and in the total elements surface panels
 !!    and vortex rings before, then lifting lines and finally actuator disks
 subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
-                      te, elems_impl, elems_expl, elems_ad, elems_ll, &
+                      te, elems_impl, elems_expl, elems_ll, &
                     elems_tot, airfoil_data, target_file, run_id)
  character(len=*), intent(in) :: geo_file_name
  character(len=*), intent(inout) :: ref_file_name
@@ -344,7 +334,6 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
  type(t_geo), intent(out), target :: geo
  type(t_impl_elem_p), allocatable, intent(out) :: elems_impl(:)
  type(t_expl_elem_p), allocatable, intent(out) :: elems_expl(:)
- type(t_expl_elem_p), allocatable, intent(out) :: elems_ad(:)
  !type(t_expl_elem_p), allocatable, intent(out) :: elems_ll(:)
  type(t_liftlin_p), allocatable, intent(out) :: elems_ll(:)
  type(t_pot_elem_p),  allocatable, intent(out) :: elems_tot(:)
@@ -355,7 +344,7 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
 
  real(wp)                     :: tstart
 
- integer :: i, j, is, im,  i_comp, i_ll, i_ad, i_tot, i_expl, i_impl
+ integer :: i, j, is, im,  i_comp, i_ll, i_tot, i_expl, i_impl
  type(t_impl_elem_p), allocatable :: temp_static_i(:), temp_moving_i(:)
  type(t_expl_elem_p), allocatable :: temp_static_e(:), temp_moving_e(:)
  integer(h5loc) :: floc
@@ -412,7 +401,6 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
   geo%nSurfPan   = 0
   geo%nVortLatt  = 0
   geo%nLiftLin   = 0
-  geo%nActDisk   = 0
 
   ! count the elements
   do i_comp = 1,size(geo%components)
@@ -444,15 +432,6 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
         geo%nstatic_expl = geo%nstatic_expl + geo%components(i_comp)%nelems
       endif
       geo%nLiftLin = geo%nLiftLin + geo%components(i_comp)%nelems
-      geo%nelem_expl = geo%nelem_expl + geo%components(i_comp)%nelems
-     
-     case('a')
-      if(geo%components(i_comp)%moving) then
-        geo%nmoving_expl = geo%nmoving_expl + geo%components(i_comp)%nelems
-      else
-        geo%nstatic_expl = geo%nstatic_expl + geo%components(i_comp)%nelems
-      endif
-      geo%nActDisk = geo%nActDisk + geo%components(i_comp)%nelems
       geo%nelem_expl = geo%nelem_expl + geo%components(i_comp)%nelems
 
      case default
@@ -489,16 +468,14 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
     call printout(msg)
     write(msg,'(A,I9)') '  number of lifting lines:     ' ,geo%nLiftLin
     call printout(msg)
-    write(msg,'(A,I9)') '  number of actuator disks:    ' ,geo%nActDisk
-    call printout(msg)
 
   endif
 
   !Create the vector of pointers to all the elements
   allocate(elems_impl(geo%nelem_impl), elems_expl(geo%nelem_expl),  &
            elems_tot(geo%nelem_impl+geo%nelem_expl))
-  allocate(elems_ad(geo%nactdisk), elems_ll(geo%nLiftLin))
-  i_impl=0; i_expl=0; i_ad=0; i_ll=0; i_tot=0
+  allocate(elems_ll(geo%nLiftLin))
+  i_impl=0; i_expl=0; i_ll=0; i_tot=0
   do i_comp = 1,size(geo%components)
 
     if (trim(geo%components(i_comp)%comp_el_type) .eq. 'p' .or. &
@@ -523,19 +500,6 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
         !select type(el => geo%components(i_comp)%el(j)); class is(c_expl_elem)
         select type(el => geo%components(i_comp)%el(j)); class is(t_liftlin)
           elems_ll(i_ll)%p => el
-          elems_expl(i_expl)%p => el
-        end select
-      enddo
-
-    elseif (trim(geo%components(i_comp)%comp_el_type) .eq. 'a') then
-
-      do j = 1,size(geo%components(i_comp)%el)
-        i_ad = i_ad+1
-        i_expl = i_expl+1
-        i_tot = i_tot+1
-        elems_tot(i_tot)%p => geo%components(i_comp)%el(j)
-        select type(el => geo%components(i_comp)%el(j)); class is(c_expl_elem)
-          elems_ad(i_ad)%p => el
           elems_expl(i_expl)%p => el
         end select
       enddo
@@ -981,8 +945,6 @@ subroutine load_components(geo, in_file, out_file, te)
         allocate(t_vortlatt::geo%components(i_comp)%el(size(ee,2)))
        case('l')
         allocate(t_liftlin::geo%components(i_comp)%el(size(ee,2)))
-       case('a')
-        allocate(t_actdisk::geo%components(i_comp)%el(size(ee,2)))
        case default
         call error(this_sub_name, this_mod_name, &
           'Unknown type of element: '//geo%components(i_comp)%comp_el_type)
@@ -1018,20 +980,6 @@ subroutine load_components(geo, in_file, out_file, te)
                                   geo%components(i_comp)%nSurfPan = size(ee,2)
       if(comp_el_type(1:1) .eq. 'v') &
                                   geo%components(i_comp)%nVortRin = size(ee,2)
-      ! TODO: add nLiftLin field ???
-
-      !If it is an actuator disk read the traction
-      if(geo%components(i_comp)%comp_el_type(1:1) .eq. 'a') then
-        select type (el=>geo%components(i_comp)%el)
-        type is(t_actdisk)
-          do i2 = 1,size(el)
-            el(i2)%traction = trac
-            el(i2)%radius = rad
-          enddo
-        end select
-      endif
-
-
 
       ! Trailing Edge ------------
       ne_te = 0; nn_te=0
@@ -1058,6 +1006,7 @@ subroutine load_components(geo, in_file, out_file, te)
         allocate(te%o    (2,ne_te) ) ; te%o     =     o_te
         allocate(te%t    (3,nn_te) ) ; te%t     =     t_te
         allocate(te%ref  (  nn_te) ) ; te%ref   = geo%components(i_comp)%ref_id
+        allocate(te%comp_id(ne_te) ) ; te%comp_id = i_comp
         allocate(te%scaling(  nn_te) )
         te%scaling =  scale_te*sim_param%first_panel_scaling
 
@@ -1081,34 +1030,51 @@ subroutine load_components(geo, in_file, out_file, te)
         allocate(i_te_tmp(2,size(te%i,2)+nn_te))
         i_te_tmp(:,             1:size(te%i,2)    ) = te%i
         i_te_tmp(:,size(te%i,2)+1:size(i_te_tmp,2)) = i_te + points_offset
+
         call move_alloc(i_te_tmp,te%i)
         !allocate(rr_te_tmp(3,size(te%rr,2)+nn_te))
         !rr_te_tmp(:,              1:size(te%rr,2)    ) = te%rr
         !rr_te_tmp(:,size(te%rr,2)+1:size(rr_te_tmp,2)) = rr_te
         !call move_alloc(rr_te_tmp,te%rr)
+
         allocate(ii_te_tmp(2,size(te%ii,2)+ne_te))
         ii_te_tmp(:,              1:size(te%ii,2)    ) = te%ii
         ii_te_tmp(:,size(te%ii,2)+1:size(ii_te_tmp,2)) = ii_te + nn_te_prev
         call move_alloc(ii_te_tmp,te%ii)
+
         allocate(neigh_te_tmp(2,size(te%neigh,2)+ne_te))
         neigh_te_tmp(:,                 1:size(te%neigh,2)    ) = te%neigh
         where ( neigh_te .ne. 0 ) neigh_te = neigh_te + ne_te_prev
         neigh_te_tmp(:,size(te%neigh,2)+1:size(neigh_te_tmp,2)) = neigh_te
         call move_alloc(neigh_te_tmp,te%neigh)
+
         allocate( o_te_tmp(2,size(te%o ,2)+ne_te))
         o_te_tmp(:,              1:size(te%o ,2)    ) = te%o
         o_te_tmp(:,size(te%o ,2)+1:size( o_te_tmp,2)) =  o_te
         call move_alloc(o_te_tmp,te%o )
+
         allocate( t_te_tmp(3,size(te%t ,2)+nn_te))
         t_te_tmp(:,              1:size(te%t ,2)    ) = te%t
         t_te_tmp(:,size(te%t ,2)+1:size( t_te_tmp,2)) =  t_te
         call move_alloc(t_te_tmp,te%t )
+
         allocate(ref_te_tmp(size(te%ref   )+nn_te))
         ref_te_tmp(                 1:size(te%ref   )   ) =  te%ref
         ref_te_tmp(  size(te%ref  )+1:size(ref_te_tmp  )) = &
                                                   geo%components(i_comp)%ref_id
-
         call move_alloc(ref_te_tmp,te%ref)
+        allocate( scale_te_tmp(size(te%scaling)+nn_te))
+        scale_te_tmp(1:size(te%scaling )    ) = te%scaling
+        scale_te_tmp(size(te%scaling )+1:size( scale_te_tmp)) = &
+                                       scale_te*sim_param%first_panel_scaling
+
+        call move_alloc(scale_te_tmp,te%scaling )
+
+        allocate(ref_te_tmp(size(te%comp_id   )+ne_te))
+        ref_te_tmp( 1:size(te%comp_id) ) =  te%comp_id
+        ref_te_tmp( size(te%comp_id)+1:size(ref_te_tmp  )) = i_comp
+        call move_alloc(ref_te_tmp,te%comp_id)
+
         allocate( scale_te_tmp(size(te%scaling)+nn_te))
         scale_te_tmp(1:size(te%scaling )    ) = te%scaling
         scale_te_tmp(size(te%scaling )+1:size( scale_te_tmp)) = &
@@ -1314,8 +1280,6 @@ subroutine prepare_geometry(geo)
        elem%i_airfoil =  geo%components(i_comp)%i_airfoil_e(:,ie)
        elem%twist     =  geo%components(i_comp)%theta_e(ie)
       class is(t_vortlatt)
-
-      class is(t_actdisk)
 
       class default
        call error(this_sub_name, this_mod_name, 'Unknown element type')

@@ -107,8 +107,7 @@ use mod_stringtools, only: &
   LowCase, isInList, stricmp
 
 use mod_geo_postpro, only: &
-  load_components_postpro, update_points_postpro , prepare_geometry_postpro, &
-  expand_actdisk_postpro
+  load_components_postpro, update_points_postpro , prepare_geometry_postpro
 
 use mod_tecplot_out, only: &
   tec_out_viz, tec_out_probes, tec_out_box, tec_out_loads
@@ -123,12 +122,9 @@ use mod_dat_out, only: &
 use mod_math, only: &
   cross
 
-use mod_actuatordisk, only: &
-  t_actdisk
-
 ! "unravelled" analysis
 use mod_post_load, only: &
-  load_refs , load_res , load_wake_pan , load_wake_ring
+  load_refs , load_res , load_wake_pan
 
 use mod_post_viz, only: &
   post_viz

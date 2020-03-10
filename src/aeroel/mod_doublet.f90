@@ -205,6 +205,8 @@ subroutine potential_calc_doublet(this, dou, pos)
        am1 = - this%edge_vec(:,indm1) + ei * sum( ei * this%edge_vec(:,indm1) )
        ap1n= norm2(ap1)
        am1n= norm2(am1)
+       !DEBUG
+       !write(*,*) 'Stocazzo! ',ap1n, am1n
        sinB = sum ( ei * cross(am1,ap1) ) / ( ap1n * am1n )
        cosB = sum ( am1 * ap1 ) / ( ap1n * am1n )
        beta = datan2( sinB , cosB )

@@ -78,9 +78,6 @@ use mod_surfpan, only: &
 use mod_liftlin, only: &
  update_liftlin, solve_liftlin
 
-use mod_actuatordisk, only: &
- update_actdisk
-
 use mod_vortline, only: &
  initialize_vortline
 

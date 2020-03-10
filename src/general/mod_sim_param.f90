@@ -153,6 +153,10 @@ type t_sim_param
     real(wp) :: pa_elrad_mult
   !> simulate viscosity effects or not
   logical :: use_ve
+  !> simulate leading edge separations or not
+  logical :: use_lesep
+  !> tolerance for the leading edge separation 
+  real(wp) :: lesep_tol
 
   !Lifting Lines
   character(len=max_char_len) :: llSolver
@@ -297,6 +301,10 @@ subroutine save_sim_param(this, loc)
     call write_hdf5_attr(this%pa_elrad_mult, 'PenetrationAvoidanceElementRadius', loc)
   endif
   call write_hdf5_attr(this%use_ve, 'ViscosityEffects', loc)
+  call write_hdf5_attr(this%use_lesep, 'LESeparation', loc)
+  if(this%use_lesep) then
+    call write_hdf5_attr(this%lesep_tol, 'LESeparationTol', loc)
+  endif
   call write_hdf5_attr(this%use_fmm, 'use_fmm', loc)
   if(this%use_fmm) then
     call write_hdf5_attr(this%use_fmm_pan, 'use_fmm_panels', loc)

@@ -74,8 +74,7 @@ use mod_geometry, only: &
   t_geo, t_geo_component, destroy_elements
 
 use mod_geo_postpro, only: &
-  load_components_postpro, update_points_postpro, prepare_geometry_postpro, &
-  expand_actdisk_postpro
+  load_components_postpro, update_points_postpro, prepare_geometry_postpro
 
 use mod_post_load, only: &
   load_refs, load_res, load_wake_viz , check_if_components_exist
