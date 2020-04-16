@@ -81,7 +81,9 @@ use mod_aeroel, only: &
 implicit none
 
 public :: t_liftlin, t_liftlin_p, update_liftlin,  &
-          build_ll_kernel, solve_liftlin, solve_liftlin_piszkin
+          !build_ll_kernel, &
+          !solve_liftlin, solve_liftlin_piszkin &
+          c_liftlin_solver, init_liftlin
 !         solve_liftlin_optim , &
 !         solve_liftlin_optim_regul , &
 !         solve_liftlin_newton,
@@ -137,12 +139,70 @@ contains
 
 end type
 
+type, abstract :: c_liftlin_solver
+  contains
+  procedure(i_solve_liftlin), deferred, pass(this) :: solve_liftlin
+end type
+
+abstract interface
+  subroutine i_solve_liftlin(this, elems_ll, elems_tot, &
+                         elems_impl, elems_ad, &
+                         elems_wake, elems_vort, &
+                         airfoil_data, it)
+   import :: t_liftlin_p, t_pot_elem_p, t_impl_elem_p, t_expl_elem_p, &
+             t_vort_elem_p, t_aero_tab, c_liftlin_solver
+   class(c_liftlin_solver) :: this
+   type(t_liftlin_p), intent(inout) :: elems_ll(:)
+   type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
+   type(t_impl_elem_p), intent(in)    :: elems_impl(:)
+   type(t_expl_elem_p), intent(in)    :: elems_ad(:)
+   type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
+   type(t_vort_elem_p), intent(in)    :: elems_vort(:)
+   type(t_aero_tab),    intent(in)    :: airfoil_data(:)
+     integer, intent(in) :: it
+  end subroutine
+end interface
+
+type, extends(c_liftlin_solver) :: t_llsolver_alpha
+  real(wp), allocatable :: al_kernel(:,:)
+contains
+  procedure, pass(this) :: solve_liftlin => solve_liftlin_alpha
+  procedure, pass(this) :: build_kernel => build_ll_kernel
+end type
+
+type, extends(c_liftlin_solver) :: t_llsolver_gamma
+contains
+  procedure, pass(this) :: solve_liftlin => solve_liftlin_gamma
+end type
+
+
 character(len=*), parameter :: this_mod_name='mod_liftlin'
 
 integer :: it=0
 
 !----------------------------------------------------------------------
 contains
+!----------------------------------------------------------------------
+
+subroutine init_liftlin(ll_solver, elems_ll)
+  class(c_liftlin_solver), allocatable, intent(out) :: ll_solver
+  type(t_liftlin_p)    , intent(in)    :: elems_ll(:)
+
+  real(wp), allocatable :: al_v(:)
+
+  select case (trim(sim_param%llSolver))
+   case('GammaMethod')
+    allocate(t_llsolver_gamma::ll_solver)
+   case('AlphaMethod')
+    allocate(t_llsolver_alpha::ll_solver)
+    select type(solver => ll_solver); type is(t_llsolver_alpha)
+      allocate(al_v(size(elems_ll))) ; al_v = 0.0_wp
+      call solver%build_kernel(elems_ll, al_v)
+      deallocate(al_v)
+    end select
+  end select
+end subroutine
+
 !----------------------------------------------------------------------
 
 !> Compute the potential due to a lifting line
@@ -346,10 +406,11 @@ subroutine update_liftlin(elems_ll, linsys)
 end subroutine update_liftlin
 
 !----------------------------------------------------------------------
-subroutine build_ll_kernel( elems_ll , alpha , kernel )
+subroutine build_ll_kernel( this, elems_ll , alpha )
+  class(t_llsolver_alpha) :: this
   type(t_liftlin_p)    , intent(in)    :: elems_ll(:)
   real(wp)             , intent(in)    :: alpha(:)
-  real(wp), allocatable, intent(inout) :: kernel(:,:)
+  !real(wp), allocatable, intent(inout) :: kernel(:,:)
 
   real(wp), allocatable :: f_chord_v(:)
   real(wp) :: sigma
@@ -384,22 +445,22 @@ subroutine build_ll_kernel( elems_ll , alpha , kernel )
 
   end do
 
-  if ( allocated(kernel) ) deallocate(kernel) 
-  allocate(kernel(n_l,n_l)) ; kernel = 0.0_wp
+  if ( allocated(this%al_kernel) ) deallocate(this%al_kernel) 
+  allocate(this%al_kernel(n_l,n_l)) ; this%al_kernel = 0.0_wp
 
   !> Normal distribution
   do i_l = 1 , n_l
  
     if ( f_chord_v(i_l) .le. 0.0_wp ) then
  
-      kernel(i_l,i_l) = 1.0_wp 
+      this%al_kernel(i_l,i_l) = 1.0_wp 
  
     else
  
       sigma = 2.0_wp * f_chord_v(i_l) * elems_ll(i_l)%p%chord
       do j_l = 1 , n_l
      
-        kernel(i_l,j_l) = exp( - 0.5_wp * norm2( elems_ll(j_l)%p%cen &
+        this%al_kernel(i_l,j_l) = exp( - 0.5_wp * norm2( elems_ll(j_l)%p%cen &
                                                - elems_ll(i_l)%p%cen )**2.0_wp / &
                                sigma**2.0_wp )
      
@@ -408,7 +469,7 @@ subroutine build_ll_kernel( elems_ll , alpha , kernel )
     end if
  
     !> normalisation
-    kernel(i_l,:) = kernel(i_l,:) / sum(kernel(i_l,:))
+    this%al_kernel(i_l,:) = this%al_kernel(i_l,:) / sum(this%al_kernel(i_l,:))
  
   end do
  
@@ -425,12 +486,13 @@ end subroutine build_ll_kernel
 !! The lifting line solution is not obtained from the solution of the linear
 !! system. It is fully explicit, but by being nonlinear requires an
 !! iterative solution.
-subroutine solve_liftlin_piszkin( &
+subroutine solve_liftlin_alpha( this,&
                          elems_ll, elems_tot, &
                          elems_impl, elems_ad, &
                          elems_wake, elems_vort, &
-                         airfoil_data, it, al_kernel)
+                         airfoil_data, it)
  !type(t_expl_elem_p), intent(inout) :: elems_ll(:)
+ class(t_llsolver_alpha) :: this
  type(t_liftlin_p), intent(inout) :: elems_ll(:)
  type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
  type(t_impl_elem_p), intent(in)    :: elems_impl(:)
@@ -438,8 +500,9 @@ subroutine solve_liftlin_piszkin( &
  type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
  type(t_vort_elem_p), intent(in)    :: elems_vort(:)
  type(t_aero_tab),    intent(in)    :: airfoil_data(:)
- real(wp)           , allocatable, intent(inout) :: al_kernel(:,:)
- real(wp)           , allocatable                :: al_kernel_out(:,:)
+ integer, intent(in) :: it
+ !real(wp)           , allocatable, intent(inout) :: al_kernel(:,:)
+ !real(wp)           , allocatable                :: al_kernel_out(:,:)
  real(wp) :: uinf(3)
  integer  :: i_l, j, ic
  real(wp) :: vel(3), v(3), up(3)
@@ -475,7 +538,6 @@ subroutine solve_liftlin_piszkin( &
 
  type(t_liftlin), pointer :: el
 
- integer, intent(in) :: it
 
  real(wp) , allocatable :: diff_v(:)
  character(len=max_char_len) :: msg
@@ -565,8 +627,8 @@ subroutine solve_liftlin_piszkin( &
   allocate(dcl_v( size(elems_ll)  )) ; dcl_v = 0.0_wp
   allocate(alpha_avg_v(    size(elems_ll))) ; alpha_avg_v     = 0.0_wp
   allocate(alpha_avg_new_v(size(elems_ll))) ; alpha_avg_new_v = 0.0_wp
-  allocate(al_kernel_out(size(elems_ll),size(elems_ll)))
-  al_kernel_out = al_kernel
+  !allocate(al_kernel_out(size(elems_ll),size(elems_ll)))
+  !al_kernel_out = al_kernel
 
   ! Remove the "out-of-plane" component of the relative velocity:
   ! 2d-velocity to enter the airfoil look-up-tables
@@ -617,7 +679,8 @@ subroutine solve_liftlin_piszkin( &
 
     if ( adaptive_reg ) then
       !> update variable kernel
-      call build_ll_kernel( elems_ll , alpha_avg_v , al_kernel_out )
+      !call build_ll_kernel( elems_ll , alpha_avg_v , al_kernel_out )
+      call this%build_kernel( elems_ll , alpha_avg_v )
 
     end if
 
@@ -714,7 +777,7 @@ subroutine solve_liftlin_piszkin( &
 
     alpha_avg_new_v = alpha_avg_v + &
                  1.0_wp / fp_damp * &
-               ( matmul( al_kernel_out, a_v ) - alpha_avg_v )
+               ( matmul( this%al_kernel, a_v ) - alpha_avg_v )
     diff = maxval( abs( alpha_avg_new_v - alpha_avg_v ) )
 
     diff_v(ic) = diff
@@ -860,7 +923,7 @@ subroutine solve_liftlin_piszkin( &
   deallocate(a_v,c_m,u_v, alpha_avg_v)
   
 
-end subroutine solve_liftlin_piszkin
+end subroutine solve_liftlin_alpha
 
 !----------------------------------------------------------------------
 
@@ -869,11 +932,12 @@ end subroutine solve_liftlin_piszkin
 !! The lifting line solution is not obtained from the solution of the linear
 !! system. It is fully explicit, but by being nonlinear requires an
 !! iterative solution.
-subroutine solve_liftlin(elems_ll, elems_tot, &
+subroutine solve_liftlin_gamma(this, elems_ll, elems_tot, &
                          elems_impl, elems_ad, &
                          elems_wake, elems_vort, &
                          airfoil_data, it)
  !type(t_expl_elem_p), intent(inout) :: elems_ll(:)
+ class(t_llsolver_gamma) :: this
  type(t_liftlin_p), intent(inout) :: elems_ll(:)
  type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
  type(t_impl_elem_p), intent(in)    :: elems_impl(:)
@@ -881,6 +945,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
  type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
  type(t_vort_elem_p), intent(in)    :: elems_vort(:)
  type(t_aero_tab),    intent(in)    :: airfoil_data(:)
+ integer, intent(in) :: it
+
  real(wp) :: uinf(3)
  integer  :: i_l, j, ic
  real(wp) :: vel(3), v(3), up(3)
@@ -915,7 +981,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
  type(t_liftlin), pointer :: el
 
- integer, intent(in) :: it
 
  real(wp) , allocatable :: diff_v(:)
  character(len=max_char_len) :: msg
@@ -1302,7 +1367,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   deallocate(a_v,c_m,u_v)
   
 
-end subroutine solve_liftlin
+end subroutine solve_liftlin_gamma
 
 !----------------------------------------------------------------------
 !> Compute the inviscid contribution of the elementary force on the on

@@ -79,8 +79,9 @@ use mod_vortlatt, only: &
 
 use mod_liftlin, only: &
  update_liftlin, t_liftlin_p, &
- build_ll_kernel, &
- solve_liftlin, solve_liftlin_piszkin
+ !build_ll_kernel, &
+ !solve_liftlin, solve_liftlin_piszkin, &
+ init_liftlin, c_liftlin_solver
 !solve_liftlin_optim , &
 !solve_liftlin_newton, &
 !solve_liftlin_optim_regul
@@ -176,6 +177,8 @@ type(t_expl_elem_p), allocatable :: elems_expl(:)
 !> Only the lifting line elements
 !type(t_expl_elem_p), allocatable :: elems_ll(:)
 type(t_liftlin_p), allocatable :: elems_ll(:)
+!> Lifting lines solver
+class(c_liftlin_solver), allocatable :: ll_solver
 !> Only the actuator disk elements
 type(t_expl_elem_p), allocatable :: elems_ad(:)
 !> All the elements (panels+ll)
@@ -530,12 +533,14 @@ if(sim_param%debug_level .ge. 1) then
   call printout(message)
 endif
 
+
 ! === build kernel for regularisation (averaging) process for LL === 
-if ( ( size(elems_ll) .gt. 0 ) ) then
-  allocate(al_v(size(elems_ll))) ; al_v = 0.0_wp
-  call build_ll_kernel( elems_ll , al_v , al_kernel )
-  deallocate(al_v)
-end if
+!if ( ( size(elems_ll) .gt. 0 ) ) then
+!  allocate(al_v(size(elems_ll))) ; al_v = 0.0_wp
+!  call build_ll_kernel( elems_ll , al_v , al_kernel )
+!  deallocate(al_v)
+!end if
+call init_liftlin(ll_solver, elems_ll)
 
 
 !====== Time Cycle ======
@@ -638,30 +643,34 @@ do it = 1,nstep
   if (sim_param%debug_level .ge. 20.and.time_2_debug_out) &
                       call debug_printout_result(linsys, basename_debug, it)
 
-  !------ Update the explicit part ------  % v-----implicit elems: p,v
+!#  !------ Update the explicit part ------  % v-----implicit elems: p,v
+!#  if ( size(elems_ll) .gt. 0 ) then
+!#   if ( trim(sim_param%llSolver) .eq. 'GammaMethod' ) then ! Gamma-method
+!#    call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+!#            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
+!#   elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
+!#    call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
+!#            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
+!#             al_kernel )
+!#   else
+!#    call error('dust','dust',' Wrong string for LLsolver. &
+!#         &This parameter should have been set equal to "GammaMethod" (default) &
+!#         &in init_sim_param() routine. Something went wrong. Stop')
+!#
+!#!   call solve_liftlin_optim(elems_ll, elems_tot, elems , elems_ad , &
+!#!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
+!#!           M_array )
+!#!   call solve_liftlin_optim_regul(elems_ll, elems_tot, elems , elems_ad , &
+!#!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
+!#!           M_array )
+!#!   call solve_liftlin_newton(elems_ll, elems_tot, elems , elems_ad , &
+!#!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
+!#!           M_array )
+!#   end if
+!#  end if
   if ( size(elems_ll) .gt. 0 ) then
-   if ( trim(sim_param%llSolver) .eq. 'GammaMethod' ) then ! Gamma-method
-    call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+    call ll_solver%solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
             (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
-   elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
-    call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
-            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
-             al_kernel )
-   else
-    call error('dust','dust',' Wrong string for LLsolver. &
-         &This parameter should have been set equal to "GammaMethod" (default) &
-         &in init_sim_param() routine. Something went wrong. Stop')
-
-!   call solve_liftlin_optim(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-!   call solve_liftlin_optim_regul(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-!   call solve_liftlin_newton(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-   end if
   end if
 
   !------ Compute loads -------
