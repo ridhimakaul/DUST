@@ -175,6 +175,10 @@ contains
   procedure, pass(this) :: solve_liftlin => solve_liftlin_gamma
 end type
 
+type, extends(c_liftlin_solver) :: t_llsolver_0_5_2
+contains
+  procedure, pass(this) :: solve_liftlin => solve_liftlin_0_5_2
+end type
 
 character(len=*), parameter :: this_mod_name='mod_liftlin'
 
@@ -189,6 +193,7 @@ subroutine init_liftlin(ll_solver, elems_ll)
   type(t_liftlin_p)    , intent(in)    :: elems_ll(:)
 
   real(wp), allocatable :: al_v(:)
+  character(len=*), parameter :: this_sub_name='init_liftlin'
 
   select case (trim(sim_param%llSolver))
    case('GammaMethod')
@@ -200,6 +205,11 @@ subroutine init_liftlin(ll_solver, elems_ll)
       call solver%build_kernel(elems_ll, al_v)
       deallocate(al_v)
     end select
+   case('0.5.2')
+    allocate(t_llsolver_0_5_2::ll_solver)
+   case default
+    call error(this_sub_name,this_mod_name,' Unknown lifting line solver&
+               & specified in LLsolver')
   end select
 end subroutine
 
@@ -984,7 +994,7 @@ subroutine solve_liftlin_gamma(this, elems_ll, elems_tot, &
 
  real(wp) , allocatable :: diff_v(:)
  character(len=max_char_len) :: msg
- character(len=*), parameter :: this_sub_name = 'solve_liftlin'
+ character(len=*), parameter :: this_sub_name = 'solve_liftlin_gamma'
 
   allocate( diff_v(sim_param%llMaxIter+1) ) ; diff_v = 0.0_wp
 
@@ -1368,6 +1378,187 @@ subroutine solve_liftlin_gamma(this, elems_ll, elems_tot, &
   
 
 end subroutine solve_liftlin_gamma
+
+!----------------------------------------------------------------------
+
+subroutine solve_liftlin_0_5_2(this, elems_ll, elems_tot, &
+                         elems_impl, elems_ad, &
+                         elems_wake, elems_vort, &
+                         airfoil_data, it)
+ class(t_llsolver_0_5_2) :: this
+ type(t_liftlin_p), intent(inout) :: elems_ll(:)
+ type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
+ type(t_impl_elem_p), intent(in)    :: elems_impl(:)
+ type(t_expl_elem_p), intent(in)    :: elems_ad(:)
+ type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
+ type(t_vort_elem_p), intent(in)    :: elems_vort(:)
+ type(t_aero_tab),    intent(in)    :: airfoil_data(:)
+ integer, intent(in) :: it
+
+ real(wp) :: uinf(3)
+ integer  :: i_l, j, ic
+ real(wp) :: vel(3), v(3), up(3)
+ real(wp), allocatable :: vel_w(:,:)
+ real(wp) :: unorm, alpha
+ real(wp) :: cl
+ real(wp), allocatable :: aero_coeff(:)
+ real(wp), allocatable :: dou_temp(:)
+ real(wp) :: damp
+ real(wp) :: toll
+ real(wp) :: diff
+ ! mach and reynolds number for each el
+ real(wp) :: mach , reynolds
+ ! arrays used for force projection
+ real(wp) , allocatable :: a_v(:)   ! size(elems_ll)
+ real(wp) , allocatable :: c_m(:,:) ! size(elems_ll) , 3
+ real(wp) , allocatable :: u_v(:)   ! size(elems_ll)
+ type(t_liftlin), pointer :: el
+ integer :: max_iter
+ character(len=max_char_len) :: msg
+ character(len=*), parameter :: this_sub_name = 'solve_liftlin_0_5_2'
+
+ real(wp) :: max_mag_ll
+
+  uinf = sim_param%u_inf
+
+  damp = sim_param%llDamp
+  toll = sim_param%llTol
+  max_iter = sim_param%llMaxIter
+
+  allocate(dou_temp(size(elems_ll))) ; dou_temp = 0.0_wp
+  allocate(vel_w(3,size(elems_ll))) 
+  ! Initialisation
+  vel_w(:,:) = 0.0_wp 
+
+  !Compute the velocity from all the elements except for liftling elems
+  ! and store it outside the loop, since it is constant
+  do i_l = 1,size(elems_ll)
+    do j = 1,size(elems_impl) ! body panels: liftlin, vortlat 
+      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+    do j = 1,size(elems_ad) ! actuator disks 
+      call elems_ad(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+    do j = 1,size(elems_wake) ! wake panels
+      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+    do j = 1,size(elems_vort) ! wake vort
+      call elems_vort(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+  enddo
+
+  vel_w = vel_w/(4.0_wp*pi)
+
+  allocate(a_v(size(elems_ll)  )) ; a_v = 0.0_wp
+  allocate(c_m(size(elems_ll),3)) ; c_m = 0.0_wp
+  allocate(u_v(size(elems_ll)  )) ; u_v = 0.0_wp
+
+  ! Remove the "out-of-plane" component of the relative velocity:
+  ! 2d-velocity to enter the airfoil look-up-tables
+  do i_l=1,size(elems_ll)
+   el => elems_ll(i_l)%p
+   u_v(i_l) = norm2((uinf-el%ub) - &
+         el%bnorm_cen*sum(el%bnorm_cen*(uinf-el%ub))) 
+  end do
+
+  !Calculate the induced velocity on the airfoil
+  do ic = 1,max_iter   !TODO: Refine this iterative process 
+    diff = 0.0_wp    ! max diff ("norm \infty")
+    max_mag_ll = 0.0_wp
+    do i_l = 1,size(elems_ll)
+
+      ! compute velocity
+      vel = 0.0_wp
+      do j = 1,size(elems_ll)
+        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen,uinf,v)
+        vel = vel + v
+      enddo
+
+      el => elems_ll(i_l)%p
+      vel = vel/(4.0_wp*pi) + uinf - el%ub +vel_w(:,i_l)
+      !vel = uinf - el%ub
+      up = vel-el%bnorm_cen*sum(el%bnorm_cen*vel)
+
+      ! Compute reference velocity (includes the motion of the body)
+      ! to use in LUT (.c81) of aerodynamic loads (2d airfoil)
+      !TODO: test these two approximations
+      unorm = u_v(i_l)      ! velocity w/o induced velocity
+      !unorm = norm2(up)     ! full velocity
+      
+      ! Angle of incidence (full velocity)
+      alpha = atan2(sum(up*el%nor), sum(up*el%tang_cen))
+      alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
+
+      ! compute local Reynolds and Mach numbers for the section
+      ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
+      mach     = unorm / sim_param%a_inf      
+      reynolds = sim_param%rho_inf * unorm * & 
+                 el%chord / sim_param%mu_inf    
+
+      call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil, &
+                    (/alpha, mach, reynolds/), sim_param, aero_coeff )
+      cl = aero_coeff(1)   ! cl needed for the iterative process
+      
+      ! Compute the "equivalent" intensity of the vortex line 
+      dou_temp(i_l) = - 0.5_wp * unorm * cl * el%chord
+      diff = max(diff,abs(elems_ll(i_l)%p%mag-dou_temp(i_l)))
+
+      c_m(i_l,:) = aero_coeff
+      a_v(i_l)   = alpha * pi/180.0_wp
+
+    enddo !i_l
+
+    do i_l = 1,size(elems_ll)
+      elems_ll(i_l)%p%mag = ( dou_temp(i_l)+ damp*elems_ll(i_l)%p%mag )&
+                             /(1.0_wp+damp)
+      max_mag_ll = max(max_mag_ll,abs(elems_ll(i_l)%p%mag))
+
+    enddo
+
+    if(diff/max_mag_ll .le. toll) exit
+
+  enddo !ic
+  if(ic .ge. max_iter) then
+    write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &
+                           &after ',max_iter,' iterations'
+    call warning(this_sub_name, this_mod_name, msg)
+  endif
+
+
+  ! Loads computation ------------
+  do i_l = 1,size(elems_ll)
+    el => elems_ll(i_l)%p
+    ! avg delta_p = \vec{F}.\vec{n} / A = ( L*cos(al)+D*sin(al) ) / A
+    el%pres   = 0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * &
+               ( c_m(i_l,1) * cos(a_v(i_l)) +  c_m(i_l,2) * sin(a_v(i_l)) )
+    ! elementary force = p*n + tangential contribution from L,D
+    el%dforce = ( el%nor * el%pres + &
+                  el%tang_cen * &
+                  0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * ( &
+                 -c_m(i_l,1) * sin(a_v(i_l)) + c_m(i_l,2) * cos(a_v(i_l)) &
+                 ) ) * el%area
+    ! elementary moment = 0.5 * rho * v^2 * A * c * cm, 
+    ! - around bnorm_cen (always? TODO: check)
+    ! - referred to the ref.point of the elem,
+    !   ( here, cen of the elem = cen of the liftlin (for liftlin elems) )
+    el%dmom = 0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * &
+                   el%chord * el%area * c_m(i_l,3)
+  end do
+
+  if(sim_param%debug_level .ge. 3) then
+    write(msg,*) 'iterations: ',ic; call printout(trim(msg))
+    write(msg,*) 'diff',diff; call printout(trim(msg))
+    write(msg,*) 'diff/max_mag_ll:',diff/max_mag_ll; call printout(trim(msg))
+  endif
+
+  deallocate(dou_temp, vel_w)
+  deallocate(a_v,c_m,u_v)
+
+end subroutine solve_liftlin_0_5_2
 
 !----------------------------------------------------------------------
 !> Compute the inviscid contribution of the elementary force on the on
