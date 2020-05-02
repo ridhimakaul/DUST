@@ -940,18 +940,18 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
   sim_param%llArtificialViscosityAdaptive   = getlogical(prms, 'LLartificialViscosityAdaptive')
   sim_param%llLoadsAVL                      = getlogical(prms, 'LLloadsAVL')
   !> check LL inputs
-  if ( ( trim(sim_param%llSolver) .ne. 'GammaMethod' ) .and. &
-       ( trim(sim_param%llSolver) .ne. 'AlphaMethod' ) ) then
+  !!if ( ( trim(sim_param%llSolver) .ne. 'GammaMethod' ) .and. &
+  !!     ( trim(sim_param%llSolver) .ne. 'AlphaMethod' ) ) then
 
-    write(*,*) ' sim_param%llSolver : ' , trim(sim_param%llSolver)
+  !!  write(*,*) ' sim_param%llSolver : ' , trim(sim_param%llSolver)
 
-    call warning('dust','init_sim_param',' Wrong string for LLsolver. &
-         &This parameter is set equal to "GammaMethod" (default) &
-         &in init_sim_param() routine.')
+  !!  call warning('dust','init_sim_param',' Wrong string for LLsolver. &
+  !!       &This parameter is set equal to "GammaMethod" (default) &
+  !!       &in init_sim_param() routine.')
 
-    sim_param%llSolver = 'GammaMethod'
+  !!  sim_param%llSolver = 'GammaMethod'
 
-  end if
+  !!end if
   if ( trim(sim_param%llSolver) .eq. 'GammaMethod' ) then 
     if ( sim_param%llArtificialViscosity .gt. 0.0_wp ) then
       call warning('dust','init_sim_param','LLartificialViscoisty set as an input, &
@@ -986,7 +986,6 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
       end if 
     end if 
   end if
-  write(*,*) ' sim_param%llSolver : ' , trim(sim_param%llSolver)
  
   !Octree and FMM parameters
   sim_param%use_fmm = getlogical(prms, 'FMM')
