@@ -1463,6 +1463,8 @@ subroutine solve_liftlin_0_5_2(this, elems_ll, elems_tot, &
    el => elems_ll(i_l)%p
    u_v(i_l) = norm2((uinf-el%ub) - &
          el%bnorm_cen*sum(el%bnorm_cen*(uinf-el%ub))) 
+    !HACK: since the other models overwrite the centre, need to re-compute it
+    el%cen =  sum ( el%ver(:,1:2),2 ) / 2.0_wp
   end do
 
   !Calculate the induced velocity on the airfoil
