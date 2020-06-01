@@ -238,12 +238,6 @@ type :: t_wake
  !> Magnitude of particles vorticity
  real(wp), allocatable :: prt_ivort(:)
 
- !> Rate of change of the particles vorticity
- real(wp), allocatable :: prt_vortevol(:,:)
-
- !> Velocity of the particles !!!! now used for rotational effects on pressure !!!!
- !real(wp), allocatable :: prt_vel(:,:)
-
  !> Wake particles pointer
  type(t_vortpart_p), allocatable :: part_p(:)
 
@@ -833,6 +827,7 @@ subroutine update_wake(wake, elems, octree)
  integer :: id, ir
  real(wp) :: pos_p(3), vel_p(3)
  real(wp) :: str(3), stretch(3)
+ real(wp) :: ru(3), rotu(3)
  real(wp) :: df(3), diff(3)
  real(wp) :: hcas_vel(3)
  type(t_pot_elem_p), allocatable :: pan_p_temp(:)
@@ -1009,20 +1004,13 @@ subroutine update_wake(wake, elems, octree)
 
   !==>    Particles: evolve the position in time
 
-  allocate(wake%prt_vortevol(3,wake%n_prt))
-  wake%prt_vortevol = 0.0_wp
-
-  !if ( allocated(wake%prt_vel) ) deallocate(wake%prt_vel)
-  !allocate(wake%prt_vel(3,wake%n_prt))
-
-
   !calculate the velocities at the points
-!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str)
+!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
   do ip = 1, wake%n_prt
-
-    if (sim_param%use_vs .or. sim_param%use_vd) then
-      wake%part_p(ip)%p%stretch => wake%prt_vortevol(:,ip)
-    endif
+    wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
+    wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
+    wake%part_p(ip)%p%stretch = 0.0_wp
+    wake%part_p(ip)%p%rotu = 0.0_wp
 
     !If not using the fast multipole, update particles position now
     if (.not.sim_param%use_fmm) then
@@ -1037,6 +1025,7 @@ subroutine update_wake(wake, elems, octree)
       !if using vortex stretching, calculate it now
       if(sim_param%use_vs) then
         stretch = 0.0_wp
+        rotu = 0.0_wp
         do iq = 1, wake%n_prt
         if (ip.ne.iq) then
           call wake%part_p(iq)%p%compute_stretch(wake%part_p(ip)%p%cen, &
@@ -1047,6 +1036,9 @@ subroutine update_wake(wake, elems, octree)
 !         stretch = stretch +(str - &
 !         sum(str*wake%part_p(ip)%p%dir)*wake%part_p(ip)%p%dir)/(4.0_wp*pi)
 ! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
+        call wake%part_p(iq)%p%compute_rotu(wake%part_p(ip)%p%cen, &
+             wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, ru)
+          rotu = rotu + ru/(4.0_wp*pi)
         endif
         enddo
         !do ie=1,size(wake%end_vorts)
@@ -1054,7 +1046,10 @@ subroutine update_wake(wake, elems, octree)
         !             wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, str)
         !  stretch = stretch + str/(4.0_wp*pi)
         !enddo
-        wake%prt_vortevol(:,ip) = wake%prt_vortevol(:,ip) + stretch
+
+        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + stretch
+        wake%part_p(ip)%p%rotu = wake%part_p(ip)%p%rotu + rotu
+
       endif !use_vs
 
       !if using the vortex diffusion, calculate it now
@@ -1067,7 +1062,7 @@ subroutine update_wake(wake, elems, octree)
           diff = diff + df*sim_param%nu_inf
         endif
         enddo !iq
-        wake%prt_vortevol(:,ip) = wake%prt_vortevol(:,ip) + diff
+        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + diff
       endif !use_vd
     end if !use_fmm
 
@@ -1309,15 +1304,26 @@ subroutine complete_wake(wake, geo, elems)
       wake%part_p(ip)%p%vel = vel_out
     endif
     if(.not. wake%part_p(ip)%p%free) then
-      !pos_p = wake%part_p(ip)%p%cen + wake%prt_vel(:,ip)*sim_param%dt
       pos_p = wake%part_p(ip)%p%cen + wake%part_p(ip)%p%vel*sim_param%dt
+      !pos_p = wake%part_p(ip)%p%cen &
+      !      + 1.5_wp*wake%part_p(ip)%p%vel*sim_param%dt &
+      !      - 0.5_wp*wake%part_p(ip)%p%vel_old*sim_param%dt
       if(all(pos_p .ge. wake%part_box_min) .and. &
          all(pos_p .le. wake%part_box_max)) then
         !wake%part_p(ip)%p%cen = points_prt(:,ip)
         wake%part_p(ip)%p%cen = pos_p
         if(sim_param%use_vs .or. sim_param%use_vd) then
+        !add filtering
+          wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch - &
+            sim_param%filt_eta*( wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag - &
+            wake%part_p(ip)%p%rotu*wake%part_p(ip)%p%mag/norm2(wake%part_p(ip)%p%rotu))
+          !Explicit Euler
           alpha_p = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag + &
-                          wake%prt_vortevol(:,ip)*sim_param%dt
+                          wake%part_p(ip)%p%stretch*sim_param%dt
+          !Adams Bashforth
+          !alpha_p = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag + &
+          !                1.5_wp*wake%part_p(ip)%p%stretch*sim_param%dt &
+          !              - 0.5_wp*wake%part_p(ip)%p%stretch_old*sim_param%dt
           alpha_p_n = norm2(alpha_p)
 
 ! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
@@ -1337,10 +1343,9 @@ subroutine complete_wake(wake, geo, elems)
     endif
     !nullify(wake%part_p(ip)%p%npos)
     !nullify(wake%part_p(ip)%p%vel)
-    if(sim_param%use_vs) nullify(wake%part_p(ip)%p%stretch)
+    !if(sim_param%use_vs) nullify(wake%part_p(ip)%p%stretch)
   enddo
 !$omp end parallel do
-  deallocate(wake%prt_vortevol)
 
   !==> Particles: if the panel wake is at the end, create a particle
   if(wake%full_panels) then

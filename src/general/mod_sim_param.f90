@@ -143,6 +143,8 @@ type t_sim_param
   logical :: use_vs
     !> use the vortex stretching from elements
     logical :: vs_elems
+  !> time scale of the divergence filter
+  real(wp) :: filt_eta
   !> use the vorticity diffusion or not
   logical :: use_vd
   !> use turbulent viscosity or not
