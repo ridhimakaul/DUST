@@ -96,15 +96,34 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr)
 
  character(len=max_char_len), allocatable :: sectionNames(:)
  logical, allocatable :: selectedSection(:)
- integer :: index_file , ier  , nbase , ibase
+ integer :: index_file 
+ integer :: ier
+ integer :: nbase 
+ integer :: ibase
  character(len=32) :: basename , zonename , sectionname, coordname(3)
  character(len=72) :: eltype
- integer :: icelldim , ndim , nzone , izone , id , isec , nsec
- integer :: ieltype , nstart , nend , nbelem , nelem , nnod
- integer :: nNodes, nNodesUsed, posNode
- integer :: isize(3), iprec , parent_flag
+ integer :: icelldim
+ integer :: ndim 
+ integer :: nzone
+ integer :: izone
+ integer :: id
+ integer :: isec 
+ integer ::nsec
+ integer :: ieltype
+ integer(CGSIZE_T) :: nstart
+ integer(CGSIZE_T) :: nend
+ integer :: nbelem 
+ integer :: nelem 
+ integer :: nnod
+ integer :: nNodes
+ integer :: nNodesUsed
+ integer :: posNode
+ integer(CGSIZE_T) :: isize(3)
+ integer :: iprec 
+ integer :: parent_flag
  integer :: nelem_zone
- integer :: nSectionsUsed, posSection
+ integer :: nSectionsUsed
+ integer :: posSection
  logical :: sectionFound
 
  real(wp) , allocatable :: coordinateList(:)

@@ -1,8 +1,19 @@
 #Specify minimum version of Cmake
 cmake_minimum_required(VERSION 2.6)
-enable_language (Fortran)
+# =========== CUDA options ====================
+SET(CMAKE_Fortran_COMPILER /opt/nvidia/hpc_sdk/Linux_x86_64/21.3/compilers/bin/nvfortran)
+#SET(WITH_CUDA "NO" CACHE STRING "Compile with CUDA")
+#SET_PROPERTY(CACHE WITH_CUDA PROPERTY STRINGS "NO" "YES")
+#IF(WITH_CUDA STREQUAL "YES")
+#    SET(CMAKE_Fortran_COMPILER /opt/nvidia/hpc_sdk/Linux_x86_64/21.3/compilers/bin/nvfortran)
+#  ELSEIF(WITH_CUDA STREQUAL "NO")
+#    enable_language (Fortran)
+#ELSE()
+#  MESSAGE(ERROR "Unknown choice for COMPILER")
+#ENDIF()
+
 #Project name
-project(Dust)
+project(Dust Fortran C)
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 #BUG in CMake 3.7.x a policy error in find OpenMP raises unwanted warings
@@ -73,6 +84,8 @@ ELSEIF(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
   set(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O2 -g -xHost")
   set(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS}  -O2 -g -xHost")
   set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -g -O0 -stand f08 -check all -check noarg_temp_created -warn all -fpe0 -traceback -ftrapuv -fp-stack-check -assume norealloc_lhs")
+ELSEIF(CMAKE_Fortran_COMPILER_ID MATCHES "PGI") 
+  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -cuda -Mpreprocess -cpp -O3 -g -fopenmp -g77libs")
 ELSE()
   message(ERROR "Unknown compiler")
 ENDIF()

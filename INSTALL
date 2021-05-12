@@ -44,7 +44,14 @@ build it from the git repositories
     make 
     make install
 
+# CUDA workaround ----
+    
+# CGNS cmake
+cmake -D CMAKE_Fortran_COMPILER=nvfortran -D CGNS_ENABLE_FORTRAN=LOWERCASE_ -D CGNS_ENABLE_HDF5=ON -D CMAKE_INSTALL_PREFIX=../install ../ -DCMAKE_Fortran_FLAGS="${CMAKE_Fortran_FLAGS} -fPIC -g77libs"
 
+#hdf5 configure
+./configure --prefix=/home/alberto/HDF5/hdf5/install --enable-fortran FC=nvfortran FCFLAGS="-fPIC -g77libs"
+#-----
 Build instructions for DUST:
 1) create a build folder inside this folder (can be "build" or anything else)
 2) move to the build directory
