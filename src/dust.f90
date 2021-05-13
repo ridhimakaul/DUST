@@ -446,7 +446,7 @@ end if
 
 
 !Printout the parameters
-if (sim_param%debug_level .ge. 3) then
+!if (sim_param%debug_level .ge. 3) then
   write(message,*) 'Initial time tstart: ', sim_param%t0; call printout(message)
   write(message,*) 'Final time tend:     ', sim_param%tend; call printout(message)
   write(message,*) 'Time step dt:        ', sim_param%dt; call printout(message)
@@ -457,7 +457,7 @@ if (sim_param%debug_level .ge. 3) then
   write(message,*) 'Maximum wake panels:', sim_param%n_wake_panels; call printout(message)
   write(message,*) 'Results basename: ', trim(sim_param%basename); call printout(message)
   write(message,*) 'Debug basename: ', trim(basename_debug); call printout(message)
-endif
+!endif
 
 
 !---- Check that the basenames are valid ----
@@ -1100,23 +1100,24 @@ deallocate( res_old )
 !> --- Finalize PreCICE: done -----------------------------------
 
 !------ Cleanup ------
+
 !call destroy_wake_panels(wake_panels)
+
 call destroy_wake(wake)
+
 call destroy_octree(octree)
+
 call destroy_linsys(linsys)
-call destroy_elements(geo)
-call destroy_geometry(geo, elems_tot)
 
-call destroy_hdf5()
-
+!call destroy_elements(geo)
+!call destroy_geometry(geo, elems_tot)
+!call destroy_hdf5()
 t22 = dust_time()
 if(sim_param%debug_level .ge. 1) then
   write(message,'(A,F9.3,A)') 'Completed all computations in ',t22-t00,' s'
   call printout(message)
 endif
 call printout(nl//'<<<<<< DUST end <<<<<<'//nl)
-
-
 
 !----------------------------------------------------------------------
 contains

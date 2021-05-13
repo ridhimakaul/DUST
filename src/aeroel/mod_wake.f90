@@ -306,19 +306,18 @@ contains
 
 !> Initialize the panel wake
 subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
- type(t_wake), intent(out),target :: wake
- type(t_geo), intent(in), target :: geo
- type(t_tedge), intent(in) :: te
- integer, intent(in) :: npan
- integer, intent(in) :: nrings
- integer, intent(in) :: nparts
+  type(t_wake), intent(out),target :: wake
+  type(t_geo), intent(in), target :: geo
+  type(t_tedge), intent(in) :: te
+  integer, intent(in) :: npan
+  integer, intent(in) :: nrings
+  integer, intent(in) :: nparts
 
- integer :: iw, ip, nsides
- integer :: ic, nad, ie, npt, id, ir, nend
- integer :: p1, p2
- real(wp) :: dist(3) , vel_te(3)
-
-! real(wp) , parameter :: te_min_v = 1.0_wp ! hard-coded
+  integer :: iw, ip, nsides
+  integer :: ic, nad, ie, npt, id, ir, nend
+  integer :: p1, p2
+  real(wp) :: dist(3) , vel_te(3)
+!  real(wp) , parameter :: te_min_v = 1.0_wp ! hard-coded
 ! replaced with sim_param%min_vel_at_te
 
   if (sim_param%rigid_wake) then
@@ -581,7 +580,6 @@ subroutine load_wake(filename, wake, elems)
   call read_hdf5_al(wvels  ,'WakeVels'  ,gloc)
   call read_hdf5_al(start_points,'StartPoints',gloc)
   call read_hdf5_al(wvort,'WakeVort',gloc)
-
   call close_hdf5_group(gloc)
   !call close_hdf5_file(floc)
 
@@ -1106,6 +1104,7 @@ subroutine update_wake(wake, elems, octree)
 
   if (sim_param%use_fmm) then
     t0 = dust_time()
+    
     call apply_multipole(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
                          wake%end_vorts)
     if (sim_param%HCAS) then

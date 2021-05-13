@@ -62,6 +62,9 @@ use mod_handling, only: &
 use mod_aeroel, only: &
   t_elem_p, t_pot_elem_p, c_pot_elem, c_elem
 
+use mod_vortline, only: &
+  t_vortline
+
 use mod_vortpart, only: &
   t_vortpart, t_vortpart_p
 
@@ -1139,7 +1142,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
  type(t_pot_elem_p), intent(in) :: elem(:)
  type(t_pot_elem_p), intent(in) :: wpan(:)
  type(t_pot_elem_p), intent(in) :: wrin(:)
- class(c_elem), intent(in) :: wvort(:)
+ type(t_vortline), intent(in) :: wvort(:)
 
  integer :: i, j, k, lv, ip, ipp, m, ie, iln
  real(wp) :: Rnorm2, vel(3), pos(3), v(3), stretch(3), str(3), alpha(3), dir(3)
@@ -1150,6 +1153,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
  real(wp) :: rotu(3), ru(3)
 
  real(wp) :: grad_elem(3,3) , stretch_elem(3)
+
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
@@ -1164,7 +1168,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
              rotuv(3,octree%leaves(lv)%p%npart))
 
     ave_ros = 0.0_wp
-
+    
 !$omp simd private(vel, stretch, str, grad, pos, alpha, dir, m) reduction(+:ave_ros)
     do ip = 1,octree%leaves(lv)%p%npart
     if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
@@ -1177,7 +1181,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
       alpha = octree%leaves(lv)%p%cell_parts(ip)%p%mag * &
               octree%leaves(lv)%p%cell_parts(ip)%p%dir
       dir = octree%leaves(lv)%p%cell_parts(ip)%p%dir
-
+      
       !first apply the local multipole expansion
       do m = 1,size(octree%leaves(lv)%p%mp%b,2)
         !velocity
@@ -1187,7 +1191,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
         if(sim_param%use_vs) then
           !stretching
           grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
-             product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
+            product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
           !NOTE: grad_ij = d u_j / d x_i
         endif
       enddo
@@ -1230,7 +1234,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
 
     do ip = 1,octree%leaves(lv)%p%npart
     if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
-
+      
       vel = velv(:,ip)
       stretch = stretchv(:,ip)
       grad = 0.0_wp
@@ -1244,6 +1248,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
 
       !then interact with all the neighbouring cell particles
       do k=-1,1; do j=-1,1; do i=-1,1
+        
         if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
         if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
           do ipp = 1,octree%leaves(lv)%p%neighbours(i,j,k)%p%npart
@@ -1277,8 +1282,9 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
 
       !interact with the leaf neighbours
       do iln = 1,size(octree%leaves(lv)%p%leaf_neigh)
+        
        do ipp = 1,octree%leaves(lv)%p%leaf_neigh(iln)%p%npart
-
+        
          call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
               %compute_vel(pos, sim_param%u_inf, v)
          vel = vel +v/(4.0_wp*pi)
@@ -1302,13 +1308,16 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
            stretch = stretch +str*(sim_param%nu_inf+turbvisc)
          endif
        enddo
+        
       enddo
 
       !finally interact with the particles inside the cell
       do ipp = 1,octree%leaves(lv)%p%npart
         if (ipp .ne. ip) then
+          
           call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_vel(pos, &
                                                         sim_param%u_inf, v)
+          
           vel = vel +v/(4.0_wp*pi)
           if(sim_param%use_vs) then
             call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_stretch(pos, &
@@ -1330,7 +1339,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
                                                           alpha, str)
             stretch = stretch + str*(sim_param%nu_inf+turbvisc)
           endif
-
+          
         endif
       enddo
 
@@ -1345,20 +1354,22 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
       do ie=1,size(wpan)
         call wpan(ie)%p%compute_vel(pos, sim_param%u_inf, v)
         vel = vel + v/(4*pi)
+        
       enddo
-
+      
       ! calculate the influence of the wake rings
       do ie=1,size(wrin)
         call wrin(ie)%p%compute_vel(pos, sim_param%u_inf, v)
         vel = vel+ v/(4*pi)
       enddo
-
+      
+      !write(*,*) 'wvort', size(wvort)
       !calculate the influence of the end vortex
       do ie=1,size(wvort)
         call wvort(ie)%compute_vel(pos, sim_param%u_inf, v)
         vel = vel+ v/(4*pi)
       enddo
-
+      
       !at last, add the free stream velocity
       vel = vel + sim_param%u_inf
       octree%leaves(lv)%p%cell_parts(ip)%p%vel = vel
@@ -1404,6 +1415,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
 !Don't ask me why, but without this pragma it is much faster!
 !$omp end parallel do
   t1 = dust_time()
+  
   write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg)
   tend = dust_time()

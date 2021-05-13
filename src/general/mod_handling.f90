@@ -373,20 +373,21 @@ function format_out_string(msg,caller,caller_mod,end, text ) result(s)
  character(len=*), intent(in) :: msg, caller, caller_mod, end
  character(len=*), intent(in) :: text(:)
  integer :: i
- character( &
-   len = 1+len(msg)+len(caller)+14+len(caller_mod)+len(end)    &
-        +1+sum((/( 2+len_trim(text(i))+1 , i=1,size(text) )/)) &
-          ) :: s
-
+ !character( &
+ !  len = 1+len(msg)+len(caller)+14+len(caller_mod)+len(end)+1+sum((/( 2+len_trim(text(i))+1 , i=1,size(text) )/))) :: s
+!workaround for nvfortran
+ character(len=max_char_len) :: s
   !DEBUG:
   ! See ifort bug
   ! DPD200411297
   ! https://software.intel.com/en-us/forums/intel-fortran-compiler-for-linux-and-mac-os-x/topic/629432
   ! and also
   ! https://software.intel.com/en-us/comment/1878150#comment-1878150
+  !open(unit, text, form='UNFORMATTED')
+  s = trim(s)
   write(s,'(a,*(a))') &
-      nl//msg // caller // '", in module "' // caller_mod // end &
-      // nl, ( "  "//trim(text(i))//nl ,i=1,size(text))
+      nl // msg // caller // '", in module "' // caller_mod // end //nl &
+      , ( "  "//trim(text(i))//nl ,i=1,size(text))
 
 end function format_out_string
 
