@@ -581,7 +581,7 @@ subroutine load_wake(filename, wake, elems)
   call read_hdf5_al(wvels  ,'WakeVels'  ,gloc)
   call read_hdf5_al(start_points,'StartPoints',gloc)
   call read_hdf5_al(wvort,'WakeVort',gloc)
-
+  
   call close_hdf5_group(gloc)
   !call close_hdf5_file(floc)
 
@@ -1106,6 +1106,7 @@ subroutine update_wake(wake, elems, octree)
 
   if (sim_param%use_fmm) then
     t0 = dust_time()
+    
     call apply_multipole(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
                          wake%end_vorts)
     if (sim_param%HCAS) then
