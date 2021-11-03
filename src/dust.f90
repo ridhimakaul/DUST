@@ -419,6 +419,9 @@ call prms%CreateRealArrayOption('GustPerturbationDirection','Gust perturbation &
 call prms%CreateRealOption('GustGradient','Gust gradient')
 call prms%CreateRealOption('GustStartTime','Gust starting time','0.0')
 
+! DYNAMIC STALL
+call prms%CreateLogicalOption('dynstall', 'Dynamic stall','F')
+
 ! get the parameters and print them out
 call printout(nl//'====== Input parameters: ======')
 call check_file_exists(input_file_name,'dust main')
@@ -586,6 +589,7 @@ else ! Set to zero the intensity of all the singularities
     do i_el = 1, size(elems_ll)
       elems_ll(i_el)%p%Gamma_old = 0.0_wp
       elems_ll(i_el)%p%Gamma_old_old = 0.0_wp
+      elems_ll(i_el)%p%alpha_old = 0.0_wp
     end do
   endif 
 endif
@@ -835,6 +839,7 @@ end if
         do i_el = 1, size(elems_ll)
           elems_ll(i_el)%p%Gamma_old_old = elems_ll(i_el)%p%Gamma_old
           elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag 
+          elems_ll(i_el)%p%alpha_old = elems_ll(i_el)%p%alpha
         enddo
       endif
       call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
@@ -1379,6 +1384,9 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
     sim_param%gust_time = getreal(prms,'GustStartTime')
     sim_param%gust_gradient = getreal(prms,'GustGradient')
   end if
+
+  !dynamic stall
+  sim_param%dynstall = getlogical(prms,'dynstall')
 
   !Manage restart
   sim_param%restart_from_file = getlogical(prms,'restart_from_file')

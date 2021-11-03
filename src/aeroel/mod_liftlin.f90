@@ -117,6 +117,7 @@ type, extends(c_expl_elem) :: t_liftlin
   real(wp)              :: alpha_unsteady
   real(wp)              :: Gamma_old
   real(wp)              :: Gamma_old_old
+  real(wp)              :: alpha_old
   !> new field for load computations
   real(wp) :: vel_ctr_pt(3)
   real(wp) ::  al_ctr_pt
@@ -934,6 +935,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
  ! load computation
  logical :: load_avl
  real(wp) :: e_l(3) , e_d(3)
+ logical :: dynstall
  
  real(wp) :: max_mag_ll
 
@@ -944,6 +946,10 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
  real(wp) , allocatable :: diff_v(:)
  character(len=max_char_len) :: msg
  character(len=*), parameter :: this_sub_name = 'solve_liftlin'
+ 
+ ! PER DYNSTALL
+ real(wp) :: thicc = 0.12
+ real(wp) :: alpha_ref, K1, rad_break, rad_dyn, dAlpha_dt, M1, M2, g1, g2, g2_max
 
   allocate( diff_v(sim_param%llMaxIter+1) ) ; diff_v = 0.0_wp
 
@@ -958,7 +964,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   al_stall   = sim_param%llStallRegularisationAlphaStall * pi / 180.0_wp
   ! param for load computation
   load_avl   = sim_param%llLoadsAVL
-
+  ! param for dynamic stall
+  dynstall = sim_param%dynstall
 
   !> allocate and fill Gamma_old array of the ll intensity at previous dt
   !allocate(Gamma_old(size(elems_ll)))
@@ -1048,7 +1055,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
     diff_alpha = 0.0_wp
     max_mag_ll = 0.0_wp
 !$omp parallel do private(i_l, el, j, v, vel, up, unorm, alpha, alpha_2d, mach, &
-!$omp& reynolds, aero_coeff, cl, wind) schedule(dynamic,4)
+!$omp& reynolds, aero_coeff, cl, wind, alpha_ref, K1, rad_break, rad_dyn, dAlpha_dt,&
+!$omp& g1, g2, g2_max, M1, M2) schedule(dynamic,4)
     do i_l = 1,size(elems_ll)
 
       ! compute velocity
@@ -1088,9 +1096,35 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       reynolds = sim_param%rho_inf * unorm * &
                     el%chord / sim_param%mu_inf
 
+
+        if(dynstall) then
+        ! dynamic stall
+        dAlpha_dt = (alpha*pi/180.0_wp - el%alpha_old)/sim_param%dt 
+        rad_break = 0.06_wp + 1.5_wp*(0.6_wp - thicc/el%chord)
+        rad_dyn = sqrt(abs(el%chord * dAlpha_dt/(2.0_wp*unorm)))
+
+        ! dynamic stall lift
+        M1 = 0.4_wp + 5.0_wp*(0.6_wp - thicc/el%chord)
+        M2 = 0.9_wp + 2.5_wp*(0.6_wp - thicc/el%chord)
+        g2_max = 1.4_wp - 6.0_wp*(0.6_wp - thicc/el%chord)
+        g2 = min(g2_max,max(0.0_wp, (mach-M2)/(M1-M2)))
+        g1 = g2/2.0_wp
+        K1 = 0.75_wp + sign(0.25_wp,dAlpha_dt)
+
+        if(rad_dyn .LE. rad_break) then
+                alpha_ref = alpha - K1*g1*rad_dyn*sign(1.0_wp,dAlpha_dt)*180_wp/pi
+        else
+                alpha_ref = alpha - K1*(g1*rad_break + g2*(rad_dyn-rad_break))*sign(1.0_wp,dAlpha_dt)*180_wp/pi
+        end if
+        
+        else
+        alpha_ref = alpha
+        end if ! dynstall
+
+
         ! Read the aero coeff from .c81 tables
       call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
-                                (/alpha, mach, reynolds/), aero_coeff )
+                                (/alpha_ref, mach, reynolds/), aero_coeff )
       cl = aero_coeff(1)   ! cl needed for the iterative process
 
       ! Compute the "equivalent" intensity of the vortex line
@@ -1106,6 +1140,27 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
         el%vel_outplane = sum(el%bnorm_cen*vel)
       !end select
 
+      if(dynstall) then
+      ! dynamic stall moment
+      M1 = 0.2_wp
+      M2 = 0.7_wp + 2.5_wp*(0.6_wp - thicc/el%chord)
+      g2_max = 1.0_wp - 2.5_wp*(0.6_wp - thicc/el%chord)
+      g2 = min(g2_max,max(0.0_wp, (mach-M2)/(M1-M2)))
+      g1 = 0.0_wp
+      K1 = 0.75_wp + sign(0.25_wp,dAlpha_dt)
+
+      if(rad_dyn .LE. rad_break) then
+              alpha_ref = alpha - K1*g1*rad_dyn*sign(1.0_wp,dAlpha_dt)*180_wp/pi
+      else
+              alpha_ref = alpha - K1*(g1*rad_break + g2*(rad_dyn-rad_break))*sign(1.0_wp,dAlpha_dt)*180_wp/pi
+      end if
+
+      ! Read the aero coeff from .c81 tables
+      call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
+                                (/alpha_ref, mach, reynolds/), aero_coeff )
+
+      c_m(i_l,3) = aero_coeff(3)
+      end if ! dynstall  
     enddo  ! i_l
 !$omp end parallel do
     ! === Stall regularisation ===
@@ -1208,12 +1263,12 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
   ! === Update dGamma_dt field ===
   do i_l = 1,size(elems_ll)
-    !elems_ll(i_l)%p%dGamma_dt = ( elems_ll(i_l)%p%mag - elems_ll(i_l)%p%Gamma_old) / &
-    !                              sim_param%dt
+    elems_ll(i_l)%p%dGamma_dt = ( elems_ll(i_l)%p%mag - elems_ll(i_l)%p%Gamma_old) / &
+                                  sim_param%dt
     if (sim_param%time .lt. 1e-9_wp) then
     else
-      elems_ll(i_l)%p%dGamma_dt = ( 3*elems_ll(i_l)%p%mag - 4*elems_ll(i_l)%p%Gamma_old + elems_ll(i_l)%p%Gamma_old_old) / &
-                                  (2*sim_param%dt)                       
+     ! elems_ll(i_l)%p%dGamma_dt = ( 3*elems_ll(i_l)%p%mag - 4*elems_ll(i_l)%p%Gamma_old + elems_ll(i_l)%p%Gamma_old_old) / &
+      !                            (2*sim_param%dt)                       
     endif
                                   !if (i_l .eq. 10) then
     !  write(*,*) 'sim_param%time', sim_param%time

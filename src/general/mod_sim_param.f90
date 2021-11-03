@@ -266,6 +266,9 @@ type t_sim_param
   real(wp) :: gust_gradient
   real(wp) :: gust_time
 
+  !dynamic stall
+  logical :: dynstall
+
 contains
 
   procedure, pass(this) :: save_param => save_sim_param
