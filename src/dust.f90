@@ -63,8 +63,6 @@ use mod_geometry, only: &
   create_geometry, update_geometry, &
   t_tedge,  destroy_geometry, destroy_elements
 
-!use mod_aero_elements, only: &
-!  c_elem, t_elem_p !, t_vp
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
@@ -79,21 +77,18 @@ use mod_vortlatt, only: &
   t_vortlatt
 
 use mod_liftlin, only: &
- update_liftlin, t_liftlin_p, &
- build_ll_kernel, &
- solve_liftlin, solve_liftlin_piszkin
-!solve_liftlin_optim , &
-!solve_liftlin_newton, &
-!solve_liftlin_optim_regul
+  update_liftlin, t_liftlin_p, &
+  build_ll_kernel, &
+  solve_liftlin
 
 use mod_actuatordisk, only: &
- update_actdisk
+  update_actdisk
 
 use mod_vortline, only: &
- initialize_vortline
+  initialize_vortline
 
 use mod_vortpart, only: &
- initialize_vortpart
+  initialize_vortpart
 
 use mod_c81, only: &
   t_aero_tab
@@ -566,8 +561,8 @@ endif
 ! Restart --------------
 !------ Reloading ------
 if (sim_param%restart_from_file) then
- call load_solution(sim_param%restart_file, geo%components, geo%refs)
- call load_wake(sim_param%restart_file, wake, elems_tot)
+  call load_solution(sim_param%restart_file, geo%components, geo%refs)
+  call load_wake(sim_param%restart_file, wake, elems_tot)
 
 ! Moved to mod_geo.f90/create_geometry()
 !! Update the initial relative position of the ref.sys.
@@ -576,7 +571,7 @@ if (sim_param%restart_from_file) then
 else ! Set to zero the intensity of all the singularities
 
   do i_el = 1 , size(elems)      ! implicit elements (vr, sp)
-     elems(i_el)%p%mag = 0.0_wp
+    elems(i_el)%p%mag = 0.0_wp
   end do
   do i_el = 1 , size(elems_expl) ! explicit elements (ll, ad)
     elems_expl(i_el)%p%mag = 0.0_wp
@@ -593,7 +588,7 @@ endif
 t22 = dust_time()
 if(sim_param%debug_level .ge. 1) then
   write(message,'(A,F9.3,A)') nl//'------ Completed all preliminary operations &
-                             &in: ' , t22 - t00,' s.'
+                            &in: ' , t22 - t00,' s.'
   call printout(message)
 endif
 
@@ -636,7 +631,7 @@ if ( sim_param % restart_from_file ) then
     res_old(i_el) = elems(i_el)%p%mag
   end do
 else
- res_old = 0.0_wp
+  res_old = 0.0_wp
 end if
 
 
@@ -706,9 +701,9 @@ end if
             ! write(*,*) ' read scalar field: ', trim(precice%fields(i)%fname)
             ! check ---
             call precicef_read_bsdata( precice%fields(i)%fid, &
-                                       precice%mesh%nnodes  , &
-                                       precice%mesh%node_ids, &
-                                       precice%fields(i)%fdata(1,:) )
+                                      precice%mesh%nnodes  , &
+                                      precice%mesh%node_ids, &
+                                      precice%fields(i)%fdata(1,:) )
           elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
             ! ! check ---
             ! write(*,*) ' read vector field: ', trim(precice%fields(i)%fname)
@@ -716,9 +711,9 @@ end if
             ! write(*,*) '    mesh%nodes_ids: ', precice%mesh%node_ids
             ! ! check ---
             call precicef_read_bvdata( precice%fields(i)%fid, &
-                                       precice%mesh%nnodes  , &
-                                       precice%mesh%node_ids, &
-                                       precice%fields(i)%fdata )
+                                      precice%mesh%nnodes  , &
+                                      precice%mesh%node_ids, &
+                                      precice%fields(i)%fdata )
           endif
           ! check ---
           !write(*,*) ' precice%mesh%nnodes : ', precice%mesh%nnodes
@@ -756,7 +751,7 @@ end if
       !> Update geo_data()
       do i_el = 1, size(elems_tot)
         call elems_tot(i_el)%p%calc_geo_data( &
-                               geo%points(:,elems_tot(i_el)%p%i_ver) )
+                              geo%points(:,elems_tot(i_el)%p%i_ver) )
       end do
 
       !> Update near-field wake
@@ -791,10 +786,10 @@ end if
   if ((sim_param%debug_level .ge. 50).and.time_2_debug_out) then
     write(frmt,'(I4.4)') it
     call dump_linsys(linsys, trim(basename_debug)//'A_'//trim(frmt)//'.dat', &
-                             trim(basename_debug)//'b_'//trim(frmt)//'.dat' )
+                            trim(basename_debug)//'b_'//trim(frmt)//'.dat' )
     call dump_linsys_pres(linsys, &
-                         trim(basename_debug)//'Apres_'//trim(frmt)//'.dat', &
-                         trim(basename_debug)//'bpres_'//trim(frmt)//'.dat')
+                        trim(basename_debug)//'Apres_'//trim(frmt)//'.dat', &
+                        trim(basename_debug)//'bpres_'//trim(frmt)//'.dat')
   endif
 
   !------ Solve the pressure system ------
@@ -840,10 +835,10 @@ end if
       call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
               (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
       
-    elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
-      call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
-            (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
-            al_kernel )
+    !elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
+    !  call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
+    !        (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
+    !        al_kernel )
   else
     call error('dust','dust',' Wrong string for LLsolver. &
           &This parameter should have been set equal to "GammaMethod" (default) &
@@ -858,7 +853,7 @@ end if
 !   call solve_liftlin_newton(elems_ll, elems_tot, elems , elems_ad , &
 !           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
 !           M_array )
-   end if
+    end if
   end if
 
 !------ Compute loads -------

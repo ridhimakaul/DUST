@@ -46,7 +46,6 @@
 !> Module containing the upper level definitions of the aerodynamic
 !! elements
 
-
 module mod_aeroel
 
 use mod_linsys_vars, only: t_linsys
@@ -124,22 +123,22 @@ type, abstract, extends(c_elem) :: c_pot_elem
   real(wp), allocatable :: ver(:,:)
 
   !> Id of the vertexes
-  integer, allocatable :: i_ver(:)
+  integer, allocatable  :: i_ver(:)
 
   !> Element area
-  real(wp)             :: area
+  real(wp)              :: area
 
   !> Element normal vector
-  real(wp) :: nor(3)
+  real(wp)              :: nor(3)
 
   !> Element normal vector (at previous dt, to compute dn_dt)
-  real(wp) :: nor_old(3)
+  real(wp)              :: nor_old(3)
 
   !> Element normal vector (at previous dt, to compute dn_dt)
-  real(wp) :: dn_dt(3)
+  real(wp)              :: dn_dt(3)
 
   !> Element tangential vectors
-  real(wp) :: tang(3,2) ! tangent unit vectors as in PANAIR
+  real(wp)              :: tang(3,2) ! tangent unit vectors as in PANAIR
 
   !> Vector of each edge
   real(wp), allocatable :: edge_vec(:,:)
@@ -151,13 +150,13 @@ type, abstract, extends(c_elem) :: c_pot_elem
   real(wp), allocatable :: edge_uni(:,:)
 
   !> Body velocity at the centre
-  real(wp) :: ub(3)
+  real(wp)              :: ub(3)
 
   !> Vorticity induced velocity at the centre
-  real(wp)          :: uvort(3)
+  real(wp)              :: uvort(3)
 
   !> Is the element moving during simulation?
-  logical :: moving
+  logical               :: moving
 
   !> Element neighbours global index (in the elements vector)
   type(t_pot_elem_p), allocatable :: neigh(:)
@@ -175,9 +174,9 @@ type, abstract, extends(c_elem) :: c_pot_elem
   ! consider moving them there, but then change the implementation of
   ! create_strip_connectivity
   !> Previous element in a stripe
-  type(t_pot_elem_p)        :: stripe_1
+  type(t_pot_elem_p)     :: stripe_1
   !> Panel width (= strip width)
-  real(wp)              :: dy
+  real(wp)               :: dy
   !> Element indices in the component%strip_elem array
   type(t_elem_p), allocatable :: stripe_elem(:)
 
@@ -191,12 +190,10 @@ type, abstract, extends(c_elem) :: c_pot_elem
   real(wp) :: dvel_h(3) ! = 0.0_wp 
 
   contains
-
   procedure(i_compute_pot)   , deferred, pass(this) :: compute_pot
   procedure(i_compute_psi)   , deferred, pass(this) :: compute_psi
-  procedure(i_compute_pres)  , deferred, pass(this) :: compute_pres
-  procedure(i_compute_dforce), deferred, pass(this) :: compute_dforce
   procedure(i_calc_geo_data) , deferred, pass(this) :: calc_geo_data
+
 
 end type c_pot_elem
 
@@ -215,7 +212,8 @@ type, abstract, extends(c_pot_elem) :: c_impl_elem
   real(wp)          :: didou_dt
 
   contains
-
+  procedure(i_compute_dforce)      , deferred, pass(this) :: compute_dforce
+  procedure(i_compute_pres)        , deferred, pass(this) :: compute_pres
   procedure(i_build_row)           , deferred, pass(this) :: build_row
   procedure(i_build_row_static)    , deferred, pass(this) :: build_row_static
   procedure(i_add_wake)            , deferred, pass(this) :: add_wake
@@ -456,11 +454,10 @@ end interface
 !> Compute an approximation of the pressure acting on the acutal element
 abstract interface
   subroutine i_compute_pres (this, R_g)
-    import :: c_pot_elem , t_elem_p , wp
+    import :: c_impl_elem , t_elem_p , wp
     implicit none
-    class(c_pot_elem), intent(inout) :: this
+    class(c_impl_elem), intent(inout) :: this
     real(wp)         , intent(in)    :: R_g(3,3)
-    !type(t_elem_p), intent(in)   :: elems(:)
   end subroutine
 end interface
 
@@ -469,10 +466,9 @@ end interface
 !> Compute the elementary force acting on the actual element
 abstract interface
   subroutine i_compute_dforce (this)
-    import :: c_pot_elem , t_elem_p , wp
+    import :: c_impl_elem , t_elem_p , wp
     implicit none
-    class(c_pot_elem), intent(inout) :: this
-    !type(t_elem_p), intent(in)   :: elems(:)
+    class(c_impl_elem), intent(inout) :: this
   end subroutine
 end interface
 
