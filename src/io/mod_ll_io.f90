@@ -61,12 +61,13 @@ use mod_parse, only: &
 
 implicit none
 
-public :: read_mesh_ll, read_xac_offset
+public :: read_mesh_ll, read_xac_offset , &
+          define_section , define_division
 
 private
 
 character(len=max_char_len) :: msg
-character(len=*), parameter :: this_mod_name = 'mod_parametric_io'
+character(len=*), parameter :: this_mod_name = 'mod_ll_io'
 
 !----------------------------------------------------------------------
 
@@ -80,49 +81,72 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
                         npoints_chord_tot , nelem_span_tot  , &
                                             chord_p,theta_p,theta_e)
 
- character(len=*), intent(in) :: mesh_file
- integer  , allocatable, intent(out) :: ee(:,:)
- real(wp) , allocatable, intent(out) :: rr(:,:)
- character(len=max_char_len), allocatable , intent(out) :: airfoil_list_actual(:)
- character(len=max_char_len), allocatable               :: airfoil_list(:)
- integer  , allocatable, intent(out) :: nelem_span_list(:)
- integer  , allocatable, intent(out) :: i_airfoil_e(:,:)
- real(wp) , allocatable, intent(out) :: normalised_coord_e(:,:)
- integer  ,              intent(out) :: npoints_chord_tot, nelem_span_tot
- real(wp) , allocatable, intent(out) :: chord_p(:),theta_p(:),theta_e(:)
+  character(len=*),                           intent(in) :: mesh_file
+  integer  ,                    allocatable, intent(out) :: ee(:,:)
+  real(wp) ,                    allocatable, intent(out) :: rr(:,:)
+  character(len=max_char_len), allocatable , intent(out) :: airfoil_list_actual(:)
+  character(len=max_char_len), allocatable               :: airfoil_list(:)
+  integer  ,                    allocatable, intent(out) :: nelem_span_list(:)
+  integer  ,                    allocatable, intent(out) :: i_airfoil_e(:,:)
+  real(wp) ,                    allocatable, intent(out) :: normalised_coord_e(:,:)
+  integer  ,                                 intent(out) :: npoints_chord_tot, nelem_span_tot
+  real(wp) ,                    allocatable, intent(out) :: chord_p(:),theta_p(:),theta_e(:)
 
- type(t_parse) :: pmesh_prs
+  type(t_parse) :: pmesh_prs
+  integer :: ee_size , rr_size
 
- logical :: twist_linear_interp
- integer :: nelem_chord, nelem_chord_tot ! , nelem_span_tot <--- moved as an output
- integer :: npoint_chord_tot, npoint_span_tot
- integer :: nRegions, nSections, nAirfoils, rr_size , ee_size , ispace
- integer :: iRegion , iSection , iAirfoil , iChord , iElement , iPoint
- real(wp):: ref_chord_fraction
- real(wp), allocatable :: ref_point(:)
- ! data read from file
- ! sections ---
- real(wp)         , allocatable :: chord_list(:) , twist_list(:)
-!character(len=max_str_len), allocatable , intent(out) :: airfoil_list(:)
- ! regions  ---
-!integer , allocatable , intent(out) :: nelem_span_list(:)
- real(wp), allocatable :: span_list(:) , sweep_list(:) , dihed_list(:)
- character(len=max_char_len), allocatable :: type_span_list(:)
- integer :: n_type_span
- character :: ElType
- logical :: symmetry, mesh_flat
- ! Sections 1. 2.
- real(wp), allocatable :: rrSection1(:,:) , rrSection2(:,:)
-!real(wp) :: th1 , th2 , ch1 , ch2
- real(wp) :: dx_ref , dy_ref , dz_ref
- integer :: ista , iend , ich
+  logical :: twist_linear_interp
+  integer :: nelem_chord, nelem_chord_tot ! , nelem_span_tot <--- moved as an output
+  integer :: npoint_chord_tot, npoint_span_tot
+  integer :: nRegions, nSections
+  integer :: iRegion, iSection, iChord, iSpan, iElement, iPoint
+  real(wp):: ref_chord_fraction
+  real(wp), allocatable :: ref_point(:)
 
- ! Linear interpolation of the twist angle
- real(wp) :: w1, w2
+  integer :: nAirfoils, ispace, iAirfoil 
 
- integer :: i_aero1, i_aero2, iSpan, i
+  ! data read from file
+  ! sections ---
+  real(wp)         , allocatable :: chord_list(:) , twist_list(:)
+!character(len=max_str_len), allocatable , intent(out) :: airfoil_list(:)       !CHECK
+! regions  ---
+!integer , allocatable , intent(out) :: nelem_span_list(:)                      !CHECK
+  real(wp), allocatable :: span_list(:) , sweep_list(:) , dihed_list(:)
+  character(len=max_char_len), allocatable :: type_span_list(:)
+  integer :: n_type_span
+  character :: ElType
 
- character(len=*), parameter :: this_sub_name = 'read_mesh_parametric'
+  logical :: symmetry, mesh_flat
+
+!! Sections 1. 2.
+!  real(wp), allocatable :: rrSection1(:,:) , rrSection2(:,:)
+!!real(wp) :: th1 , th2 , ch1 , ch2
+!  real(wp) :: dx_ref , dy_ref , dz_ref
+!  integer :: ista , iend , ich
+!
+! ! Linear interpolation of the twist angle
+! real(wp) :: w1, w2
+
+! Sections 1. 2.
+  real(wp), allocatable :: xySection1(:,:) , xySection2(:,:) , xyAirfoil2(:,:)
+  real(wp), allocatable :: rrSection1(:,:) , rrSection2(:,:) , xyAirfoil1(:,:)
+  real(wp) :: dx_ref , dy_ref , dz_ref
+  integer :: ista , iend
+
+! Linear interpolation of the twist angle
+  real(wp), allocatable :: rr_tw(:,:) , rr_tw_1(:,:) , rr_tw_2(:,:)
+  real(wp) :: dx_ref_1, dy_ref_1, dz_ref_1
+  real(wp) :: interp_weight
+
+  real(wp), allocatable :: chord_fraction(:), span_fraction(:)
+  integer :: i1
+
+  integer :: iSec
+  real(wp) :: dy_actual_airfoils , dy_sections , csi , twist_rad
+
+  integer :: i_aero1, i_aero2, i
+
+  character(len=*), parameter :: this_sub_name = 'read_mesh_ll'
 
 
   !Prepare all the parameters to be read in the file
@@ -133,14 +157,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
                 'symmetry yes/no','F' )
   call pmesh_prs%CreateLogicalOption('mesh_flat', &
                 'flat mesh yes/no','F' )
-! !!! USELESS !!! for LIFTING LINE components !!!!!!!!!!!!
-! call pmesh_prs%CreateIntOption('nelem_chord',&
-!               'number of chord-wise elements', &
-!               multiple=.false.);
-! call pmesh_prs%CreateStringOption('type_chord',&
-!               'type of chord-wise division: uniform, cosine, cosineLE, cosineTE',&
-!               'uniform', &
-!               multiple=.false.);
+
 ! !!! USELESS !!! for LIFTING LINE components !!!!!!!!!!!!
   call pmesh_prs%CreateRealArrayOption('starting_point',&
                'Starting point (inboard TE), (x, y, z)', &
@@ -181,22 +198,22 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
                 multiple=.true.);
   call pmesh_prs%CreateIntOption( 'nelem_span', 'number of span-wise elements in the region',&
                 multiple=.true.);
-  call pmesh_prs%CreateStringOption('type_span', 'type of span-wise division: uniform, cosine, cosineIB, cosineOB', &
-                multiple=.true.);
+                call pmesh_prs%CreateStringOption('type_span', 'type of span-wise division: &
+                &uniform, cosine, cosineIB, cosineOB', multiple=.true.);
 
 
   !read the parameters
   call pmesh_prs%read_options(mesh_file,printout_val=.true.)
 
-  nelem_chord     = 1          !  getint(pmesh_prs,'nelem_chord')   !!! USELESS !!!
-  nelem_chord_tot = 1          !  getint(pmesh_prs,'nelem_chord')   !!! USELESS !!!
+  nelem_chord     = 1          
+  nelem_chord_tot = 1         
   ElType  = getstr(pmesh_prs,'ElType')
   symmetry= getlogical(pmesh_prs,'mesh_symmetry')
   mesh_flat= getlogical(pmesh_prs,'mesh_flat')
 
   if ( mesh_flat .and. trim(ElType) .ne. 'l' ) then
     call error(this_sub_name, this_mod_name, 'Inconsistent input: &
-         &flat mesh option is available only for lifting line elements.')
+        &flat mesh option is available only for lifting line elements.')
   end if
 
   nSections = countoption(pmesh_prs,'chord')
@@ -215,10 +232,6 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
   ref_point          = getrealarray(pmesh_prs,'starting_point',3)
 
   twist_linear_interp= getlogical(pmesh_prs,'twist_linear_interpolation')
-
-! ! debug ---
-!   write(*,*) ' *** twist_linear_interp : ' , twist_linear_interp , ' *** '
-! ! debug ---
 
   !Check the number of inputs
   if(countoption(pmesh_prs,'nelem_span') .ne. nRegions ) &
@@ -281,17 +294,10 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
     airfoil_list(iSection) = getstr(pmesh_prs,'airfoil_table')
   enddo
 
-! ! -- 0.75 chord -- look for other "0.75 chord" tag
-! ! set the te 0.75*chord far from the ll
-! do iSection= 1,nSections
-!   chord_list(iSection)   = chord_list(iSection) * 0.75_wp
-! end do
-
-
   npoint_chord_tot = nelem_chord_tot + 1
   npoint_span_tot  = nelem_span_tot  + 1
 
-  ee_size = nelem_span_tot
+  ee_size = nelem_chord_tot * nelem_span_tot
   rr_size = npoint_span_tot * npoint_chord_tot
 
   ! Directly build connectivity matrix
@@ -308,169 +314,268 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
   enddo
 
   allocate(rr   (3,rr_size)) ; rr      = 0.0_wp
-  allocate(chord_p(npoint_span_tot)) ; chord_p = 0.0_wp
-  allocate(theta_p(npoint_span_tot)) ; theta_p = 0.0_wp
 
-  allocate(i_airfoil_e       (2,nelem_span_tot)) ; i_airfoil_e        = 0
-  allocate(normalised_coord_e(2,nelem_span_tot)) ; normalised_coord_e = 0.0_wp
-  allocate(theta_e           (  nelem_span_tot)) ; theta_e            = 0.0_wp
-! old
-! allocate(airfoil_table_p (2,npoint_span_tot)) ;
-! allocate(normalised_coord_p(npoint_span_tot)) ; normalised_coord_p = 0.0_wp
+  ! get chordwise division
+  allocate(chord_fraction(nelem_chord+1))
+  call define_division(nelem_chord, chord_fraction)
 
-! ! Initialize the span division to the maximum dimension
+  allocate(chord_p(npoint_span_tot))
+  chord_p = 0.0_wp
+  
+  allocate(theta_p(npoint_span_tot))
+  theta_p = 0.0_wp
+
+  allocate(i_airfoil_e       (2,nelem_span_tot))
+  i_airfoil_e        = 0
+  
+  allocate(normalised_coord_e(2,nelem_span_tot))
+  normalised_coord_e = 0.0_wp
+  
+  allocate(theta_e           (  nelem_span_tot))
+  theta_e            = 0.0_wp
+
+! Initialize the span division to the maximum dimension
+  allocate(span_fraction(maxval(nelem_span_list))) ; span_fraction = 0.0_wp
   allocate(rrSection1(3,npoint_chord_tot)) ; rrSection1 = 0.0_wp
   allocate(rrSection2(3,npoint_chord_tot)) ; rrSection2 = 0.0_wp
-! allocate(rrSection1(3,nRegions)) ; rrSection1 = 0.0_wp
-! allocate(rrSection2(3,nRegions)) ; rrSection2 = 0.0_wp
 
   ! Initialise dr_ref for the definition of the actual reference_point
   !  of each bay (by updating)
-  dx_ref = 0.0_wp
-  dy_ref = 0.0_wp
-  dz_ref = 0.0_wp
+  dx_ref = ref_point(1)       ! 0.0_wp
+  dy_ref = ref_point(2)       ! 0.0_wp
+  dz_ref = ref_point(3)       ! 0.0_wp
 
 
   twist_list = twist_list * pi / 180
-  ista = 1 ; iend = npoint_chord_tot
-  ich = 1
+  ista       = 1
+  iend       = npoint_chord_tot
+  !ich        = 1
 
-  do iRegion = 1,nRegions
+  ! Loop over regions
+  do iRegion = 1, nRegions
 
-    if ( iRegion .gt. 1 ) then  ! first section = last section of the previous region
-      rrSection1 = rrSection2
-    else                        ! build points
-      rrSection1(:,1) = ref_point
-
-      ! Rotate the section around the reference line with the twist angle
-      !
-      ! For flat meshes the section is not rotated, but the
-      ! normal/tangent vector are
-
-      if ( mesh_flat ) then
-        rrSection1(1,2) = rrSection1(1,1) + chord_list(iRegion)
-        rrSection1(2,2) = rrSection1(2,1)
-        rrSection1(3,2) = rrSection1(3,1)
-      else
-        rrSection1(1,2) = rrSection1(1,1) + chord_list(iRegion) * cos(twist_list(iRegion))
-        rrSection1(2,2) = rrSection1(2,1)
-        rrSection1(3,2) = rrSection1(3,1) - chord_list(iRegion) * sin(twist_list(iRegion))
-      endif
-
-      chord_p(ich) = chord_list(1)
-      theta_p(ich) = twist_list(1)
-
-! The following lines should not have existed even before 2019-02-06:
-! fields overwritten at the end of the outer do loop
-! === old-2019-02-06 === !
-!      i_airfoil_e(1,ich) = iRegion
-!      i_airfoil_e(2,ich) = iRegion+1
-! === old-2019-02-06 === !
-
-      ! Update rr
-      rr(:,ista:iend) = rrSection1
-
-    end if
-
-    ! Define the spacing type based on the input string
-    if ( trim(type_span_list(iRegion)) .eq. 'uniform' ) then
-      ispace = 0
-
-    else if ( trim(type_span_list(iRegion)) .eq. 'cosine' ) then
-      ispace = 1
-
-    else if ( trim(type_span_list(iRegion)) .eq. 'cosineOB' ) then
-      ispace = 2
-
-    else if ( trim(type_span_list(iRegion)) .eq. 'cosineIB' ) then
-      ispace = 3
-
-    else
-      write(*,*) ' mesh_file   : ' , trim(mesh_file)
-      write(*,*) ' type_span_list(',iRegion,') : ' , &
-                    trim(type_span_list(iRegion))
-      call error(this_sub_name, this_mod_name, 'Inconsistent input: &
-            & type_span must be equal to uniform, cosine, cosineIB,&
-            & cosineOB.')
-    end if
-
-    !> save before update
-    dx_ref =  span_list(iRegion) * tan( sweep_list(iRegion)* pi / 180.0_wp ) ! + dx_ref
-    dy_ref =  span_list(iRegion)                                             ! + dy_ref
-    dz_ref =  span_list(iRegion) * tan( dihed_list(iRegion)* pi / 180.0_wp ) ! + dz_ref
-
-    ! Rotate the section around the reference line with the twist angle
-    !
-    ! For flat meshes the section is not rotated, but the
-    ! normal/tangent vector are
-
-    rrSection2(1,1) = rrSection1(1,1) + dx_ref
-    rrSection2(2,1) = rrSection1(2,1) + dy_ref
-    rrSection2(3,1) = rrSection1(3,1) + dz_ref
-
-    if ( mesh_flat ) then
-      rrSection2(1,2) = rrSection2(1,1) + chord_list(iRegion+1)
-      rrSection2(2,2) = rrSection2(2,1)
-      rrSection2(3,2) = rrSection2(3,1)
-    else
-      rrSection2(1,2) = rrSection2(1,1) + chord_list(iRegion+1) * cos(twist_list(iRegion+1))
-      rrSection2(2,2) = rrSection2(2,1)
-      rrSection2(3,2) = rrSection2(3,1) - chord_list(iRegion+1) * sin(twist_list(iRegion+1))
-    endif
-
-    ! Interpolation of the nodes of the region i (between sections i and i+1)
-    do iSpan = 1 , nelem_span_list(iRegion)
-
-      ista = iend + 1
-      iend = iend + npoint_chord_tot
-      ich = ich + 1
-
-      w2 = spacing_weights ( ispace, iSpan, nelem_span_list(iRegion) )
-      w1 = 1.0_wp - w2
-
-      chord_p(ich) = w1*chord_list(iRegion) + w2*chord_list(iRegion+1)
-      theta_p(ich) = w1*twist_list(iRegion) + w2*twist_list(iRegion+1)
-
-
-      ! if linear twist -> interpolate twist
-      !        othrwise -> interpolate coordinates
-      if ( twist_linear_interp .and. .not. mesh_flat ) then
-
-        rr(1,ista) = rrSection1(1,1) + w2*dx_ref
-        rr(2,ista) = rrSection1(2,1) + w2*dy_ref
-        rr(3,ista) = rrSection1(3,1) + w2*dz_ref
-
-        rr(1,iend) = rr(1,ista) + cos(theta_p(ich)) * chord_p(ich)
-        rr(2,iend) = rr(2,ista)
-        rr(3,iend) = rr(3,ista) - sin(theta_p(ich)) * chord_p(ich)
-
-      else
-
-        rr(:,ista:iend) = w1*rrSection1 + w2*rrSection2
-
-      end if
-
-      w2 = spacing_weights ( ispace, iSpan-1, nelem_span_list(iRegion) )
-      w1 = 1.0_wp - w2
-
-      ! For flat meshes the section is not rotated, but the
-      ! normal/tangent vector are
-
-      if ( mesh_flat ) then
-        theta_e(ich-1) = 0.5_wp*(w1*twist_list(iRegion) + w2*twist_list(iRegion+1)) &
-                       + 0.5_wp*theta_p(ich)
-      endif
-
-    end do
-
-  end do
-
-! ! -- 0.75 chord -- look for other "0.75 chord" tag
-! ! correct the chord value ----
-! do ich = 1 , size(chord_p)
-!   chord_p(ich) = chord_p(ich) / 0.75_wp
-! end do
-
+    ! check ----
+        write(*,*) ' Region ' , iRegion , ' / ' , nRegions
+    ! check ----
+    
+        if ( iRegion .gt. 1 ) then  ! first section = last section of the previous region
+          rrSection1 = rrSection2
+        else                        ! build points
+          write(*,*) ' nelem_chord_tot ' , nelem_chord_tot
+    
+          call define_section( chord_list(iRegion), &
+                              twist_list(iRegion), ElType, nelem_chord,              &
+                              chord_fraction, ref_chord_fraction,       &
+                              ref_point, xySection1 )
+  
+          write(*,*) size(rrSection1,1) , size(rrSection1,2)
+          write(*,*) size(xySection1,1) , size(xySection1,2)
+          rrSection1(1,:) = xySection1(1,:) + ref_point(1)
+          rrSection1(2,:) = 0.0_wp          + ref_point(2)     ! <--- read from region structure
+          rrSection1(3,:) = xySection1(2,:) + ref_point(3)
+    
+          ! Update rr
+          rr(:,ista:iend) = rrSection1
+    
+        end if
+    
+    
+        ! === new-2019-02-06 ===
+        ! now, it is possible to define the airfoils on some of the sections only.
+        !  When the shape of the airfoil is not defined on a section, it is interpolated
+        if ( trim(adjustl(airfoil_list(iRegion+1))) .ne. 'interp' ) then  ! read the field 'airfoil'
+    
+          call define_section( chord_list(iRegion+1), &
+                              twist_list(iRegion+1), ElType, nelem_chord,                    &
+                              chord_fraction, ref_chord_fraction,               &
+                              ref_point, xySection2 )
+    
+        else ! interpolation
+    
+          do iSec = iRegion + 1 , nRegions + 1
+            if ( airfoil_list(iSec) .ne. 'interp' ) then
+              dy_actual_airfoils = sum( abs(span_list(iRegion:iSec-1)) )
+            exit
+            end if
+          end do
+          dy_sections = abs(span_list(iRegion))
+          csi = dy_sections / dy_actual_airfoils ! adimensional "coord" for interpolation
+    
+          call define_section( 1.0_wp , &
+                              0.0_wp , ElType, nelem_chord,               &
+                              chord_fraction, 0.0_wp,        &
+                              ref_point, xyAirfoil2 )
+    
+          ! Compute the coordinates xySection2(), after removing the offset
+          if ( .not. allocated(xySection2) ) &
+                      allocate(xySection2(size(xyAirfoil2,1),size(xyAirfoil2,2)))
+    
+    
+          if ( allocated(xyAirfoil1) ) deallocate(xyAirfoil1)
+          allocate(xyAirfoil1(size(xyAirfoil2,1),size(xyAirfoil2,2)))
+    
+          xyAirfoil1(1,:) = ( rrSection1(1,:) - dx_ref ) / chord_list(iRegion)
+          xyAirfoil1(2,:) = ( rrSection1(3,:) - dz_ref ) / chord_list(iRegion)
+    
+          xyAirfoil1(1,:) =   rrSection1(1,:) + ref_chord_fraction
+    
+          twist_rad = twist_list(iRegion) * 4.0_wp * atan(1.0_wp) / 180.0_wp
+          xyAirfoil1 = matmul( &
+               reshape( (/ cos(twist_rad), sin(twist_rad) , &
+                          -sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                              xyAirfoil1 )
+    
+    !     xySection2(1,:) = ( (1-csi) * xyAirfoil1(1,:) + &
+    !                            csi  * xyAirfoil2(1,:) ) * chord_list(iRegion+1)
+    !     xySection2(2,:) = ( (1-csi) * xyAirfoil1(2,:) + &
+    !                            csi  * xyAirfoil2(2,:) ) * chord_list(iRegion+1)
+          xySection2 = ( (1-csi) * xyAirfoil1 + &
+                            csi  * xyAirfoil2 ) * chord_list(iRegion+1)
+          xySection2(1,:) = xySection2(1,:) - ref_chord_fraction
+    
+          twist_rad = twist_list(iRegion+1) * 4.0_wp * atan(1.0_wp) / 180.0_wp
+          xySection2 = matmul( &
+               reshape( (/ cos(twist_rad),-sin(twist_rad) , &
+                           sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                              xySection2 )
+    
+        end if
+        ! === new-2019-02-06 ===
+    
+    
+        if ( abs( sweep_list(iRegion) ) .gt. 60.0_wp ) then
+          write(*,*) ' WARNING. abs( sweep_list(iRegion) ) .gt. 60.0_wp. '
+        end if
+        if ( abs( dihed_list(iRegion) ) .gt. 60.0_wp ) then
+          write(*,*) ' WARNING. abs( sweep_list(iRegion) ) .gt. 60.0_wp. '
+        end if
+    
+        !> save before update
+        dx_ref_1 = dx_ref ;  dy_ref_1 = dy_ref ;  dz_ref_1 = dz_ref
+    
+        dx_ref = span_list(iRegion) * tan( sweep_list(iRegion)* pi / 180.0_wp ) + dx_ref
+        dy_ref = span_list(iRegion)                                             + dy_ref
+        dz_ref = span_list(iRegion) * tan( dihed_list(iRegion)* pi / 180.0_wp ) + dz_ref
+    
+        rrSection2(1,:) = xySection2(1,:) + dx_ref
+        rrSection2(2,:) = 0.0_wp          + dy_ref  ! <--- read from region structure
+        rrSection2(3,:) = xySection2(2,:) + dz_ref
+    
+        ! Interpolation of the nodes of the region i (between sections i and i+1)
+        do i1 = 1 , nelem_span_list(iRegion)
+    
+          ista = iend + 1
+          iend = iend + npoint_chord_tot
+    
+          if ( .not. twist_linear_interp ) then
+    
+            ! write(*,*) ; write(*,* )' *** twist_linear_interp = F *** ' ; write(*,*)
+    
+            if ( trim(type_span_list(iRegion)) .eq. 'uniform' ) then
+              ! uniform spacing in span
+              rr(:,ista:iend) = rrSection1 + real(i1,wp) / &
+                                real(nelem_span_list(iRegion),wp) * &
+                                ( rrSection2 - rrSection1 )
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosine' ) then
+              ! cosine  spacing in span
+              rr(:,ista:iend) = 0.5_wp * ( rrSection1 + rrSection2 ) - &
+                                0.5_wp * ( rrSection2 - rrSection1 ) * &
+                          cos( real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosineOB' ) then
+              ! cosine  spacing in span: outboard refinement
+              rr(:,ista:iend) = rrSection1 + &
+                              ( rrSection2 - rrSection1 ) * &
+                  sin( 0.5_wp*real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosineIB' ) then
+              ! cosine  spacing in span: inboard refinement
+              rr(:,ista:iend) = rrSection2 - &
+                              ( rrSection2 - rrSection1 ) * &
+                  cos( 0.5_wp*real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+            else
+              write(*,*) ' mesh_file   : ' , trim(mesh_file)
+              write(*,*) ' type_span_list(',iRegion,') : ' , trim(type_span_list(iRegion))
+              call error(this_sub_name, this_mod_name, 'Unconsistent input: &
+                    & type_span must be equal to uniform, cosine, cosineIB, cosineOB.')
+            end if
+    
+          else !-> linear interpolation of the twist angle
+    
+            ! write(*,*) ; write(*,* )' *** twist_linear_interp = T *** ' ; write(*,*)
+    
+            allocate(rr_tw(  2,npoint_chord_tot))
+            allocate(rr_tw_1(2,npoint_chord_tot))
+            allocate(rr_tw_2(2,npoint_chord_tot))
+    
+            ! === Transform sections back to local reference frames ===
+            ! Section 1
+            !> remove offset in x,z
+            rr_tw_1(1,:) = rrSection1(1,:) - dx_ref_1
+            rr_tw_1(2,:) = rrSection1(3,:) - dz_ref_1
+            !> rotate section back ( coord. in the local ref. frame )
+            twist_rad = twist_list(iRegion) * pi/180.0_wp
+            rr_tw_1 = matmul( &
+                 reshape( (/ cos(twist_rad), sin(twist_rad) , &
+                            -sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                                   rr_tw_1 )
+            ! Section 2
+            !> remove offset in x,z
+            rr_tw_2(1,:) = rrSection2(1,:) - dx_ref
+            rr_tw_2(2,:) = rrSection2(3,:) - dz_ref
+            !> rotate section back ( coord. in the local ref. frame )
+            twist_rad = twist_list(iRegion+1) * pi/180.0_wp
+            rr_tw_2 = matmul( &
+                 reshape( (/ cos(twist_rad), sin(twist_rad) , &
+                            -sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                                   rr_tw_2 )
+            ! === Interpolation weight ===
+            if ( trim(type_span_list(iRegion)) .eq. 'uniform' ) then
+              interp_weight = real(i1,wp) / real(nelem_span_list(iRegion),wp)
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosine' ) then
+              interp_weight = 0.5_wp * ( &
+                            1.0_wp - cos( real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) ) )
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosineOB' ) then
+              interp_weight = sin( 0.5_wp*real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+            else if ( trim(type_span_list(iRegion)) .eq. 'cosineIB' ) then
+              interp_weight = 1.0_wp - cos( 0.5_wp*real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+              ! interp_weight = cos( 0.5_wp*real(i1,wp)*pi/ real(nelem_span_list(iRegion),wp) )
+            else
+              write(*,*) ' mesh_file   : ' , trim(mesh_file)
+              write(*,*) ' type_span_list(',iRegion,') : ' , trim(type_span_list(iRegion))
+              call error(this_sub_name, this_mod_name, 'Unconsistent input: &
+                    & type_span must be equal to uniform, cosine, cosineIB, cosineOB.')
+            end if
+    
+            ! === x,z coordinates ===
+            rr_tw = rr_tw_1 + ( rr_tw_2 - rr_tw_1 ) * interp_weight
+            !> rotation ( linear interpolation of the twist angle )
+            twist_rad = pi/180.0_wp * ( twist_list(iRegion) + &
+                ( twist_list(iRegion+1)-twist_list(iRegion) ) * interp_weight )
+            rr_tw = matmul( &
+                 reshape( (/ cos(twist_rad),-sin(twist_rad) , &
+                             sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                                     rr_tw )
+            rr(1,ista:iend) = rr_tw(1,:) + dx_ref_1 + &
+                                ( dx_ref - dx_ref_1 ) * interp_weight
+            rr(3,ista:iend) = rr_tw(2,:) + dz_ref_1 + &
+                                ( dz_ref - dz_ref_1 ) * interp_weight
+            ! === y coordinate ===
+            rr(2,ista:iend) = rrSection1(2,:) + &
+                            ( rrSection2(2,:) - rrSection1(2,:) ) * interp_weight
+    
+            deallocate(rr_tw, rr_tw_1, rr_tw_2)
+    
+    
+          end if
+    
+        end do
+    
+    
+      enddo
+    
+      ! lots of deallocation missing causing memory leakage =(
+      if ( allocated(xySection1) ) deallocate(xySection1)
+      if ( allocated(xySection2) ) deallocate(xySection2)
+      ! ...
 
 ! === new-2019-02-06 ===
 ! Save the fields related to the definition of actual airfoils
@@ -667,6 +772,67 @@ subroutine read_xac_offset( filen, rr, xac )
 
 end subroutine read_xac_offset
 
-!----------------------------------------------------------------------
+!-------------------------------------------------------------------------------
+
+subroutine define_section(chord, twist, ElType, nelem_chord, &
+  chord_fraction, reference_chord_fraction,&
+  reference_point, point_list)
+
+real(wp), allocatable,   intent(out) :: point_list(:,:)
+real(wp),                 intent(in) :: reference_point(:), chord_fraction(:)
+real(wp),                 intent(in) :: reference_chord_fraction, twist, chord
+integer,                  intent(in) :: nelem_chord
+character,                intent(in) :: ElType
+real(wp), allocatable                :: points_mean_line(:,:)
+
+
+character(len=*), parameter :: this_sub_name='define_section'
+
+!  character(len=4) :: char_ini4 , char_fin4
+
+integer :: i1
+
+! write(*,*) ' airfoil input ' , airfoil
+
+allocate(point_list(2,2))
+! Airfoil geometry +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+point_list(1,:) = (/0.0 , 1.0/)
+point_list(2,:) = (/0.0 , 0.0/) 
+
+
+! Geometric transformation +++++++++++++++++++++++++++++++++++++++++++++++++++
+! 1. translation : reference_chord_fraction (defined for a unit-chord airfoil)
+point_list(1,:) = point_list(1,:) - reference_chord_fraction
+! 2. scaling     : chord
+point_list = point_list * chord
+! 3. rotation    : twist
+point_list = matmul( reshape( (/ cos(twist), -sin(twist) , &
+                                sin(twist), cos(twist) /) , (/2,2/) ) , &
+                                point_list )
+
+
+end subroutine define_section
+
+!-------------------------------------------------------------------------------
+subroutine define_division(nelem, division)
+
+  real(wp), intent(out) :: division(:)
+  integer, intent(in) :: nelem
+
+  real(wp) :: step
+  integer :: iPoint
+
+  division = 0.0_wp
+  step = 1.0_wp/real(nelem,wp)
+
+  do iPoint = 1,nelem+1
+    division(iPoint) = (real(iPoint-1,wp))*step
+  enddo
+
+end subroutine define_division
+
+!-------------------------------------------------------------------------------
+
 
 end module mod_ll_io

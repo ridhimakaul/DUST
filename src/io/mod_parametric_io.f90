@@ -95,12 +95,13 @@ subroutine read_mesh_parametric(mesh_file,ee,rr, &
  ! data read from file
  ! sections ---
  real(wp)         , allocatable :: chord_list(:) , twist_list(:)
- character(len=48), allocatable :: airfoil_list(:)
+ character(len=max_char_len), allocatable :: airfoil_list(:)
  ! regions  ---
  integer , allocatable :: nelem_span_list(:)
  real(wp), allocatable :: span_list(:) , sweep_list(:) , dihed_list(:)
  character(len=max_char_len), allocatable :: type_span_list(:)
  integer :: n_type_span
+ character :: ElType
  ! Sections 1. 2.
  real(wp), allocatable :: xySection1(:,:) , xySection2(:,:) , xyAirfoil2(:,:)
  real(wp), allocatable :: rrSection1(:,:) , rrSection2(:,:) , xyAirfoil1(:,:)
@@ -112,7 +113,6 @@ subroutine read_mesh_parametric(mesh_file,ee,rr, &
  real(wp) :: dx_ref_1, dy_ref_1, dz_ref_1
  real(wp) :: interp_weight
 
- character :: ElType
  real(wp), allocatable :: chord_fraction(:), span_fraction(:)
  character(len=max_char_len) :: type_chord
  integer :: i1
@@ -196,10 +196,6 @@ subroutine read_mesh_parametric(mesh_file,ee,rr, &
   ref_point          = getrealarray(pmesh_prs,'starting_point',3)
 
   twist_linear_interp= getlogical(pmesh_prs,'twist_linear_interpolation')
-
-! ! debug ---
-!   write(*,*) ' *** twist_linear_interp : ' , twist_linear_interp , ' *** '
-! ! debug ---
 
   !Check the number of inputs
   if(countoption(pmesh_prs,'nelem_span') .ne. nRegions ) &
@@ -316,7 +312,8 @@ subroutine read_mesh_parametric(mesh_file,ee,rr, &
   end if
   ! === new-2019-02-06 ===
 
-  ista = 1 ; iend = npoint_chord_tot
+  ista = 1
+  iend = npoint_chord_tot
   ! Loop over regions
   do iRegion = 1,nRegions
 
@@ -330,9 +327,9 @@ subroutine read_mesh_parametric(mesh_file,ee,rr, &
       write(*,*) ' nelem_chord_tot ' , nelem_chord_tot
 
       call define_section( chord_list(iRegion), trim(adjustl(airfoil_list(iRegion))), &
-                           twist_list(iRegion), ElType, nelem_chord,              &
-                           type_chord , chord_fraction, ref_chord_fraction,       &
-                           ref_point, xySection1 )
+                          twist_list(iRegion), ElType, nelem_chord,              &
+                          type_chord , chord_fraction, ref_chord_fraction,       &
+                          ref_point, xySection1 )
 
       write(*,*) size(rrSection1,1) , size(rrSection1,2)
       write(*,*) size(xySection1,1) , size(xySection1,2)
@@ -600,6 +597,10 @@ subroutine define_section(chord, airfoil, twist, ElType, nelem_chord, &
         deallocate(point_list)
         allocate( point_list(size(points_mean_line,1),size(points_mean_line,2)) )
         point_list = points_mean_line
+
+        write(*,*) 'point_list(1,:)', point_list(1,:)
+        write(*,*) 'point_list(2,:)', point_list(2,:)
+        
       end if
 
     elseif ( len_trim(airfoil) .eq. 9 ) then

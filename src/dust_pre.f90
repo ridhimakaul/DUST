@@ -146,6 +146,7 @@ if(n_geo .ne. n_tag)  call error('dust_pre','','Different number of components &
 output_file_name_read = getstr(prms, 'FileName')
 
 allocate(comp_names(n_geo), geo_files(n_geo), ref_tags(n_geo))
+
 do i=1,n_geo
   comp_names(i) = getstr(prms,'CompName')
   geo_files(i) = getstr(prms,'GeoFile',olink=lnk)
@@ -157,7 +158,7 @@ enddo
 if (.not. cmd_set_filename) output_file_name = output_file_name_read
 
 call build_geometry(geo_files,ref_tags,comp_names,trim(output_file_name), &
-                 tol_sew , inner_prod_thr )
+                    tol_sew , inner_prod_thr )
 
 
 deallocate(comp_names, geo_files, ref_tags)

@@ -250,104 +250,128 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   call geo_prs%CreateStringOption('ElType', &
               'element type (temporary) p:panel, v:vortex ring, l:lifting line')
   !coupled simulation component
+
   call geo_prs%CreateLogicalOption('Coupled', &
               'Component of a coupled simulation, w/ a structural solver?', 'F')
+
   call geo_prs%CreateStringOption('CouplingType', &
               'Type of the coupling: &
-             &ll   : ll/beam coupling, &
-             &rigid: rigid component/node, &
-             &rbf: rigid component/node, &
-             &none', 'none')
+            &ll   : ll/beam coupling, &
+            &rigid: rigid component/node, &
+            &rbf: rigid component/node, &
+            &none', 'none')
+
   call geo_prs%CreateRealArrayOption('CouplingNode', &
               'Node for rigid coupling in the reference configuration (x, y, z)', &
               '(/0.0, 0.0, 0.0/)')
+
   call geo_prs%CreateStringOption('CouplingNodeFile', &
               'File containing the nodes for FSI (fluid structure interaction)')
+
   call geo_prs%CreateRealArrayOption('CouplingNodeOrientation', &
               'Orientation of the node for rigid coupling. This array contains the &
               &local components (in the local reference frame of the geometrical &
               &component) of the unit vectors of the coupling node ref.frame: &
               &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
               '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+
   call geo_prs%CreateRealArrayOption('CouplingNodeOrientationMirror', &
               'Orientation of the node for rigid coupling. This array contains the &
               &local components (in the local reference frame of the geometrical &
               &component) of the unit vectors of the coupling node ref.frame: &
               &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
               '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+
   ! ll xac offset (meant for coupled simulations)
   call geo_prs%CreateLogicalOption('Offset_xac', 'Offset in the chordwise &
               &direction of the LL elem w.r.t. the structural nodes', 'F')
+
   call geo_prs%CreateStringOption('Offset_xac_file','Filename of the &
               &chordwise input')
-  !hinges
+
   call hinge_input_parser( geo_prs, hinge_prs, fun_prs, file_prs, coupling_prs )
+
   !symmtery
   call geo_prs%CreateLogicalOption('mesh_symmetry',&
-               'Reflect and double the geometry?', 'F')
+              'Reflect and double the geometry?', 'F')
+
   call geo_prs%CreateRealArrayOption('symmetry_point', &
-               'Center point of symmetry plane, (x, y, z)', &
-               '(/0.0, 0.0, 0.0/)')
+              'Center point of symmetry plane, (x, y, z)', &
+              '(/0.0, 0.0, 0.0/)')
+
   call geo_prs%CreateRealArrayOption('symmetry_normal', &
-               'Normal of symmetry plane, (xn, yn, zn)', &
-               '(/0.0, 1.0, 0.0/)')
+              'Normal of symmetry plane, (xn, yn, zn)', &
+              '(/0.0, 1.0, 0.0/)')
   !mirroring
   call geo_prs%CreateLogicalOption('mesh_mirror',&
-               'Reflect and discard the original geometry', 'F')
+              'Reflect and discard the original geometry', 'F')
+
   call geo_prs%CreateRealArrayOption('mirror_point', &
-               'Center point of mirror plane, (x, y, z)', &
-               '(/0.0, 0.0, 0.0/)')
+              'Center point of mirror plane, (x, y, z)', &
+              '(/0.0, 0.0, 0.0/)')
+
   call geo_prs%CreateRealArrayOption('mirror_normal', &
-               'Normal of mirror plane, (xn, yn, zn)', &
-               '(/1.0, 0.0, 0.0/)')
+              'Normal of mirror plane, (xn, yn, zn)', &
+              '(/1.0, 0.0, 0.0/)')
 
   !Parameters for the actuator disks
   call geo_prs%CreateRealOption('traction', &
-               'Traction of the rotor')
+              'Traction of the rotor')
+
   call geo_prs%CreateRealOption('Radius', &
-               'Radius of the rotor')
+              'Radius of the rotor')
 
   ! Parameters for gap sewing and edge identification
   call geo_prs%CreateRealOption('TolSewing', &
-               'Dimension of the gaps that will be filled, to close TE', &
-               '0.001')  ! very rough default value
+              'Dimension of the gaps that will be filled, to close TE', &
+              '0.001')  ! very rough default value
+
   call geo_prs%CreateRealOption('InnerProductTe', &
-               'Threshold of the inner product of adiacent elements &
-               &across the TE','-0.5')  ! very rough default value
+              'Threshold of the inner product of adiacent elements &
+              &across the TE','-0.5')  ! very rough default value
 
   ! Parameters for te unit tangent vector generation
   call geo_prs%CreateLogicalOption('ProjTe','Remove some component &
-               &from te vectors.')
+              &from te vectors.')
+
   call geo_prs%CreateStringOption('ProjTeDir','Parallel or normal to &
-               &ProjTeVector direction.','parallel')
+              &ProjTeVector direction.','parallel')
+
   call geo_prs%CreateRealArrayOption('ProjTeVector','Vector used for &
-               &the te projection.')
+              &the te projection.')
+
   call geo_prs%CreateLogicalOption('SuppressTe','Suppress the trailing edge &
                                     &from the component','F')
+
   call geo_prs%CreateRealOption('ScaleTe','Scale the t.e. individually in &
-               &each component','1.0')
+              &each component','1.0')
 
   ! Section name from CGNS file
   call geo_prs%CreateStringOption('SectionName', &
-               'Section name from CGNS file', multiple=.true.)
+              'Section name from CGNS file', multiple=.true.)
 
   ! Scaling factor to scale CGNS files
   call geo_prs%CreateRealArrayOption('Offset',&
-         'Offset the points coordinates (before scaling)','(/0.0, 0.0, 0.0/)')
+              'Offset the points coordinates (before scaling)','(/0.0, 0.0, 0.0/)')
+
   call geo_prs%CreateRealOption('ScalingFactor', &
-                                'Scaling of the points coordinates.', '1.0')
+              'Scaling of the points coordinates.', '1.0')
 
   ! Body of revolution
   call geo_prs%CreateRealOption('Rev_Length',&
-         'Length of the body of revolution measured from nose to nose')
+              'Length of the body of revolution measured from nose to nose')
+
   call geo_prs%CreateRealOption('Rev_Radius', &
-         'Radius of the body of revolution section.')
+              'Radius of the body of revolution section.')
+
   call geo_prs%CreateRealOption('Rev_Nose_Radius', &
-         'Radius of the body of revolution nose.')
+              'Radius of the body of revolution nose.')
+
   call geo_prs%CreateIntOption('Rev_Nelem_long', &
-         'Number of elements along the length of the body revolution.')
+              'Number of elements along the length of the body revolution.')
+
   call geo_prs%CreateIntOption('Rev_Nelem_rev', &
-         'Number of elements around the body of revolution circumference.')
+              'Number of elements around the body of revolution circumference.')
 
   !=====
   !===== Read the parameters ====
@@ -371,13 +395,17 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   comp_el_type = getstr(geo_prs,'ElType')
   ElType = comp_el_type(1:1)
+
   if ( ( trim(ElType) .ne. 'p' ) .and. ( trim(ElType) .ne. 'v') .and. &
-       ( trim(ElType) .ne. 'l' ) .and. ( trim(ElType) .ne. 'a') ) then
+      ( trim(ElType) .ne. 'l' ) .and. ( trim(ElType) .ne. 'a') ) then
+
     call error (this_sub_name, this_mod_name, 'Wrong ElType ('// &
-         trim(ElType)//') for component'//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//'. ElType must be:'// &
-         ' p,v,l,a.')
+        trim(ElType)//') for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'. ElType must be:'// &
+        ' p,v,l,a.')
+
   end if
+
   !> Hinges ---------------------------------------------------------------
   n_hinges = getint(geo_prs, 'n_hinges')
 
@@ -388,8 +416,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   !> Coupling -------------------------------------------------------------
   coupled_comp = getlogical(geo_prs, 'Coupled')
   coupled_str = 'false'
+
 #if USE_PRECICE
   if ( coupled_comp ) then
+
     coupled_str       = 'true'
     coupling_type     = getstr(geo_prs, 'CouplingType')
     coupling_node     = getrealarray(geo_prs, 'CouplingNode', 3)
@@ -403,12 +433,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                           getrealarray(geo_prs, 'CouplingNodeOrientationMirror', 9), &
                           (/3,3/) )  
     end if
-    write(*,*) 'CouplingNodeOrientationMirror' , coupling_node_rot_mir
+
+
     if (  trim(coupling_type) .eq. 'rbf' ) then
       !> Open coupling_nodes_file and read nodes for FSI
       n_coupling_nodes = 0; io = 0
       open(unit=21, file=trim(coupling_node_file))
-      do while ( io .eq. 0 ) ! *** to do *** check
+      do while ( io .eq. 0 ) 
         read(21,*,iostat=io) ; n_coupling_nodes = n_coupling_nodes + 1
       end do
       n_coupling_nodes = n_coupling_nodes - 1
@@ -425,25 +456,28 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     end if
 
     if ( ( trim(coupling_type) .ne. 'll'    ) .and. &
-         ( trim(coupling_type) .ne. 'rigid' ) .and. &
-         ( trim(coupling_type) .ne. 'rbf'   ) ) then
+        ( trim(coupling_type) .ne. 'rigid' ) .and. &
+        ( trim(coupling_type) .ne. 'rbf'   ) ) then
       call error (this_sub_name, this_mod_name, &
-         ' Coupled = T for component'//trim(comp_tag)// &
-         ', but CouplingType is equal to: '//trim(coupling_type)// &
-         ', it is not assigned, or it is assigned &
-          &as ''none''. Assign a valid CouplingType:'//nl// &
-           '  ll   : ll/beam coupling'//nl// &
-           '  rigid: rigid component/node'//nl// &
-           '  rbf  : generic component/node'//nl//'Stop'//nl)
+        ' Coupled = T for component'//trim(comp_tag)// &
+        ', but CouplingType is equal to: '//trim(coupling_type)// &
+        ', it is not assigned, or it is assigned &
+        &as ''none''. Assign a valid CouplingType:'//nl// &
+          '  ll   : ll/beam coupling'//nl// &
+          '  rigid: rigid component/node'//nl// &
+          '  rbf  : generic component/node'//nl//'Stop'//nl)
     end if
   end if
+
 #else
+
   if ( coupled_comp ) then
       call error (this_sub_name, this_mod_name, &
          ' Coupled = T for component'//trim(comp_tag)// &
          ', but no coupled simulation is expected, since dust &
            has been compiled without #USE_PRECICE option. Stop'//nl)
   end if
+
 #endif
 
 
@@ -459,8 +493,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     tol_sewing = getreal(geo_prs,'TolSewing')
 
     call warning(this_sub_name, this_mod_name, 'More than one &
-       &TolSewing parameter defined for component'//trim(comp_tag)// &
-       ', defined in file: '//trim(geo_file)//'.')
+      &TolSewing parameter defined for component'//trim(comp_tag)// &
+      ', defined in file: '//trim(geo_file)//'.')
   end if
 
   ! InnerProductTe
@@ -474,8 +508,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     inner_product_threshold = getreal(geo_prs,'InnerProductTe')
 
     call warning(this_sub_name, this_mod_name, 'More than one &
-       &InnerProductTe parameter defined for component'//trim(comp_tag)// &
-       ', defined in file: '//trim(geo_file)//'. First value used.')
+      &InnerProductTe parameter defined for component'//trim(comp_tag)// &
+      ', defined in file: '//trim(geo_file)//'. First value used.')
   end if
 
   ! te projection
@@ -487,26 +521,38 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   if ( te_proj_logical ) then
     i_count = countoption(geo_prs,'ProjTeDir' )
+
     if ( i_count .eq. 1 ) then
+
       te_proj_dir  = getstr(geo_prs, 'ProjTeDir')
+
     elseif ( i_count .lt. 1 ) then
+
       te_proj_dir = 'parallel'
       call warning (this_sub_name, this_mod_name, 'ProjTe = T, but &
-         & no ProjTeVDir defined for component'//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//" Default: 'parallel'.")
+        & no ProjTeVDir defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//" Default: 'parallel'.")
+
     else
+
       te_proj_dir = getstr(geo_prs, 'ProjTeDir')
       call warning(this_sub_name, this_mod_name, 'ProjTe = T, and &
-         & more than one ProjTeDir defined for component'//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//'. First value used.')
+        & more than one ProjTeDir defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'. First value used.')
+
     end if
+
     if ( ( trim(te_proj_dir) .ne. 'parallel' ) .and. &
-         ( trim(te_proj_dir) .ne. 'normal'   )         ) then
+        ( trim(te_proj_dir) .ne. 'normal'   )         ) then
+
       call error (this_sub_name, this_mod_name, "Wrong 'ProjTeDir' &
-         & input for component"//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//'.')
+        & input for component"//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'.')
+
     end if
+
   end if
+
 
   if ( te_proj_logical ) then
     i_count = countoption(geo_prs,'ProjTeVector' )
@@ -514,13 +560,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       te_proj_vec  = getrealarray(geo_prs, 'ProjTeVector',3)
     elseif ( i_count .lt. 1 ) then
       call error (this_sub_name, this_mod_name, 'ProjTe = T, but &
-         & no ProjTeVector defined for component'//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//'.')
+        & no ProjTeVector defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'.')
     else
       te_proj_vec  = getrealarray(geo_prs, 'ProjTeVector',3)
       call warning(this_sub_name, this_mod_name, 'ProjTe = T, but &
-         & more than one ProjTeVector defined for component'//trim(comp_tag)// &
-         ', defined in file: '//trim(geo_file)//'. First value used.')
+        & more than one ProjTeVector defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'. First value used.')
     end if
   end if
 
@@ -585,7 +631,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           c_ref_p(:,i) = rr(:,i) - coupling_node
           !> Orientation
           c_ref_p(:,i) = matmul( transpose(coupling_node_rot), &
-                                 c_ref_p(:,i) )
+                                c_ref_p(:,i) )
         end do
 
         allocate(c_ref_c(3, size(ee,2))); c_ref_c = 0.0_wp
@@ -601,7 +647,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           c_ref_c(:,i) = c_ref_c(:,i)/dble(n_non_zero) - coupling_node
           !> Orientation
           c_ref_c(:,i) = matmul( transpose(coupling_node_rot), &
-                                 c_ref_c(:,i) )
+                                c_ref_c(:,i) )
         end do
 
         !> Write to hdf5 geo file
@@ -656,7 +702,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           
         if ( mesh_mirror ) then
           select case (trim(mesh_file_type))
-            case('cgns', 'basic', 'revolution' )  ! TODO: check basic
+            case('cgns', 'basic', 'revolution' )  
               call mirror_mesh(ee, rr, mirror_point, mirror_normal)
             case('parametric','pointwise')
               call mirror_mesh_structured(ee, rr,  &
@@ -673,20 +719,20 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         end if
         if ( mesh_symmetry ) then
           select case (trim(mesh_file_type))
-            case('cgns', 'basic', 'revolution' )  ! TODO: check basic
+            case('cgns', 'basic', 'revolution' )  
               call symmetry_mesh(ee, rr, symmetry_point, symmetry_normal)
       
             case('parametric','pointwise')
               call symmetry_mesh_structured(ee, rr,  &
-                                             npoints_chord_tot , nelems_span , &
-                                             symmetry_point, symmetry_normal, rr_sym)
+                                            npoints_chord_tot , nelems_span , &
+                                            symmetry_point, symmetry_normal, rr_sym)
                 nelems_span_tot = 2*nelems_span
 
             case default
-             call error(this_sub_name, this_mod_name,&
-                   'Symmetry routines implemented for MeshFileType = &
-                   & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-                   'MeshFileType = '//trim(mesh_file_type))
+              call error(this_sub_name, this_mod_name,&
+                  'Symmetry routines implemented for MeshFileType = &
+                  & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+                  'MeshFileType = '//trim(mesh_file_type))
           end select
       
         end if
@@ -709,7 +755,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           c_ref_p(:,i) = rr(:,i) - coupling_node
           !> Orientation
           c_ref_p(:,i) = matmul( transpose(coupling_node_rot), &
-                                 c_ref_p(:,i) )
+                                c_ref_p(:,i) )
         end do
 
         allocate(c_ref_c(3, size(ee,2))); c_ref_c = 0.0_wp
@@ -725,7 +771,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           c_ref_c(:,i) = c_ref_c(:,i)/dble(n_non_zero) - coupling_node
           !> Orientation
           c_ref_c(:,i) = matmul( transpose(coupling_node_rot), &
-                                 c_ref_c(:,i) )
+                                c_ref_c(:,i) )
         end do
 
         !> Write to hdf5 geo file
@@ -735,9 +781,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       elseif ( trim(coupling_type) .eq. 'rbf' ) then
 
         call write_hdf5( coupling_nodes,'CouplingNodes',geo_loc)
-        !write(*,*) 'RR_pre' , rr
+        
         rr = matmul( transpose(coupling_node_rot), rr )
-        !write(*,*) 'RR_post' , rr
 
       end if
 
@@ -750,7 +795,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
         ! size of the body of revolution
         trac   = getreal(geo_prs, 'Rev_Nose_Radius');
-        length = getreal(geo_prs, 'Rev_Length') - 2.0_wp*trac;
+        length = getreal(geo_prs, 'Rev_Length') - 2.0_wp * trac;
         radius = getreal(geo_prs, 'Rev_Radius');
         nelems_span = getint (geo_prs, 'Rev_Nelem_long');
 
@@ -796,7 +841,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
       ! 3D section
       allocate ( rr (3,nSections*(nelems_span-1)+2), &
-                 ee (4,nSections*nelems_span) )
+                ee (4,nSections*nelems_span) )
 
       call meshbyrev ( rr_te(:,1),rr_te(:,2), nSections, rr, ee )
 
@@ -830,11 +875,12 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
     elseif(ElType .eq. 'l') then ! LIFTING LINE element
 
-      call read_mesh_ll(trim(mesh_file),ee,rr, &
+      call read_mesh_ll(trim(mesh_file), ee, rr, &
                         airfoil_list   , nelem_span_list   , &
                         i_airfoil_e    , normalised_coord_e, &
                                 npoints_chord_tot, nelems_span, &
                                 chord_p,theta_p,theta_e )
+      
       ! nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot =   nelems_span
 

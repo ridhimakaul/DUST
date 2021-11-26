@@ -123,6 +123,8 @@ contains
   procedure, pass(this) :: compute_grad     => compute_grad_liftlin
   procedure, pass(this) :: compute_psi      => compute_psi_liftlin
   procedure, pass(this) :: calc_geo_data    => calc_geo_data_liftlin
+  procedure, pass(this) :: compute_pres     => compute_pres_liftlin       ! to remouve 
+  procedure, pass(this) :: compute_dforce   => compute_dforce_liftlin
 
   !> new routines for load computations
   procedure, pass(this) :: get_vel_ctr_pt   => get_vel_ctr_pt_liftlin
@@ -438,10 +440,11 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
 !$omp parallel do private(i_l, j, v) schedule(dynamic)
   do i_l = 1,size(elems_ll)
-    
+    write(*,*) 'elems_ll(i_l)%p%cen', elems_ll(i_l)%p%cen
     do j = 1,size(elems_impl)                       ! body panels: liftlin
       call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
+
     enddo
     
     do j = 1,size(elems_ad)                         ! actuator disks
@@ -924,12 +927,21 @@ subroutine calc_geo_data_liftlin(this, vert)
   real(wp)                        :: rm(3,3), nor(3), tanl(3) , cen(3)
   real(wp)                        :: cos_lambda, st, ct, mc
 
-  this%ver = vert
+  this%ver = vert ! physical 
   nsides = this%n_ver
 
+  !---- DEBUG ----
+
+  write(*,*) 'this%ver(:,1)' , this%ver(:,1)
+  write(*,*) 'this%ver(:,2)' , this%ver(:,2)
+  write(*,*) 'this%ver(:,3)' , this%ver(:,3)
+  write(*,*) 'this%ver(:,4)' , this%ver(:,4)
+
+  !---- DEBUG ----
+
   ! center, for the lifting line is the mid-point
-  this%cen =  sum ( this%ver(:,1:2),2 ) / 2.0_wp
-  
+  this%cen =  sum ( this%ver(:,1:2),2 ) / 2.0_wp 
+  write(*,*) 'this%cen',  this%cen
   ! this%cen =  sum ( this%ver,2 ) / real(nsides,wp) ! <<<< NO ! ............
   ! %cen coinces with control point. %cen must be c/2 far from the ll ...
   ! if the non penetration b.c. is used ( u_rel.n = 0 )               ...
@@ -937,8 +949,7 @@ subroutine calc_geo_data_liftlin(this, vert)
   !unit normal and area, ll should always have 4 sides
   nor = cross( this%ver(:,3) - this%ver(:,1) , &
               this%ver(:,4) - this%ver(:,2)     )
-
-  ! -- 0.75 chord -- look for other "0.75 chord" tag  
+  
   this%area = 0.5_wp * norm2(nor)
   this%nor = nor / norm2(nor)   ! then overwritten
 
@@ -963,11 +974,9 @@ subroutine calc_geo_data_liftlin(this, vert)
   this%tang_cen = this%edge_vec(:,2) - this%edge_vec(:,4)
   this%tang_cen = this%tang_cen / norm2(this%tang_cen)
 
-  this%bnorm_cen = cross(this%tang_cen, this%nor)  ! old
-! this%bnorm_cen = this%ver(:,2) - this%ver(:,1)
+  this%bnorm_cen = cross(this%tang_cen, this%nor)  
   this%bnorm_cen = this%bnorm_cen / norm2(this%bnorm_cen)
 
-  ! -- 0.75 chord -- look for other "0.75 chord" tag
   ! correct the chord value ----
   this%chord = sum(this%edge_len((/2,4/)))*0.5_wp  
 
@@ -981,14 +990,16 @@ subroutine calc_geo_data_liftlin(this, vert)
   cos_lambda  = norm2( cross( this%tang_cen , -this%edge_uni(:,1) ) )
 
   !> modified ~3/4 control point
+
   this%ctr_pt = this%cen + this%tang_cen * this%chord / 2.0_wp
+  write(*,*) 'this%ctr_pt', this%ctr_pt
   ! this%ctr_pt = this%cen + this%tang_cen * this%chord / ( 2.0_wp * cos_lambda )
 
   !> 2 * pi * | x_CP - x{1/4*c} | * cos(lambda)
   this%d_2pi_coslambda = norm2( this%cen - this%ctr_pt ) * &
                          2.0_wp * pi * cos_lambda
   ! !> overwrite centre 
-  this%cen    = this%ctr_pt
+  this%cen    = this%ctr_pt 
   !
   ! === Piszkin, Lewinski (1976) LL model for swept wings ===
   ! overwrite nor
@@ -997,11 +1008,18 @@ subroutine calc_geo_data_liftlin(this, vert)
 
   ! local tangent unit vector as in PANAIR
   cen =  sum (this%ver,2) / real(nsides,wp)
-  tanl = 0.5_wp * ( this%ver(:,nsides) + this%ver(:,1) ) - cen
+  write(*,*) 'cen', cen
 
+  tanl = 0.5_wp * ( this%ver(:,nsides) + this%ver(:,1) ) - cen
+  write(*,*) 'tanl', tanl
   ! they should not be used, but ...
-  this%tang(:,1) = tanl / norm2(tanl)                   ! this%tang_cen    !
-  this%tang(:,2) = cross( this%nor, this%tang(:,1)  )   ! this%bnorm_cen   !
+  this%tang(:,1) = tanl / norm2(tanl)                   ! -this%bnorm_cen    !
+  this%tang(:,2) = cross( this%nor, this%tang(:,1)  )   ! -this%tang_cen   !
+  
+  write(*,*) 'this%tang(:,1)', this%tang(:,1)
+  write(*,*) 'this%tang(:,2)', this%tang(:,2)
+  write(*,*) 'this%tang_cen ', this%tang_cen
+  write(*,*) 'this%bnorm_cen', this%bnorm_cen
   
   !TODO: is it necessary to initialize it here?
   this%dforce = 0.0_wp
@@ -1066,5 +1084,43 @@ end subroutine calc_geo_data_liftlin
 ! end subroutine
 
 !----------------------------------------------------------------------
+!> The computation of the pressure in the lifting line is not meant to
+!! happen, loads are retrieved from the tables
+subroutine compute_pres_liftlin (this, R_g)
+  class(t_liftlin) , intent(inout) :: this
+  real(wp)         , intent(in)    :: R_g(3,3)
+  !type(t_elem_p), intent(in) :: elems(:)
+ 
+  character(len=*), parameter      :: this_sub_name='compute_pres_liftlin'
+ 
+   call error(this_sub_name, this_mod_name, 'This was not supposed to &
+   &happen, a team of professionals is underway to remove the evidence')
+ 
+ !! only steady loads: steady data from table: L -> gam -> p_equiv
+ !this%cp =   2.0_wp / norm2(uinf)**2.0_wp * &
+ !        norm2(uinf - this%ub) * this%dy / this%area * &
+ !             elems(this%id)%p%idou
+ 
+ end subroutine compute_pres_liftlin
+ 
+ !----------------------------------------------------------------------
+ 
+ !> The computation of loads happens in solve_liftlin and not in
+ !! this subroutine, which is not used
+ subroutine compute_dforce_liftlin (this)
+  class(t_liftlin), intent(inout) :: this
+  !type(t_elem_p), intent(in) :: elems(:)
+ 
+  character(len=*), parameter      :: this_sub_name='compute_dforce_liftlin'
+ 
+   call error(this_sub_name, this_mod_name, 'This was not supposed to &
+   &happen, a team of professionals is underway to remove the evidence')
+ 
+ !! only steady loads: steady data from table: L -> gam -> p_equiv
+ !this%cp =   2.0_wp / norm2(uinf)**2.0_wp * &
+ !        norm2(uinf - this%ub) * this%dy / this%area * &
+ !             elems(this%id)%p%idou
+ 
+  end subroutine compute_dforce_liftlin
 
 end module mod_liftlin
