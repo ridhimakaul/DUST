@@ -96,6 +96,7 @@ type, abstract :: c_elem
 
   !> Center of the element
   real(wp) :: cen(3)
+  real(wp) :: aero_cen(3)
 
   contains
 

@@ -232,7 +232,7 @@ subroutine initialize_mesh( this, geo )
         n_hinges = size(geo%components(i_comp)%hinge)
         do ih = 1, n_hinges
           if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. &
-               'coupling' ) then
+              'coupling' ) then
             dnnodes = size(geo%components(i_comp)%hinge(ih)%i_points_precice)
             nnodes = nnodes + dnnodes
             write(*,*) ' ih, dnnodes, nnodes : ' , ih, dnnodes, nnodes
@@ -240,8 +240,8 @@ subroutine initialize_mesh( this, geo )
         end do
       else
         write(*,*) ' Error in initialize mesh. CouplingType= '// &
-                   trim(coupling_type)//', while only ll, rigid'&
-                   ' CouplingType are implemented. Stop'; stop
+                  trim(coupling_type)//', while only ll, rigid'&
+                  ' CouplingType are implemented. Stop'; stop
       end if
     end if
   end do
@@ -512,11 +512,7 @@ subroutine update_force( this, geo, elems )
         !> Rotation
         n_rot = this%fields(j_rot)%fdata(:, comp%i_points_precice(1))
         theta = norm2( n_rot )
-!       !> debug ---
-!       write(*,*) ' THETA: ', theta
 
-!       write(*,*) ' N_ROT: ', n_rot
-!       !> debug ---
         if ( theta .lt. eps ) then
           n_rot = (/ 1.0_wp, 0.0_wp, 0.0_wp /)
           theta = 0.0_wp
@@ -530,18 +526,10 @@ subroutine update_force( this, geo, elems )
             
             !> vector between the center of the elements and the coupling node
             chord = 0.5_wp * ( comp%c_ref_p(:,2*(i-1)+1) + &
-                               comp%c_ref_p(:,2* i   +1) )
+                              comp%c_ref_p(:,2* i   +1) )
             chord_rot =  cos(theta) * chord + &
                          sin(theta) * cross( n_rot, chord ) + &
                        ( 1.0_wp - cos(theta) ) * sum( chord*n_rot ) * n_rot
- 
-!           ! debug ---
-!           write(*,*) ' i, chord, chord_rot, dforce, cross ( chord_rot, dforce ): '
-!           write(*,*) i
-!           write(*,*) chord, '      ', chord_rot
-!           write(*,*) comp%el(i)%dforce
-!           write(*,*) cross( chord_rot, comp%el(i)%dforce)
-!           ! debug ---
 
             this%fields(j_mom)%fdata(:,ip) = this%fields(j_mom)%fdata(:,ip) + &
               comp%el(i)%dmom + &
@@ -558,14 +546,6 @@ subroutine update_force( this, geo, elems )
             chord_rot =  cos(theta) * chord + &
                          sin(theta) * cross( n_rot, chord ) + &
                        ( 1.0_wp - cos(theta) ) * sum( chord*n_rot ) * n_rot
- 
-!           ! debug ---
-!           write(*,*) i, &
-!                     chord, &
-!                     chord_rot !, &
-! !                   comp%el(i)%dforce, &
-! !                   cross( chord_rot, comp%el(i)%dforce)
-!           ! debug ---
 
             this%fields(j_mom)%fdata(:,ip) =  this%fields(j_mom)%fdata(:,ip) + &
               comp%el(i)%dmom + &
@@ -575,11 +555,7 @@ subroutine update_force( this, geo, elems )
 
         end if
 
-! #####################################################################################################
-! #####################################################################################################
 ! ###########                                 RBF COUPLING                             ################
-! #####################################################################################################
-! #####################################################################################################
 
       !> rbf coupling ----------------------------------------------------------
       elseif ( trim(comp%coupling_type) .eq. 'rbf' ) then
@@ -602,7 +578,6 @@ subroutine update_force( this, geo, elems )
 
         !write(*,*) 'Position from precice' , this%fields(1)%fdata
 
-
         !> === Aerodynamic mesh to structural nodes ===
         !  w/o considering hinge rotations
         do i = 1, size(comp%el)
@@ -614,12 +589,6 @@ subroutine update_force( this, geo, elems )
             this%fields(j_for)%fdata(:,ip) = this%fields(j_for)%fdata(:,ip) + &
                     comp%rbf%cen%wei(iw,i) * comp%el(i)%dforce
 
-            !> Moments
-            ! *** to do *** check this formula: sign of cross( dr, f )?
-            ! bugfix (30-08-2020), this%fields(j_pos)%fdata(:,ip) instead of
-            ! comp%rbf%nodes(:,comp%rbf%cen%ind(iw,i))
-
-            ! ================================================================================
             !!! IF to activate only for ll element with RBF coupling!!!!       
             if ( comp%comp_el_type(1:1) .eq. 'l' ) then         
               comp%el(i)%cen =  sum ( comp%el(i)%ver(:,1:2),2 ) / 2.0_wp !! only for l component
@@ -634,6 +603,7 @@ subroutine update_force( this, geo, elems )
                     comp%rbf%cen%wei(iw,i) *( ( comp%el(i)%dmom)  + &
                     cross( comp%el(i)%cen  - this%fields(j_pos)%fdata(:,ip) , &
                     comp%el(i)%dforce ) )
+
             !write(*,*) 'D_mom' , comp%el(i)%dmom
 !           ! debug ---
             !write(*,*) ' i, iw, ip : ', i, iw, ip
@@ -675,38 +645,6 @@ subroutine update_force( this, geo, elems )
     end associate
   end do
 
-! ! debug ---
-! write(*,*) ' debug in mod_precice '
-! write(*,*) ' Force and moments '
-! write(*,*) ' j_for, j_mom: ', j_for, j_mom
-! write(*,*) trim(this%fields(j_for)%fname), trim(this%fields(j_mom)%fname)
-! write(*,*) ' shape(geo%components): ', shape(geo%components)
-!
-! write(*,*) ' allocated((j_for)%fdata): ', allocated(this%fields(j_for)%fdata)
-! write(*,*) ' allocated((j_mom)%fdata): ', allocated(this%fields(j_mom)%fdata)
-! do i = 1, size(geo%components(1)%i_points_precice)
-!   write(*,*) this%fields(j_for)%fdata(:,i), &
-!              this%fields(j_mom)%fdata(:,i)
-! end do
-! stop
-! ! debug ---
-
-! *** old *** harcoded for 1 components only
-!   do j = 1, size(this%fields)
-!     if ( trim(this%fields(j)%fname) .eq. 'Force' ) then
-!        this%fields(j)%fdata = 0.0_wp   ! reset
-!       do i = 1, size(elems)
-!         this%fields(j)%fdata(:,i  ) = &
-!         this%fields(j)%fdata(:,i  ) + 0.5_wp * elems(i)%p%dforce
-!         this%fields(j)%fdata(:,i+1) = &
-!         this%fields(j)%fdata(:,i+1) + 0.5_wp * elems(i)%p%dforce
-!         ! this%fields(j)%fdata(3,i  ) = this%fields(j)%fdata(3,i  )
-!         ! this%fields(j)%fdata(3,i+1) = this%fields(j)%fdata(3,i+1)
-!       end do
-!     end if
-!   end do
-
- 
 end subroutine update_force
 
 !----------------------------------------------------------------
@@ -729,26 +667,12 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
     write(*,*) ' Stop. '; stop
   end if
 
-  ! ! debug ---
-  ! write(*,*) ' Debug in update_force_coupled_hinges '
-  ! write(*,*) ' precice forces and moments before correction'
-  ! do i = 1, size(this%fields(j_for)%fdata,2)
-  !   write(*,*) this%fields(j_for)%fdata(:,i), '         ' , &
-  !              this%fields(j_mom)%fdata(:,i)
-  ! end do
-  ! ! debug ---
-
-
   !> Rot
   n_nodes = size( hinge%rot_cen%node_id )
   do i = 1, n_nodes
 
     a     = hinge%rot_cen%node_id(i)
     al_ah = hinge%rot_cen%span_wei(i)
-
-    ! ! debug ---
-    ! write(*,*) ' a, al_ah: ', a, al_ah
-    ! ! debug ---
 
     !> Update f_h, f_h += ...
     nj = size( hinge%rot_cen%ind, 1 )
@@ -758,10 +682,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
       w_ah = hinge%rot_cen%wei(j,i)
 
       ip   = hinge%i_points_precice(h)
-
-      ! ! debug ---
-      ! write(*,*) ' h, w_ah, ip: ', h, w_ah, ip
-      ! ! debug ---
 
       !> Update f_h
       this%fields(j_for)%fdata(:,ip) = this%fields(j_for)%fdata(:,ip) &
@@ -783,10 +703,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
       w_ab = comp%rbf%cen%wei(j,a)
 
       ip   = comp%i_points_precice(b)
-
-      ! ! debug ---
-      ! write(*,*) ' b, w_ab, ip: ', b, w_ab, ip
-      ! ! debug ---
 
       !> Update f_b
       this%fields(j_for)%fdata(:,ip) = this%fields(j_for)%fdata(:,ip) &
@@ -854,17 +770,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
     end do
 
   end do
-
-  ! ! debug ---
-  ! write(*,*) ' precice forces and moments after correction'
-  ! do i = 1, size(this%fields(j_for)%fdata,2)
-  !   write(*,*) this%fields(j_for)%fdata(:,i), '         ' , &
-  !              this%fields(j_mom)%fdata(:,i)
-  ! end do
-  ! ! debug ---
-  ! write(*,*) ' Stop in update_force_coupled_hinge. '; stop
-  ! ! debug ---
-
 
 end subroutine update_force_coupled_hinge
 
@@ -940,22 +845,22 @@ subroutine update_elems( this, geo, elems )
   
           !> Position of the LE
           geo%points(:, comp%i_points( 2*i-1 ) ) = &
-             this%fields(j_pos)%fdata(:, comp%i_points_precice( i ) ) &
+            this%fields(j_pos)%fdata(:, comp%i_points_precice( i ) ) &
            - chord_rot * comp%xac(i)/norm2(chord_rot)
 
           !> Position of the TE
           geo%points(:, comp%i_points( 2*i ) ) = &
-             geo%points(:, comp%i_points( 2*i-1 ) ) + &
-             chord_rot
+            geo%points(:, comp%i_points( 2*i-1 ) ) + &
+            chord_rot
   
           !> Velocity of the LE
           geo%points_vel(:, comp%i_points( 2*i-1 ) ) = &
-             this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) - &
+            this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) - &
              cross( omega, chord_rot ) * comp%xac(i)/norm2(chord_rot)
   
           !> Velocity of the TE
           geo%points_vel(:, comp%i_points( 2*i ) ) = &
-             this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) + &
+            this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) + &
              cross( omega, chord_rot ) * ( 1.0_wp - comp%xac(i)/norm2(chord_rot) )
   
           !> Velocity of the control point on the LL ( accumulation ), vel_ctr_pt

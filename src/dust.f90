@@ -580,7 +580,11 @@ else ! Set to zero the intensity of all the singularities
   if (size(elems_ll) .gt. 0) then
     do i_el = 1, size(elems_ll)
       elems_ll(i_el)%p%Gamma_old = 0.0_wp
-      elems_ll(i_el)%p%Gamma_old_old = 0.0_wp
+      elems_ll(i_el)%p%alpha_pivot = 0.0_wp
+      elems_ll(i_el)%p%dot_alpha_pivot = 0.0_wp
+      elems_ll(i_el)%p%alpha_pivot_old = 0.0_wp
+      elems_ll(i_el)%p%dot_alpha_old = 0.0_wp
+      elems_ll(i_el)%p%tang_cen_old = (/1, 0, 0/)
     end do
   endif 
 endif
@@ -825,36 +829,33 @@ end if
   !------ Update the explicit part ------  % v-----implicit elems: p,v
   if ( size(elems_ll) .gt. 0 ) then
 
-    if ( trim(sim_param%llSolver) .eq. 'GammaMethod' ) then ! Gamma-method
-      if (sim_param%time .gt. sim_param%time_old)  then
-        do i_el = 1, size(elems_ll)
-          elems_ll(i_el)%p%Gamma_old_old = elems_ll(i_el)%p%Gamma_old
-          elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag 
-        enddo
-      endif
-      call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+    if (sim_param%time .gt. sim_param%time_old)  then
+
+      do i_el = 1, size(elems_ll)
+        elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag
+      enddo
+          
+    endif
+
+    call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
               (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
-      
-    !elseif ( trim(sim_param%llSolver) .eq. 'AlphaMethod' ) then
-    !  call solve_liftlin_piszkin(elems_ll, elems_tot, elems , elems_ad , &
-    !        (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it,&
-    !        al_kernel )
+    
+    if (sim_param%time .gt. sim_param%time_old)  then
+
+      do i_el = 1, size(elems_ll)
+        elems_ll(i_el)%p%alpha_pivot_old  = elems_ll(i_el)%p%alpha_pivot
+        elems_ll(i_el)%p%dot_alpha_old = elems_ll(i_el)%p%dot_alpha
+        elems_ll(i_el)%p%tang_cen_old = elems_ll(i_el)%p%tang_cen
+      enddo
+          
+    endif
   else
     call error('dust','dust',' Wrong string for LLsolver. &
           &This parameter should have been set equal to "GammaMethod" (default) &
           &in init_sim_param() routine. Something went wrong. Stop')
 
-!   call solve_liftlin_optim(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-!   call solve_liftlin_optim_regul(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-!   call solve_liftlin_newton(elems_ll, elems_tot, elems , elems_ad , &
-!           (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it, &
-!           M_array )
-    end if
   end if
+
 
 !------ Compute loads -------
 ! Implicit elements: vortex rings and 3d-panels

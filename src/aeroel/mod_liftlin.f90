@@ -107,14 +107,18 @@ type, extends(c_expl_elem) :: t_liftlin
   real(wp)                 :: alpha_isolated
   real(wp)                 :: vel_2d_isolated
   real(wp)                 :: vel_outplane_isolated
-  real(wp)                 :: alpha_unsteady
   real(wp)                 :: Gamma_old
-  real(wp)                 :: Gamma_old_old
   !> new field for load computations
   real(wp)                 :: vel_ctr_pt(3)
-  real(wp)                 ::  al_ctr_pt
+  real(wp)                 :: al_ctr_pt
   !> time derivative of the LL intensity (for unsteady loads)
   real(wp)                 :: dGamma_dt
+  !> fields for apparent mass evaluation
+  real(wp)                 :: alpha_pivot_old
+  real(wp)                 :: dot_alpha_old
+  real(wp)                 :: alpha_pivot , dot_alpha_pivot
+  real(wp)                 :: dot_alpha , ddot_alpha
+  real(wp)                 :: tang_cen_old(3)
 
 contains
 
@@ -329,7 +333,7 @@ subroutine build_ll_kernel(elems_ll, alpha, kernel)
       do j_l = 1 , n_l
 
         kernel(i_l,j_l) = exp( - 0.5_wp * &
-                              norm2(elems_ll(j_l)%p%cen - elems_ll(i_l)%p%cen)**2.0_wp / &
+                              norm2(elems_ll(j_l)%p%ctr_pt - elems_ll(i_l)%p%ctr_pt)**2.0_wp / &
                               sigma**2.0_wp)
 
       end do
@@ -371,6 +375,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   real(wp)                            :: wind(3)
   integer                             :: i_l, j, ic
   real(wp)                            :: vel(3), v(3), up(3)
+  real(wp),            allocatable    :: u_vec(:,:)
   real(wp),            allocatable    :: vel_w(:,:) , vel_w_vort(:,:)
   real(wp)                            :: unorm, alpha, alpha_2d
   real(wp)                            :: cl
@@ -403,6 +408,13 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   real(wp),             allocatable   :: diff_v(:)
   character(len=max_char_len)         :: msg
   character(len=*), parameter         :: this_sub_name = 'solve_liftlin'
+
+  ! apparent mass
+  real(wp)                            :: d_1_4,  d_3_4 , a
+  real(wp)                            :: u_1 , u_2 , u_inf 
+  real(wp)                            :: d
+  real(wp)                            :: omega_y
+  real(wp)                            :: cl_alpha , cl_nc , cm_nc
 
   allocate(diff_v(sim_param%llMaxIter+1)) 
   diff_v = 0.0_wp
@@ -440,25 +452,25 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
 !$omp parallel do private(i_l, j, v) schedule(dynamic)
   do i_l = 1,size(elems_ll)
-    write(*,*) 'elems_ll(i_l)%p%cen', elems_ll(i_l)%p%cen
+
     do j = 1,size(elems_impl)                       ! body panels: liftlin
-      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
 
     enddo
     
     do j = 1,size(elems_ad)                         ! actuator disks
-      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%cen,v)
+      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%ctr_pt,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     
     do j = 1,size(elems_wake)                       ! wake panels
-      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     
     do j = 1,size(elems_vort)                       ! wake vort
-      call elems_vort(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+      call elems_vort(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
       vel_w     (:,i_l) = vel_w(:,i_l) + v
       vel_w_vort(:,i_l) = vel_w_vort(:,i_l) + v
     enddo
@@ -496,26 +508,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   allocate( u_v( size(elems_ll)  ))
   u_v = 0.0_wp
 
-  ! Remove the "out-of-plane" component of the relative velocity:
-  ! 2d-velocity to enter the airfoil look-up-tables
-
-!  !$omp parallel do private(i_l, el, wind) schedule(dynamic,4)
-!  
-!  do i_l=1,size(elems_ll)
-!    el => elems_ll(i_l)%p
-!    
-!    wind = variable_wind(el%cen,sim_param%time)
-!    
-!    el%vel_outplane_isolated = sum(el%bnorm_cen * (wind - el%ub)) 
-!
-!    el%vel_2d_isolated = norm2((wind - el%ub) - &
-!                          el%bnorm_cen * el%vel_outplane_isolated)
-!    
-!    el%alpha_isolated = atan2(sum((wind-el%ub)*el%nor), &
-!                              sum((wind-el%ub)*el%tang_cen)) * 180.0_wp/pi ![deg]
-!  end do
-!
-!!$omp end parallel do
+  allocate( u_vec( size(elems_ll),3))
+  u_vec = 0.0_wp
 
   do ic = 1, fp_maxIter
     diff = 0.0_wp             ! max diff ("norm \infty")
@@ -530,7 +524,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       vel = 0.0_wp
       do j = 1,size(elems_ll)
         
-        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen, v)
+        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt, v)
         vel = vel + v
       
       enddo
@@ -538,19 +532,19 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       el => elems_ll(i_l)%p
 
       ! overall relative velocity computed in the centre of the ll elem
-      wind = variable_wind(el%cen, sim_param%time)
+      wind = variable_wind(el%ctr_pt, sim_param%time)
 
       ! U_inf + U_ind - U_b 
       ! pitching component of the velocity maybe is missing (check with only pitch component and a very very 
       ! low wind speeed): 
       ! u_pitch = 3/4*el%chord*omega_y
-      ! omega_y = tang_dt/nor where tang_dt = (tang - tang_old)/nor
 
       vel = vel/(4.0_wp*pi) + wind - el%ub + vel_w(:,i_l)
       
       ! "effective" velocity = proj. of vel in the n-t plane --> remouve out-of-plane velocity 
       up =  el%nor*sum(el%nor*vel) + el%tang_cen*sum(el%tang_cen*vel) 
-
+      
+      u_vec(i_l, :) = up
       u_v(i_l) = norm2(up)
       
       unorm = u_v(i_l)      ! velocity w/o induced velocity
@@ -657,11 +651,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
               end do
 
-! ! todo: assign a proper debug_level to this screen output
-! ! debug ----
-
-!               write(*,*) ' a_v(i_l:i_l+nn_stall-1) new: ' , a_v(i_l:i_l+nn_stall-1)
-! ! debug ----
 
               i_do = 0    ! update variable for the do while loops
 
@@ -719,33 +708,62 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   end do
   
   ! === Update the non circulatory component (apparent masses) === 
-  ! do i_l = 1, size(elems_ll)
-  !   d_1_4 = 1/4*el%chord or (el%ver(:,1)+el%ver(:,2))/2 (point of evaluation of load AC)
-  !   d_3_4 = 3/4*el%chord or (el%ver(:,1)+el%ver(:,3))/2 (control point BC)
-  !   a = (d_1_4 + d_3_4)/el%chord
-  !   u_inf = u_v(i_l)
-  !   u_1 = atan2(-up(3)-omega_z*d_1_4, -up(1))
-  !   u_1 = atan2(-up(3)-omega_z*d_3_4, -up(1)) !! check sign !!
-  !   d = 2*u_inf/el%chord
-  !   alpha_pivot = (u_1 * d_3_4 - u_2 * d_1_4)/(d_3_4 - d_1_4)
-  !   dot_alpha = u_inf * (u_1 - u_2)/(d_3_4 - d_1_4)
-  !   
-  !   if step > 1
-  !     dot_alpha_pivot = (alpha_pivot - alpha_pivot_old)/(sim_param%dt)
-  !     ddot_alpha = (dot_alpha -  dot_alpha_old)/(sim_param%dt)
-  !   else
-  !     dot_alpha_pivot = (alpha_pivot - alpha_pivot_old)/(sim_param%dt)
-  !     ddot_alpha = (dot_alpha -  dot_alpha_old)/(sim_param%dt)
-  !   end if
-  ! 
-  !   cl_alpha = (cl - cl_0)/(alpha*cos(lambda)) ! correction to take into account the sweep
-  !   cl_nc = cl_alpha/2/d*(dot_alpha_pivot - a/d*ddot_alpha)
-  !   cm_nc = cl_alpha/2/d*(-dot_alpha_pivot/4 + (a/4/d + 1/d/16)*ddot_alpha - dot_alpha/4)
-  !   Update coefficients:
-  !   c_m(i_l, 1) = c_m(i_l, 1) + cl_nc ! update cl
-  !   c_m(i_l, 2) = c_m(i_l, 2)         ! update cd
-  !   c_m(i_l, 3) = c_m(i_l, 3) + cm_nc ! update cm
-  ! end do
+  do i_l = 1, size(elems_ll)
+
+    d_1_4 = sum(elems_ll(i_l)%p%aero_cen * elems_ll(i_l)%p%tang_cen)  
+    d_3_4 = sum(elems_ll(i_l)%p%ctr_pt * elems_ll(i_l)%p%tang_cen)   
+
+    omega_y = sum(elems_ll(i_l)%p%bnorm_cen * &
+              asin(cross(elems_ll(i_l)%p%tang_cen_old, elems_ll(i_l)%p%tang_cen)) / &
+              sim_param%dt)
+
+    a = (d_1_4 + d_3_4)/elems_ll(i_l)%p%chord
+
+    u_inf = u_v(i_l)
+    u_1 = pi - atan2(-u_vec(i_l, 3) - omega_y * d_1_4, -u_vec(i_l,1))
+    u_2 = pi - atan2(-u_vec(i_l, 3) - omega_y * d_3_4, -u_vec(i_l,1)) !! check sign !!
+        
+    d = 2*u_inf/elems_ll(i_l)%p%chord
+
+    elems_ll(i_l)%p%alpha_pivot = (u_1 * d_3_4 - u_2 * d_1_4)/(d_3_4 - d_1_4)
+    elems_ll(i_l)%p%dot_alpha = u_inf * (u_1 - u_2)/(d_3_4 - d_1_4)
+    
+    elems_ll(i_l)%p%dot_alpha_pivot = (elems_ll(i_l)%p%alpha_pivot - elems_ll(i_l)%p%alpha_pivot_old) &
+                                      /(sim_param%dt)
+    elems_ll(i_l)%p%ddot_alpha = (elems_ll(i_l)%p%dot_alpha -  elems_ll(i_l)%p%dot_alpha_old) &
+                                      /(sim_param%dt)
+
+    cl_alpha = 2.0_wp * pi !(cl - cl_0)/(alpha*cos(lambda)) ! correction to take into account the sweep
+    
+    cl_nc = cl_alpha/2/d*(elems_ll(i_l)%p%dot_alpha_pivot - a/d*elems_ll(i_l)%p%ddot_alpha)
+
+    cm_nc = cl_alpha/2/d*(-elems_ll(i_l)%p%dot_alpha_pivot/4 + &
+                          (a/4/d + 1/d/16)*elems_ll(i_l)%p%ddot_alpha - &
+                          elems_ll(i_l)%p%dot_alpha/4)
+    
+    if (i_l .eq. 5) then
+      write(*,*) ''
+      write(*,*) 'sim_param%time              ', sim_param%time
+      write(*,*) 'u_inf                       ', u_inf 
+      write(*,*) '-u_vec(3)                   ', -u_vec(i_l, 3)
+      write(*,*) 'u_vec(2)                    ', u_vec(i_l, 2)
+      write(*,*) '-u_vec(1)                   ', -u_vec(i_l, 1)
+      write(*,*) 'omega_y                     ', omega_y      
+      write(*,*) 'u_1                         ', u_1
+      write(*,*) 'u_2                         ', u_2
+      write(*,*) 'elems_ll(i_l)%p%alpha_pivot ', elems_ll(i_l)%p%alpha_pivot
+      write(*,*) 'elems_ll(i_l)%p%dot_alpha   ', elems_ll(i_l)%p%dot_alpha
+      write(*,*) 'cl_nc                       ', cl_nc
+      write(*,*) 'cm_nc                       ', cm_nc
+
+    endif 
+
+    !Update coefficients:
+    c_m(i_l, 1) = c_m(i_l, 1) + cl_nc ! update cl
+    c_m(i_l, 2) = c_m(i_l, 2)         ! update cd
+    c_m(i_l, 3) = c_m(i_l, 3) + cm_nc ! update cm
+
+  end do
 
   ! === Loads computation ===
   ! compute LL sectional loads from singularity intensities.
@@ -890,7 +908,7 @@ subroutine get_vel_ctr_pt_liftlin(this, elems, wake_elems)
   this%vel_ctr_pt = 0.0_wp
 
   ! Control point at 1/4-fraction of the chord
-  x0 = 0.5_wp * (this%ver(:,1) + this%ver(:,2))
+  x0 = this%ctr_pt
 
   !=== Compute the velocity from all the elements ===
   do j = 1, size(wake_elems)  ! wake panels
@@ -930,45 +948,26 @@ subroutine calc_geo_data_liftlin(this, vert)
   this%ver = vert ! physical 
   nsides = this%n_ver
 
-  !---- DEBUG ----
-
-  write(*,*) 'this%ver(:,1)' , this%ver(:,1)
-  write(*,*) 'this%ver(:,2)' , this%ver(:,2)
-  write(*,*) 'this%ver(:,3)' , this%ver(:,3)
-  write(*,*) 'this%ver(:,4)' , this%ver(:,4)
-
-  !---- DEBUG ----
-
   ! center, for the lifting line is the mid-point
-  this%cen =  sum ( this%ver(:,1:2),2 ) / 2.0_wp 
-  write(*,*) 'this%cen',  this%cen
-  ! this%cen =  sum ( this%ver,2 ) / real(nsides,wp) ! <<<< NO ! ............
-  ! %cen coinces with control point. %cen must be c/2 far from the ll ...
-  ! if the non penetration b.c. is used ( u_rel.n = 0 )               ...
+  this%cen = sum (this%ver,2) / real(nsides,wp)
 
   !unit normal and area, ll should always have 4 sides
   nor = cross( this%ver(:,3) - this%ver(:,1) , &
               this%ver(:,4) - this%ver(:,2)     )
   
+  this%nor = nor / norm2(nor)  
   this%area = 0.5_wp * norm2(nor)
-  this%nor = nor / norm2(nor)   ! then overwritten
 
   ! vector connecting two consecutive vertices:
   ! edge_vec(:,1) =  ver(:,2) - ver(:,1)
   ! ll should always have 4 sides
   do is = 1 , nsides
     this%edge_vec(:,is) = this%ver(:,next_qua(is)) - this%ver(:,is)
+    this%edge_len(is) = norm2(this%edge_vec(:,is))    ! edge: edge_len(:)
+    this%edge_uni(:,is) = this%edge_vec(:,is) / this%edge_len(is) ! unit vector
   end do
 
-  ! edge: edge_len(:)
-  do is = 1 , nsides
-    this%edge_len(is) = norm2(this%edge_vec(:,is))
-  end do
-
-  ! unit vector
-  do is = 1 , nSides
-    this%edge_uni(:,is) = this%edge_vec(:,is) / this%edge_len(is)
-  end do
+  this%chord = sum(this%edge_len((/2,4/)))*0.5_wp  
 
   ! ll-specific fields
   this%tang_cen = this%edge_vec(:,2) - this%edge_vec(:,4)
@@ -977,51 +976,27 @@ subroutine calc_geo_data_liftlin(this, vert)
   this%bnorm_cen = cross(this%tang_cen, this%nor)  
   this%bnorm_cen = this%bnorm_cen / norm2(this%bnorm_cen)
 
-  ! correct the chord value ----
-  this%chord = sum(this%edge_len((/2,4/)))*0.5_wp  
-
   ! === Piszkin, Lewinski (1976) LL model for swept wings ===
   ! - cos_lambda = cos(lambda) , where lambda is the local sweep angle
-  ! - %cen is overwritten and set = to %cen, because the fmm routines
-  !   compute velocity on the %cen of the elems, so far.
-  ! - %d_2pi_coslambda = x_CP - x_{1/4*c} * 2*pi * cos(lambda)
-  !
+
   !> sweep angle
   cos_lambda  = norm2( cross( this%tang_cen , -this%edge_uni(:,1) ) )
 
-  !> modified ~3/4 control point
+  !> 3/4 control point wrt LE
+  this%ctr_pt = this%cen + this%tang_cen * this%chord * 1.0_wp / 4.0_wp
 
-  this%ctr_pt = this%cen + this%tang_cen * this%chord / 2.0_wp
-  write(*,*) 'this%ctr_pt', this%ctr_pt
-  ! this%ctr_pt = this%cen + this%tang_cen * this%chord / ( 2.0_wp * cos_lambda )
+  !> 1/4 aerodynamic center wrt LE
+  this%aero_cen = this%cen - this%tang_cen * this%chord * 1.0_wp / 4.0_wp
 
   !> 2 * pi * | x_CP - x{1/4*c} | * cos(lambda)
   this%d_2pi_coslambda = norm2( this%cen - this%ctr_pt ) * &
                          2.0_wp * pi * cos_lambda
-  ! !> overwrite centre 
-  this%cen    = this%ctr_pt 
-  !
+
   ! === Piszkin, Lewinski (1976) LL model for swept wings ===
   ! overwrite nor
   this%nor = cross(this%bnorm_cen, this%tang_cen)
   this%nor = this%nor / norm2(this%nor)
-
-  ! local tangent unit vector as in PANAIR
-  cen =  sum (this%ver,2) / real(nsides,wp)
-  write(*,*) 'cen', cen
-
-  tanl = 0.5_wp * ( this%ver(:,nsides) + this%ver(:,1) ) - cen
-  write(*,*) 'tanl', tanl
-  ! they should not be used, but ...
-  this%tang(:,1) = tanl / norm2(tanl)                   ! -this%bnorm_cen    !
-  this%tang(:,2) = cross( this%nor, this%tang(:,1)  )   ! -this%tang_cen   !
   
-  write(*,*) 'this%tang(:,1)', this%tang(:,1)
-  write(*,*) 'this%tang(:,2)', this%tang(:,2)
-  write(*,*) 'this%tang_cen ', this%tang_cen
-  write(*,*) 'this%bnorm_cen', this%bnorm_cen
-  
-  !TODO: is it necessary to initialize it here?
   this%dforce = 0.0_wp
   this%dmom   = 0.0_wp
 
