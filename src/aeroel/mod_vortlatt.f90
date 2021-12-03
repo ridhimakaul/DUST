@@ -72,6 +72,9 @@ use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
 
+use mod_vortpart, only: &
+  t_vortpart_p
+
 use mod_wind, only: &
   variable_wind
 !----------------------------------------------------------------------
@@ -549,12 +552,14 @@ end subroutine compute_dforce_jukowski_vortlatt
 ! ------------------------------------------------------------------- !
 ! This routine uses the value in the centre of the panels of:       !!!
 ! - the free-stream and the body velocity                           !!!
-! - the rotational part of the velocity, collected in this%uvort    !!!
-! ------------------------------------------------------------------- !
-subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems)
+!!! - the rotational part of the velocity, collected in this%uvort    !!!
+!!! ------------------------------------------------------------------- !
+
+subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, wake_part)
 class(t_vortlatt), intent(inout) :: this
 type(t_pot_elem_p),intent(in):: elems(:)
 type(t_pot_elem_p),intent(in):: wake_elems(:)
+type(t_vortpart_p), intent(in) :: wake_part(:)
 
 real(wp) :: v(3), x0(3), wind(3)
 integer :: j
@@ -570,6 +575,13 @@ do j = 1,size(wake_elems)  ! wake panels
   call wake_elems(j)%p%compute_vel(x0,v)
   this%vel_ctr_pt = this%vel_ctr_pt + v
 enddo
+!WRITE(*,*) "vel_ctr_pt panels ", this%vel_ctr_pt
+do j = 1,size(wake_part) ! wake particles
+  call wake_part(j)%p%compute_vel(x0, v)
+  this%vel_ctr_pt = this%vel_ctr_pt + v
+end do
+!WRITE(*,*) "vel_ctr_pt panels+part ", this%vel_ctr_pt
+this%vel_ctr_pt = this%vel_ctr_pt+10.0
 do j = 1,size(elems) ! body elements
   call elems(j)%p%compute_vel(x0,v)
   this%vel_ctr_pt = this%vel_ctr_pt + v
@@ -581,7 +593,7 @@ this%vel_ctr_pt = this%vel_ctr_pt/(4.0_wp*pi) &
 
 end subroutine get_vel_ctr_pt_vortlatt
 
-!----------------------------------------------------------------------
+!!!----------------------------------------------------------------------
 !> Calculate the geometrical quantities of a vortex lattice
 !!
 !! The subroutine calculates all the relevant geometrical quantities of a

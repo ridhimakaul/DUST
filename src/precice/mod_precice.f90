@@ -591,7 +591,8 @@ subroutine update_force( this, geo, elems )
 
             !!! IF to activate only for ll element with RBF coupling!!!!       
             if ( comp%comp_el_type(1:1) .eq. 'l' ) then         
-              comp%el(i)%cen =  sum ( comp%el(i)%ver(:,1:2),2 ) / 2.0_wp !! only for l component
+              !comp%el(i)%cen =  sum ( comp%el(i)%ver(:,1:2),2 ) / 2.0_wp !! only for l component
+              comp%el(i)%cen =  comp%el(i)%aero_cen
             !  write(*,*) 'VERT 1' , comp%el(i)%ver(:,1)
             !  write(*,*) 'VERT 2' , comp%el(i)%ver(:,2)
             !  write(*,*) 'VERT 3' , comp%el(i)%ver(:,3)

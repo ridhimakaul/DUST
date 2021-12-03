@@ -160,7 +160,7 @@ subroutine build_connectivity(this, rr, ee, coupling_node_rot)
     !
     !  if ( comp%comp_el_type(1:1) .eq. 'l' ) then         
     !    cen =  sum ( rr(:,1:2),2 ) / 2.0_wp !! only for l component
-     ! else
+    ! else
         do ip = 1, 4
           if ( ee(ip,ie) .ne. 0 ) then
             n = n + 1

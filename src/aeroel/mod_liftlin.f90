@@ -454,23 +454,23 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   do i_l = 1,size(elems_ll)
 
     do j = 1,size(elems_impl)                       ! body panels: liftlin
-      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
+      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
 
     enddo
     
     do j = 1,size(elems_ad)                         ! actuator disks
-      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%ctr_pt,v)
+      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     
     do j = 1,size(elems_wake)                       ! wake panels
-      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
+      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
     enddo
     
     do j = 1,size(elems_vort)                       ! wake vort
-      call elems_vort(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt,v)
+      call elems_vort(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w     (:,i_l) = vel_w(:,i_l) + v
       vel_w_vort(:,i_l) = vel_w_vort(:,i_l) + v
     enddo
@@ -524,7 +524,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       vel = 0.0_wp
       do j = 1,size(elems_ll)
         
-        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt, v)
+        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen, v)
         vel = vel + v
       
       enddo
@@ -543,7 +543,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       
       ! "effective" velocity = proj. of vel in the n-t plane --> remouve out-of-plane velocity 
       up =  el%nor*sum(el%nor*vel) + el%tang_cen*sum(el%tang_cen*vel) 
-      
+            
       u_vec(i_l, :) = up
       u_v(i_l) = norm2(up)
       
@@ -551,7 +551,12 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
       ! Angle of incidence (full in-plane velocity)
       alpha = atan2(sum(up*el%nor), sum(up*el%tang_cen))
-      
+      if (i_l .eq. 5) then
+        ! ----DEBUG ---
+          write(*,*) 'el%ub                       ' , el%ub
+          write(*,*) 'vel_w(:,i_l)                ' , vel_w(:,i_l)
+        ! ---DEBUG ---
+      endif         
       ! === Piszkin, Lewinski (1976) LL model for swept wings ===
       ! the control point is approximately at 3/4 of the chord, but the induced
       ! angle of incidence needs to be modified, introducing a "2D correction"
@@ -560,7 +565,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       alpha_2d = el%mag / ( pi * el%chord * unorm )
       alpha = alpha - alpha_2d ![rad]
       
-      alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
+      alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
+  
       ! =========================================================
 
       ! compute local Reynolds and Mach numbers for the section
@@ -693,6 +699,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
   enddo !solver iterations
 
+  write(*,*) 'elems_ll(5)%p%mag' , elems_ll(5)%p%mag
+
   if(ic .ge. fp_maxIter) then
   
     write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &   
@@ -713,15 +721,17 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
     d_1_4 = sum(elems_ll(i_l)%p%aero_cen * elems_ll(i_l)%p%tang_cen)  
     d_3_4 = sum(elems_ll(i_l)%p%ctr_pt * elems_ll(i_l)%p%tang_cen)   
 
+    !omega_y = -4.0_wp*2.0_wp*pi/180.0_wp*cos(4.0_wp*sim_param%time)
+
     omega_y = sum(elems_ll(i_l)%p%bnorm_cen * &
-              asin(cross(elems_ll(i_l)%p%tang_cen_old, elems_ll(i_l)%p%tang_cen)) / &
+              asin(cross(elems_ll(i_l)%p%tang_cen_old , elems_ll(i_l)%p%tang_cen)) / &
               sim_param%dt)
 
     a = (d_1_4 + d_3_4)/elems_ll(i_l)%p%chord
 
     u_inf = u_v(i_l)
-    u_1 = pi - atan2(-u_vec(i_l, 3) - omega_y * d_1_4, -u_vec(i_l,1))
-    u_2 = pi - atan2(-u_vec(i_l, 3) - omega_y * d_3_4, -u_vec(i_l,1)) !! check sign !!
+    u_1 = atan2(-u_vec(i_l, 3) - omega_y * d_1_4, u_vec(i_l,1))
+    u_2 = atan2(-u_vec(i_l, 3) - omega_y * d_3_4, u_vec(i_l,1)) !! check sign !!
         
     d = 2*u_inf/elems_ll(i_l)%p%chord
 
@@ -733,7 +743,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
     elems_ll(i_l)%p%ddot_alpha = (elems_ll(i_l)%p%dot_alpha -  elems_ll(i_l)%p%dot_alpha_old) &
                                       /(sim_param%dt)
 
-    cl_alpha = 2.0_wp * pi !(cl - cl_0)/(alpha*cos(lambda)) ! correction to take into account the sweep
+    cl_alpha = 6.044_wp !2.0_wp * pi !(cl - cl_0)/(alpha*cos(lambda)) ! correction to take into account the sweep
     
     cl_nc = cl_alpha/2/d*(elems_ll(i_l)%p%dot_alpha_pivot - a/d*elems_ll(i_l)%p%ddot_alpha)
 
@@ -742,9 +752,14 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
                           elems_ll(i_l)%p%dot_alpha/4)
     
     if (i_l .eq. 5) then
+
       write(*,*) ''
       write(*,*) 'sim_param%time              ', sim_param%time
       write(*,*) 'u_inf                       ', u_inf 
+      write(*,*) 'd_1_4                       ', d_1_4 
+      write(*,*) 'd_3_4                       ', d_3_4
+      write(*,*) 'tang_cen                    ', elems_ll(i_l)%p%tang_cen
+      write(*,*) 'tang_cen_old                ', elems_ll(i_l)%p%tang_cen_old
       write(*,*) '-u_vec(3)                   ', -u_vec(i_l, 3)
       write(*,*) 'u_vec(2)                    ', u_vec(i_l, 2)
       write(*,*) '-u_vec(1)                   ', -u_vec(i_l, 1)
@@ -755,13 +770,18 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       write(*,*) 'elems_ll(i_l)%p%dot_alpha   ', elems_ll(i_l)%p%dot_alpha
       write(*,*) 'cl_nc                       ', cl_nc
       write(*,*) 'cm_nc                       ', cm_nc
-
+      !write(*,*) 'el%area                     ', elems_ll(i_l)%p%area
+      !write(*,*) 'el%chord                    ', elems_ll(i_l)%p%chord
     endif 
 
     !Update coefficients:
     c_m(i_l, 1) = c_m(i_l, 1) + cl_nc ! update cl
     c_m(i_l, 2) = c_m(i_l, 2)         ! update cd
     c_m(i_l, 3) = c_m(i_l, 3) + cm_nc ! update cm
+
+    !c_m(i_l, 1) = cl_nc ! update cl
+    !c_m(i_l, 2) = 0.0_wp         ! update cd
+    !c_m(i_l, 3) = cm_nc ! update cm
 
   end do
 
@@ -896,6 +916,7 @@ end subroutine compute_dforce_jukowski_liftlin
 !> Compute the velocity and the "induced" incidence angle at ctr_pt
 ! located on the LL. These quantities are used in the inviscid load
 ! computation, using AVL expression (~ VL elements)
+! subroutine UNUSED, to REMOVE??
 subroutine get_vel_ctr_pt_liftlin(this, elems, wake_elems)
   
   class(t_liftlin),   intent(inout) :: this
@@ -970,6 +991,9 @@ subroutine calc_geo_data_liftlin(this, vert)
   this%chord = sum(this%edge_len((/2,4/)))*0.5_wp  
 
   ! ll-specific fields
+  if (sim_param%time .gt. sim_param%time_old)  then
+      this%tang_cen_old = this%tang_cen
+  end if
   this%tang_cen = this%edge_vec(:,2) - this%edge_vec(:,4)
   this%tang_cen = this%tang_cen / norm2(this%tang_cen)
 
