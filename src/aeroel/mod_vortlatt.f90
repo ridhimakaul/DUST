@@ -555,11 +555,13 @@ end subroutine compute_dforce_jukowski_vortlatt
 !!! - the rotational part of the velocity, collected in this%uvort    !!!
 !!! ------------------------------------------------------------------- !
 
-subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, wake_part)
+subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, wake_part, vort_elems)
+
 class(t_vortlatt), intent(inout) :: this
 type(t_pot_elem_p),intent(in):: elems(:)
 type(t_pot_elem_p),intent(in):: wake_elems(:)
 type(t_vortpart_p), intent(in) :: wake_part(:)
+type(t_vort_elem_p), intent(in) :: vort_elems(:)
 
 real(wp) :: v(3), x0(3), wind(3)
 integer :: j
@@ -581,11 +583,17 @@ do j = 1,size(wake_part) ! wake particles
   this%vel_ctr_pt = this%vel_ctr_pt + v
 end do
 !WRITE(*,*) "vel_ctr_pt panels+part ", this%vel_ctr_pt
-this%vel_ctr_pt = this%vel_ctr_pt+10.0
+this%vel_ctr_pt = this%vel_ctr_pt+10.0 !!??? 
 do j = 1,size(elems) ! body elements
   call elems(j)%p%compute_vel(x0,v)
   this%vel_ctr_pt = this%vel_ctr_pt + v
 enddo
+do j = 1,size(vort_elems) ! wake vorticity elements 
+  call vort_elems(j)%p%compute_vel(x0,v)
+  this%vel_ctr_pt = this%vel_ctr_pt + v
+enddo
+
+
 ! induced velocity on leading edge side
 wind = variable_wind(this%cen, sim_param%time)
 this%vel_ctr_pt = this%vel_ctr_pt/(4.0_wp*pi) &
