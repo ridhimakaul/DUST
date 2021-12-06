@@ -900,14 +900,10 @@ end if
       select type( el => elems(i_el)%p )
         class is(t_vortlatt)
           ! compute vel at 1/4 chord (some approx, see the comments in the fcn)
-          call el%get_vel_ctr_pt( elems_tot, (/ wake%pan_p, wake%rin_p/),wake%part_p )
+          call el%get_vel_ctr_pt( elems_tot, (/ wake%pan_p, wake%rin_p/)) !, wake%vort_p )
           ! compute dforce using AVL formula
           call el%compute_dforce_jukowski()
-!IF(i_el .EQ. 5 ) THEN
-!  WRITE(*,*) "time: ", sim_param%time 
-!  WRITE(*,*) "vel_ctr " ,el%vel_ctr_pt
-!  WRITE(*,*) "dforce " ,el%dforce
-!END IF
+
           ! update the pressure field, p = df.n / area
           el%pres = sum( el%dforce * el%nor ) / el%area
           ! ALTERNATIVE:
