@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 
@@ -638,22 +640,6 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
 
 ! === new-2019-02-06 ===
 
-! ! check ---
-! write(*,*)
-! write(*,*) ' airfoil_list_actual '
-! do i = 1 , size(airfoil_list_actual)
-!   write(*,*) trim( airfoil_list_actual(i) )
-! end do
-! write(*,*)
-! write(*,*) ' i_airfoil_e      ,      normalised_coord_e '
-! do i = 1 , size(normalised_coord_e,2)
-!   write(*,*) i_airfoil_e(:,i) , '          ' , normalised_coord_e(:,i)
-! end do
-! write(*,*) ' shape(nelem_span_list) : ' , shape(nelem_span_list)
-! do i = 1 , size(nelem_span_list)
-!   write(*,*) nelem_span_list(i)
-! end do
-! ! check ---
 
 
   ! optional output ----
@@ -721,7 +707,7 @@ subroutine read_xac_offset( filen, rr, xac )
 
   real(wp), allocatable :: y_coord(:), yin(:), xacin(:)
 
-  integer :: nel, np, i, io, ny, j
+  integer :: np, i, io, ny, j
   integer :: fid = 21
 
   !> Set y_coord array

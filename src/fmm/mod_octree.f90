@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,8 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 
@@ -1386,8 +1387,6 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
           stretch_elem = stretch_elem + &
               matmul(transpose(grad_elem),alpha)/(4.0_wp*pi)
         enddo
-        !DEBUG
-        !write(*,*) ' stretch, stretch_elem : ' , norm2(stretch), norm2(stretch_elem)
         stretch = stretch + stretch_elem
       endif
 

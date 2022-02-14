@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 
@@ -189,7 +191,7 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos)
  real(wp), parameter :: eps_sou  = 1.0e-6_wp
  real(wp), parameter :: ff_ratio = 10.0_wp
 
- integer :: i1, i2
+ integer :: i1
  character(len=*), parameter :: this_sub_name = 'potential_calc_sou_surfpan'
 
  radius = norm2(pos-this%cen)
@@ -362,9 +364,6 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
  vel(1) = this%tang(1,1)*phix + this%tang(1,2)*phiy + this%nor(1)* pdou
  vel(2) = this%tang(2,1)*phix + this%tang(2,2)*phiy + this%nor(2)* pdou
  vel(3) = this%tang(3,1)*phix + this%tang(3,2)*phiy + this%nor(3)* pdou
-
-!!!!! ! debug ---- check if the formulas were inverted
-!!!!! ! vel = - vel
 
 end subroutine velocity_calc_sou_surfpan
 
@@ -560,12 +559,6 @@ subroutine add_wake_surfpan(this, wake_elems, impl_wake_ind, linsys, &
 
     linsys%b(ie) = linsys%b(ie) - a*wake_elems(j1)%p%mag
 
-!   ! debug ---
-!   if ( ie .eq. 42 ) then
-!     write(*,*) 'wake_elems(' , j1 , '): ' , a
-!   end if
-!   ! debug ---
-
   end do
 
 end subroutine add_wake_surfpan
@@ -681,14 +674,10 @@ subroutine compute_pot_surfpan(this, A, b, pos , i , j )
     dou = -2.0_wp*pi
   end if
 
-  ! TODO: check coefficients 1/4*pi, ...
   A = -dou
-
 
   call potential_calc_sou_surfpan(this, sou, dou, pos)
 
-! b = ... (sources from doublets)
-  !b =  sou * this%nor
   b =  sou
 
 end subroutine compute_pot_surfpan
@@ -852,8 +841,8 @@ subroutine compute_pres_surfpan(this, R_g)
   ! Rotation of the result =====================================
   ! - The stencil is computed in the local ref.sys. at the beginning of the code
   ! - The velocity is computed at each timestep
-  
-  vel_phi = matmul( (R_g) , vel_phi ) 
+
+  vel_phi = matmul( (R_g) , vel_phi )
 
   !write(*,*) 'vel_phi', vel_phi
 
@@ -901,9 +890,8 @@ subroutine compute_pres_surfpan(this, R_g)
                + sim_param%rho_inf * sum(this%ub*(vel_phi+this%uvort)) &
                + sim_param%rho_inf * this%didou_dt
 
-    !write(*,*) 'this%surf_vel', this%surf_vel
   else
-    force_pres = this%pres 
+    force_pres = this%pres
   endif
 
 ! ! OLD PRESSURE EVALUATION
@@ -918,7 +906,7 @@ subroutine compute_pres_surfpan(this, R_g)
 
   ! Prandt -- Glauert correction for compressibility effect
   mach = abs(norm2(wind) / sim_param%a_inf)
-  
+
   this%dforce = - (force_pres - sim_param%P_inf) * this%area * this%nor / sqrt(1 - mach**2)
 
 end subroutine compute_pres_surfpan
@@ -1049,7 +1037,6 @@ subroutine create_chtls_stencil_surfpan( this , R_g )
   integer :: n_neigh
   integer :: i_n , i_nn
 
-  ! write(*,*) 'R_g_chtls_stencil_surfpan', R_g
   ! # of neighbouring elements
   n_neigh = 0
   do i_n = 1 , this%n_ver
@@ -1201,7 +1188,7 @@ subroutine get_vort_vel_surfpan(this, vort_elems)
 
  integer :: iv
  real(wp) :: vel(3)
- 
+
  !> Initialize to zero, before accumulation
  this%uvort = 0.0_wp
 

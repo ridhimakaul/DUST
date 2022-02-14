@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,11 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
+!!          Alessandro Cocco
+!!          Alberto Savino
 !!=========================================================================
 
 !> Module containing the specific subroutines for the lifting line
@@ -73,7 +77,7 @@ use mod_c81, only: &
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
-  
+
 use mod_wind, only: &
   variable_wind
 !----------------------------------------------------------------------
@@ -635,16 +639,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
                 ( a_v(i_l-1       ) .lt. al_stall )          .and. &
                 ( a_v(i_l+nn_stall) .lt. al_stall ) ) then 
 
-! ! todo: assign a proper debug_level to this screen output
-! ! debug ----
-!               write(*,*) ' stall_regularisation '
-!               write(*,*) ' i_l , i_l+nn_stall-1 : ' , i_l , i_l+nn_stall-1
-!               write(*,*) (a_v(i_l:i_l+nn_stall-1) .ge. al_stall ) , '       ' , &
-!                          (a_v(i_l-1) .lt. al_stall ) , &
-!                          (a_v(i_l+nn_stall) .lt. al_stall)
-!               write(*,*) ' a_v(i_l-1,i_l+nn_stall): ' , a_v(i_l-1) , a_v(i_l+nn_stall)
-!               write(*,*) ' a_v(i_l:i_l+nn_stall-1)    : ' , a_v(i_l:i_l+nn_stall-1)
-! ! debug ----
               do i = 1 , nn_stall
 
                 a_v(i_l+i-1) =  real(i,wp)/real(nn_stall+1,wp) &

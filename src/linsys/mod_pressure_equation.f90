@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 
@@ -437,13 +439,6 @@ subroutine press_normvel_der(geo, elems, surf_vel_SurfPan_old)
 
       el%dUn_dt = sum( el%nor * ( el%ub - &
              surf_vel_SurfPan_old( i_el , : ) ) ) / sim_param%dt
-!     ! debug ---
-!     if ( i_el .eq. 1 ) then
-!       write(*,*) ' ############################################## '
-!       write(*,*) ' dUn_dt: ' , el%dUn_dt,  el%ub, surf_vel_SurfPan_old( i_el, : )
-!       write(*,*) ' ############################################## '
-!     end if
-!     ! debug ---
 
 !            surf_vel_SurfPan_old( geo%idSurfPanG2L(i_el) , : ) ) ) / sim_param%dt ! <<< mod-2018-12-21
 

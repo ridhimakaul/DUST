@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 
@@ -459,17 +461,17 @@ subroutine load_components_postpro(comps, points, nelem, floc, &
         call initialize_hinge_config( comps(i_comp)%hinge(ih)%act , &
                                       comps(i_comp)%hinge(ih) )
         ! Allocate and initialize hinge node coords in the actual configuration
-        allocate( comps(i_comp)%hinge(ih)%act%rr( &
-                3,comps(i_comp)%hinge(ih)%n_nodes ) )
-        comps(i_comp)%hinge(ih)%act%rr = &
-                                      comps(i_comp)%hinge(ih)%ref%rr
+        allocate( comps(i_comp)%hinge(ih)%act%rr( 3,comps(i_comp)%hinge(ih)%n_nodes ) )
+        
+        comps(i_comp)%hinge(ih)%act%rr = comps(i_comp)%hinge(ih)%ref%rr
+
 #if USE_PRECICE
         coupling_node_rot = comps(i_comp)%coupling_node_rot
 #else
         coupling_node_rot(1,:) = (/ 1._wp, 0._wp, 0._wp/)
-        coupling_node_rot(2,:) = (/ 0._wp, 1._wp, 0._wp/) 
+        coupling_node_rot(2,:) = (/ 0._wp, 1._wp, 0._wp/)
         coupling_node_rot(3,:) = (/ 0._wp, 0._wp, 1._wp/)
-#endif  
+#endif
         call comps(i_comp)%hinge(ih)%build_connectivity( rr, coupling_node_rot)
 
       end do
@@ -514,10 +516,8 @@ subroutine prepare_geometry_postpro(comps)
  class(c_pot_elem), pointer :: elem
  character(len=*), parameter :: this_sub_name = 'prepare_geometry_postpro'
 
- !debug
-!write(*,*) ' size(comps) : ' , size(comps)
+
  do i_comp = 1,size(comps)
-!  write(*,*) ' size(comps(',i_comp,')%el : ' , size(comps(i_comp)%el)
    do ie = 1,size(comps(i_comp)%el)
      elem => comps(i_comp)%el(ie)
 
@@ -720,7 +720,6 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
  integer :: i_comp, ie, ih
  character(len=2) :: hinge_id_str
 
- integer :: i
 
  do i_comp = 1,size(comps)
   associate(comp => comps(i_comp))
@@ -752,7 +751,7 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
   endif
 #endif
 
-  
+
   !> Hinges ----------------------------------------------------------------
   !> Re-open and close result hdf5 file and groups
   call open_hdf5_file ( trim(filen), floc )
@@ -761,7 +760,7 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
   call open_hdf5_group( gloc, trim(cname), cloc )
   call open_hdf5_group( cloc, 'Hinges', hloc )
   do ih = 1, comp%n_hinges
-    
+
     !> Read hinge node position, orientation and theta
     write(hinge_id_str,'(I2.2)') ih
     call open_hdf5_group( hloc, 'Hinge_'//hinge_id_str, hiloc)
@@ -775,14 +774,14 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
     !> Allocating contiguous array
     allocate(rr_hinge_contig(3,size(comp%i_points)))
     rr_hinge_contig = points(:, comp%i_points)
-    call comp%hinge(ih)%hinge_deflection( &
-                         rr_hinge_contig, time_todo, postpro=.true. )
+    call comp%hinge(ih)%hinge_deflection( comp%i_points, &
+                        rr_hinge_contig, time_todo, postpro=.true. )
     points(:, comp%i_points) = rr_hinge_contig
 
     deallocate(rr_hinge_contig)
 
     call close_hdf5_group(hiloc)
-    
+
   end do
 
   call close_hdf5_group(hloc)
@@ -803,10 +802,6 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
 
   end associate
  enddo
-
-!DEBUG
-!write(*,*) ' ***** '
-
 
 end subroutine update_points_postpro
 

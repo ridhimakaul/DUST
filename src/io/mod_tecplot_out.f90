@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 module mod_tecplot_out
@@ -1079,7 +1081,9 @@ subroutine tec_out_box(out_filename, time, xpoints, ypoints, zpoints, vars, var_
     enddo
   enddo
 
-end subroutine
+  close(fu)
+
+end subroutine tec_out_box
 
 !---------------------------------------------------------------------
 
@@ -1144,7 +1148,7 @@ subroutine tec_out_probes(out_filename, time, vars, var_names, zone_names)
     write(fu) int(-2,s_size)
 
     !Solution time, useless in this case
-    write(fu) real(0.0_wp,d_size)
+    write(fu) real(0.0,d_size)
 
     !"not used, set to -1"
     write(fu) int(-1,s_size)
@@ -1220,6 +1224,8 @@ subroutine tec_out_probes(out_filename, time, vars, var_names, zone_names)
 
 
   enddo
+
+  close(fu)
 
 end subroutine tec_out_probes
 
@@ -1410,6 +1416,8 @@ subroutine tec_out_sectional(out_filename, time, vars, span, span_size, &
     enddo
   endif
 
+  close(fu)
+
 end subroutine tec_out_sectional
 
 !---------------------------------------------------------------------
@@ -1546,6 +1554,7 @@ subroutine tec_out_loads(out_filename, time, force, moment)
     enddo
   enddo
 
+  close(fu)
 
 end subroutine
 

@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,12 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
+!!          Andrea Colli
+!!          Alessandro Cocco
+!!          Alberto Savino
 !!=========================================================================
 
 !> Module to generate the geometry from different kinds of inputs, from mesh
@@ -170,7 +175,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
  character :: ElType
  character(len=max_char_len) :: mesh_file_type
  !> Hinge ---
- integer :: n_hinges, n_nodes
+ integer :: n_hinges
  type(t_parse), pointer :: hinge_prs
  type(t_parse), pointer :: fun_prs, file_prs, coupling_prs
  type(t_hinge_input), allocatable :: hinges(:)
@@ -184,9 +189,11 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
  real(wp)                    :: coupling_node(3)
  real(wp)                    :: coupling_node_rot(3,3)
  real(wp)                    :: coupling_node_rot_mir(3,3)
+#if USE_PRECICE
  character(len=max_char_len) :: coupling_node_file
  real(wp), allocatable       :: coupling_nodes(:,:)
  integer                   :: n_coupling_nodes, io
+#endif
  !> Symmetry and mirror ---
  logical :: mesh_symmetry , mesh_mirror
  real(wp) :: symmetry_point(3), symmetry_normal(3)
@@ -226,12 +233,12 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
  integer , allocatable :: neigh_te(:,:) , o_te(:,:)
  real(wp), allocatable :: rr_te(:,:) , t_te(:,:)
 
- integer :: i, j
+ integer :: i
 
 #if USE_PRECICE
  real(wp), allocatable :: c_ref_p(:,:)
  real(wp), allocatable :: c_ref_c(:,:)
- integer :: n_non_zero
+ integer :: n_non_zero, j
 #endif
  ! ll offset
  character(len=max_char_len) :: xac_offset_filen
@@ -431,9 +438,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     if ( mesh_symmetry .or. mesh_mirror ) then
       coupling_node_rot_mir = reshape( &
                           getrealarray(geo_prs, 'CouplingNodeOrientationMirror', 9), &
-                          (/3,3/) )  
+                          (/3,3/) )
     end if
-
 
     if (  trim(coupling_type) .eq. 'rbf' ) then
       !> Open coupling_nodes_file and read nodes for FSI
@@ -450,7 +456,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       open(unit=21, file=trim(coupling_node_file))
       write(*,*) ' n_coupling_nodes: ', n_coupling_nodes
       do i = 1, n_coupling_nodes
-        read(21,*) coupling_nodes(:,i) ; write(*,*) coupling_nodes(:,i)
+        read(21,*) coupling_nodes(:,i)
       end do
       close(21)
     end if
@@ -475,7 +481,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       call error (this_sub_name, this_mod_name, &
          ' Coupled = T for component'//trim(comp_tag)// &
          ', but no coupled simulation is expected, since dust &
-           has been compiled without #USE_PRECICE option. Stop'//nl)
+           &has been compiled without #USE_PRECICE option. Stop'//nl)
   end if
 
 #endif
@@ -587,7 +593,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   call write_hdf5(     coupling_node_rot_mir ,'CouplingNodeOrientationMirror',comp_loc)
 
   call new_hdf5_group(comp_loc, 'Geometry', geo_loc)
-  
+
   !=====
   !===== Read the input files
   !=====
@@ -610,7 +616,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     if (scaling .ne. 1.0_wp) then
       rr = rr * scaling
     endif
-    
+
 #if USE_PRECICE
     !> *** to do *** symmetry and mirror. So far, finalize run with an error
     if ( coupled_comp ) then
@@ -657,9 +663,9 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       elseif ( trim(coupling_type) .eq. 'rbf' ) then
 
         call write_hdf5( coupling_nodes,'CouplingNodes',geo_loc)
-        write(*,*) 'RR_pre' , rr
+        !write(*,*) 'RR_pre' , rr
         rr = matmul( transpose(coupling_node_rot), rr )
-        write(*,*) 'RR_post' , rr
+        !write(*,*) 'RR_post' , rr
 
       end if
 
@@ -693,13 +699,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     if (scaling .ne. 1.0_wp) then
       rr = rr * scaling
     endif
-    
+
 #if USE_PRECICE
-    
+
     if ( coupled_comp ) then
 
       if ( mesh_symmetry .or. mesh_mirror ) then
-          
+
         if ( mesh_mirror ) then
           select case (trim(mesh_file_type))
             case('cgns', 'basic', 'revolution' )  
@@ -708,20 +714,20 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
               call mirror_mesh_structured(ee, rr,  &
                                             npoints_chord_tot , nelems_span , &
                                             mirror_point, mirror_normal)
-      
+
             case default
               call error(this_sub_name, this_mod_name,&
                   'Mirror routines implemented for MeshFileType = &
                   & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
                   'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
           end select
-      
+
         end if
         if ( mesh_symmetry ) then
           select case (trim(mesh_file_type))
             case('cgns', 'basic', 'revolution' )  
               call symmetry_mesh(ee, rr, symmetry_point, symmetry_normal)
-      
+
             case('parametric','pointwise')
               call symmetry_mesh_structured(ee, rr,  &
                                             npoints_chord_tot , nelems_span , &
@@ -734,7 +740,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                   & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
                   'MeshFileType = '//trim(mesh_file_type))
           end select
-      
+
         end if
       end if
 
@@ -922,13 +928,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       call write_hdf5(radius,'Radius', comp_loc)
 
     end if
-    
+
 #if USE_PRECICE
 
     if ( coupled_comp ) then
-      
+
         if ( mesh_symmetry .or. mesh_mirror ) then
-          
+
           if ( mesh_mirror ) then
             select case (trim(mesh_file_type))
               case('cgns', 'basic', 'revolution' )  ! TODO: check basic
@@ -937,34 +943,25 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                 call mirror_mesh_structured(ee, rr,  &
                                               npoints_chord_tot , nelems_span , &
                                               mirror_point, mirror_normal)
-        
+
               case default
                 call error(this_sub_name, this_mod_name,&
                     'Mirror routines implemented for MeshFileType = &
                     & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
                     'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
             end select
-        
+
           end if
           if ( mesh_symmetry ) then
             select case (trim(mesh_file_type))
               case('cgns', 'basic', 'revolution' )  ! TODO: check basic
                 call symmetry_mesh(ee, rr, symmetry_point, symmetry_normal)
-        
+
               case('parametric','pointwise')
                 call symmetry_mesh_structured(ee, rr,  &
                                                npoints_chord_tot , nelems_span , &
                                                symmetry_point, symmetry_normal, rr_sym)
                   nelems_span_tot = 2*nelems_span
-
-                  !write(*,*); write(*,*) ' rr: '
-                  !do i = 1, size(rr,2)
-                  !  write(*,*) rr(:,i)
-                  !end do
-                  !write(*,*); write(*,*) ' rr_sym: '
-                  !do i = 1, size(rr_sym,2)
-                  !  write(*,*) rr_sym(:,i)
-                  !end do
 
               case default
                call error(this_sub_name, this_mod_name,&
@@ -972,10 +969,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                      & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
                      'MeshFileType = '//trim(mesh_file_type))
             end select
-        
+
           end if
         end if
-  
+
       write(*,*) ' coupling_type: ', trim(coupling_type)
       if ( trim(coupling_type) .eq. 'll' ) then
         !> Compute the reference chord vector, for geometry transformation
@@ -1049,23 +1046,14 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         call write_hdf5( coupling_nodes,'CouplingNodes',geo_loc)
 
         if ( mesh_symmetry ) then
-          write(*,*) 'SHAPE_A' , shape(rr)
-          write(*,*) 'SHAPE_B' , shape(rr(1:size(rr,2)-size(rr_sym,2),: ))
-          
+          !write(*,*) 'SHAPE_A' , shape(rr)
+          !write(*,*) 'SHAPE_B' , shape(rr(1:size(rr,2)-size(rr_sym,2),: ))
+
           rr(:,1:(size(rr,2)-size(rr_sym,2))) = matmul( transpose(coupling_node_rot), rr(:,1:size(rr,2)-size(rr_sym,2) ))
           rr(:,size(rr,2)-size(rr_sym,2)+1:size(rr,2)) = matmul( transpose(coupling_node_rot_mir), rr_sym )
         else
           rr = matmul( transpose(coupling_node_rot), rr )
         end if
-        write(*,*); write(*,*) ' rr: '
-        do i = 1, size(rr,2)
-          write(*,*) rr(:,i)
-        end do
-        !write(*,*); write(*,*) ' rr_sym: '
-        !do i = 1, size(rr_sym,2)
-        !  write(*,*) rr_sym(:,i)
-        !end do
-        
       end if
 
     end if
@@ -1176,7 +1164,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     end select
 
   end if
-#endif 
+#endif
 
   !=====
   !===== Write the geometry and connectivity
@@ -1207,10 +1195,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       if ( mesh_symmetry ) call update_connectivity_symmetry( ee , rr , neigh )
 
       if ( ElType .eq. 'v' ) then
-        write(*,*) nl//' WARNING: component with id.', comp_id
-        write(*,*) '  defined as ''basic'' with ''vortex ring'' elements:'
-        write(*,*) '  be sure to your input files comply with the conventions '
-        write(*,*) '  of parameteric component structures.'//nl
+        write(msg,'(A)') 'Component named '//trim(comp_tag)//' introduced as &
+          &"basic" with vortex ring elements: be sure that the inputs comply &
+          &with the conventions of parametric component structures'
+        call warning(this_sub_name, this_mod_name, msg)
         !TODO: IMPORTANT: what should be the behaviour here?
         if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
            npoints_chord_tot , nelems_span_tot , &
@@ -1293,7 +1281,6 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     call write_hdf5(scale_te,'scale_te',te_loc)
     call close_hdf5_group(te_loc)
   endif
-
   !> Hinges ---
   call new_hdf5_group(comp_loc, 'Hinges', hinge_loc)
   call write_hdf5(n_hinges, 'n_hinges', hinge_loc)
@@ -1450,8 +1437,6 @@ subroutine symmetry_mesh_structured( ee, rr, &
    do i1  = 2 , size(rr,2)
      if (     sum( (rr(:,i1)-cent)*norm ) .lt. minmaxPn ) then
        minmaxPn = sum( (rr(:,i1)-cent)*norm )
-       !DEBUG
-       write(*,*) ' i1 , minmaxPn : ' , i1 , minmaxPn
      end if
    end do
    if ( minmaxPn .gt. eps ) then
@@ -1587,9 +1572,6 @@ subroutine symmetry_mesh_structured( ee, rr, &
   call move_alloc(rr_temp, rr)
   call move_alloc(ee_sort, ee)
 
-! ! check ----
-! write(*,*) ' sew_first_sec , sew_last_sec : ' , sew_first_sec , sew_last_sec
-! write(*,*) ' in symmetry_mesh_structured, shape(rr) : ' , shape(rr)
 
 
   if ( allocated(ee_temp) )  deallocate(ee_temp)
@@ -1790,14 +1772,13 @@ subroutine build_connectivity_general ( ee , neigh )
                neigh(iv1,ie1) = ie2
                neigh(iv2,ie2) = ie1
              else
-               write(*,*) ' error : '
-               write(*,*) ' elem1 : ' , ie1
-               write(*,*) ' ee(:,elem1) : ' , ee(:,ie1)
-               write(*,*) ' elem2 : ' , ie2
-               write(*,*) ' ee(:,elem2) : ' , ee(:,ie2)
+               write(*,*) ' first element : ' , ie1
+               write(*,*) ' first element vertices : ' , ee(:,ie1)
+               write(*,*) ' second element : ' , ie2
+               write(*,*) ' second element vertices : ' , ee(:,ie2)
                call error(this_sub_name, this_mod_name, &
                  'Neighbouring elements with opposed normal orientation,&
-                 &this is not allowed. Stop')
+                 &this is not allowed.')
 
              end if
 
@@ -1821,16 +1802,13 @@ subroutine update_connectivity_symmetry( ee , rr , neigh )
 
  integer :: nelem , nelem_2 , nsides1 , nsides2
 
- integer :: i , j , k , l , n_sew_sym
+ integer :: i , j , k , l
 
  real(wp) :: tol = 1e-6_wp ! hardcoded
-
- ! write(*,'(A)',advance='no') 'Update_connectivity_symmetry() ... '
 
  nelem = size(ee,2)
  nelem_2 = nelem / 2
 
- n_sew_sym = 0
  do i = 1 , nelem_2
 
    ! QUAD or TRIA
@@ -1858,11 +1836,6 @@ subroutine update_connectivity_symmetry( ee , rr , neigh )
                  neigh(k,i) = j
                  neigh(l,j) = i
 
-                 ! debug ---
-                 n_sew_sym = n_sew_sym + 1
-!                write(*,*) n_sew_sym , ': ' , i , j
-!                ! debug ---
-
                end if
              end if
 
@@ -1873,8 +1846,6 @@ subroutine update_connectivity_symmetry( ee , rr , neigh )
      end if
    end do
  end do
-
- ! write(*,*)' ... done.'
 
 end subroutine update_connectivity_symmetry
 
@@ -1899,10 +1870,6 @@ character(len=*), parameter :: this_sub_name = 'build_component_parametric'
 
 if ( allocated(neigh) )   deallocate(neigh)
 allocate(neigh(4,size(ee,2))) ; neigh = 0
-
-! write(*,*) ' shape(neigh) : ' , shape(neigh)
-! write(*,*) ' npoints_chord_tot : ' , npoints_chord_tot
-! write(*,*) ' nelems_span       : ' , nelems_span
 
 nelems_chord = npoints_chord_tot - 1
   ! inner strips -----
@@ -2026,11 +1993,6 @@ subroutine merge_nodes_general ( ri , ei , tol , rr , ee , im )
 
                 inext2 = mod(i_v2,nSides2) + 1
                 iprev2 = mod(i_v2+nSides2-2,nSides2) + 1
-! ! debug ----
-!               write(*,*) ' ====== n_merge : ' , n_merge
-!               write(*,*) ' iprev2 , i_v2 , inext2 '
-!               write(*,*)   iprev2 , i_v2 , inext2
-! ! debug ----
 
                 ! find the elem i_e2 where i2 belongs to, and
                 !  find if there is another couple of nodes to be sewed (in another iter.)
@@ -2058,21 +2020,6 @@ subroutine merge_nodes_general ( ri , ei , tol , rr , ee , im )
 
                              ee(i_v2,i_e2) = i1
                              im_tmp(:,n_merge) = (/ i1 , i2 /)
-
-! ! debug -----
-!                            write(*,*) ' +++++++++++++++++++++++ merge=true ' , n_merge
-!                            write(*,*) ' ei(:',i_e2,') : ' , ei(:,i_e2)
-!                            write(*,*) ' ei(:',i_e1,') : ' , ei(:,i_e1)
-!
-!                            write(*,*) ' ei(i_v2,',i_e2,') : ' , ei(i_v2,i_e2)
-!                            write(*,*) ' ei(i_v1,',i_e1,') : ' , ei(i_v1,i_e1)
-!                            write(*,*)
-!
-!                            write(*,*) ' ei(',ind1  ,',',i_e1,') : ' , ei(ind1  ,i_e1)
-!                            write(*,*) ' ei(',iprev2,',',i_e2,') : ' , ei(iprev2,i_e2)
-!                            write(*,*) ' ei(',inext2,',',i_e2,') : ' , ei(inext2,i_e2)
-!                            write(*,*)
-! ! debug -----
 
                         end if
 
@@ -2192,29 +2139,29 @@ subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
 
        ! Check normals ----
        ! 1.
-       if ( sum( nor(:,i_e) * nor(:,neigh_m(i_b,i_e)) ) .le. &
-                                                       inner_prod_thresh ) then
+        if ( sum( nor(:,i_e) * nor(:,neigh_m(i_b,i_e)) ) .le. &
+                                                      inner_prod_thresh ) then
 
-         ne_te = ne_te + 1
+          ne_te = ne_te + 1
 
-         ! 2. ... other criteria to find te elements -------
+          ! 2. ... other criteria to find te elements -------
 
-         ! surface elements at the trailing edge -----------
-         e_te_tmp(1,ne_te) = i_e
-         e_te_tmp(2,ne_te) = neigh_m(i_b,i_e)
+          ! surface elements at the trailing edge -----------
+          e_te_tmp(1,ne_te) = i_e
+          e_te_tmp(2,ne_te) = neigh_m(i_b,i_e)
 
-         ! nodes on the trailing edge ----
-         i_el_nodes_tmp(1,ne_te) = ee( i_b , i_e )
-         i_el_nodes_tmp(2,ne_te) = ee( mod(i_b,nSides) + 1 , i_e )
+          ! nodes on the trailing edge ----
+          i_el_nodes_tmp(1,ne_te) = ee( i_b , i_e )
+          i_el_nodes_tmp(2,ne_te) = ee( mod(i_b,nSides) + 1 , i_e )
 
-         ! Find the corresponding node on the other side
-         ! of the traling edge (for open te)
-         ind1 = 1 ; mi1 = norm2( rr(:,i_el_nodes_tmp(1,ne_te)) -  &
-                                                 rr(:,ee(1,neigh_m(i_b,i_e))) )
-         ind2 = 1 ; mi2 = norm2( rr(:,i_el_nodes_tmp(2,ne_te)) - &
-                                                 rr(:,ee(1,neigh_m(i_b,i_e))) )
+          ! Find the corresponding node on the other side
+          ! of the traling edge (for open te)
+          ind1 = 1 ; mi1 = norm2( rr(:,i_el_nodes_tmp(1,ne_te)) -  &
+                                                  rr(:,ee(1,neigh_m(i_b,i_e))) )
+          ind2 = 1 ; mi2 = norm2( rr(:,i_el_nodes_tmp(2,ne_te)) - &
+                                                  rr(:,ee(1,neigh_m(i_b,i_e))) )
 
-         nSides_b = count( ee(:,neigh_m(i_b,i_e)) .ne. 0 )
+          nSides_b = count( ee(:,neigh_m(i_b,i_e)) .ne. 0 )
 
          do i1 = 2 , nSides_b
            if (     norm2( rr(:,i_el_nodes_tmp(1,ne_te)) - &

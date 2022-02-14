@@ -9,7 +9,9 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2020 Davide   Montagnani,
+!! Copyright (C) 2018-2022 Politecnico di Milano,
+!!                           with support from A^3 from Airbus
+!!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
 !!                         Federico Fonte
 !!
@@ -38,9 +40,9 @@
 !! OTHER DEALINGS IN THE SOFTWARE.
 !!
 !! Authors:
-!!          Federico Fonte             <federico.fonte@outlook.com>
-!!          Davide Montagnani       <davide.montagnani@gmail.com>
-!!          Matteo Tugnoli                <tugnoli.teo@gmail.com>
+!!          Federico Fonte
+!!          Davide Montagnani
+!!          Matteo Tugnoli
 !!=========================================================================
 
 !> Module containing the specific subroutines for the actuator disks
@@ -239,7 +241,6 @@ subroutine compute_pres_actdisk (this, R_g)
 
 ! Add this simple routine in order to easily include AD elements in postpro
  this%pres   = this%traction  / this%area
-!write(*,*) ' debug. this%pres   : ' , this%pres
 
 ! call error(this_sub_name, this_mod_name, 'This was not supposed to &
 ! &happen, a team of professionals is underway to remove the evidence')
