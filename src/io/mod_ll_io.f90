@@ -105,7 +105,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
   real(wp):: ref_chord_fraction
   real(wp), allocatable :: ref_point(:)
 
-  integer :: nAirfoils, ispace, iAirfoil 
+  integer :: nAirfoils, iAirfoil 
 
   ! data read from file
   ! sections ---
@@ -553,9 +553,9 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
             twist_rad = pi/180.0_wp * ( twist_list(iRegion) + &
                 ( twist_list(iRegion+1)-twist_list(iRegion) ) * interp_weight )
             rr_tw = matmul( &
-                 reshape( (/ cos(twist_rad),-sin(twist_rad) , &
-                             sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
-                                                                     rr_tw )
+                    reshape( (/ cos(twist_rad),-sin(twist_rad) , &
+                                sin(twist_rad), cos(twist_rad) /) , (/2,2/) ) , &
+                                                                        rr_tw )
             rr(1,ista:iend) = rr_tw(1,:) + dx_ref_1 + &
                                 ( dx_ref - dx_ref_1 ) * interp_weight
             rr(3,ista:iend) = rr_tw(2,:) + dz_ref_1 + &
@@ -605,7 +605,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
       iAirfoil = iAirfoil + 1
       airfoil_list_actual(iAirfoil) = trim(airfoil_list(i))
       call check_file_exists(airfoil_list_actual(iAirfoil), this_sub_name, &
-           this_mod_name)
+            this_mod_name)
     end if
   end do
 
@@ -747,10 +747,10 @@ subroutine read_xac_offset( filen, rr, xac )
   do i = 2, np-1
     do j = 1, ny-1
       if ( ( y_coord(i)-yin(j)   .gt. 0.0_wp ) .and. &
-           ( y_coord(i)-yin(j+1) .le. 0.0_wp ) ) then
-        xac(i) = ( xacin(j+1) - xacin(j) ) / &
-                 (   yin(j+1) -   yin(j) ) * &
-                 ( y_coord(i) -   yin(j) ) + xacin(j)
+          ( y_coord(i)-yin(j+1) .le. 0.0_wp ) ) then
+        xac(i) =  ( xacin(j+1) - xacin(j) ) / &
+                  (   yin(j+1) -   yin(j) ) * &
+                  ( y_coord(i) -   yin(j) ) + xacin(j)
       end if
     end do
   end do
@@ -769,22 +769,18 @@ real(wp),                 intent(in) :: reference_point(:), chord_fraction(:)
 real(wp),                 intent(in) :: reference_chord_fraction, twist, chord
 integer,                  intent(in) :: nelem_chord
 character,                intent(in) :: ElType
-real(wp), allocatable                :: points_mean_line(:,:)
-
 
 character(len=*), parameter :: this_sub_name='define_section'
 
 !  character(len=4) :: char_ini4 , char_fin4
-
-integer :: i1
 
 ! write(*,*) ' airfoil input ' , airfoil
 
 allocate(point_list(2,2))
 ! Airfoil geometry +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-point_list(1,:) = (/0.0 , 1.0/)
-point_list(2,:) = (/0.0 , 0.0/) 
+point_list(1,:) = (/0.0_wp , 1.0_wp/)
+point_list(2,:) = (/0.0_wp , 0.0_wp/) 
 
 
 ! Geometric transformation +++++++++++++++++++++++++++++++++++++++++++++++++++

@@ -2193,7 +2193,7 @@ subroutine update_geometry(geo, te, t, update_static)
 
  real(wp), allocatable :: rr_hinge_contig(:,:)
  integer :: i_comp, ie, ih
-
+ 
  !update all the references
  call update_all_references(geo%refs,t)
 

@@ -488,7 +488,7 @@ endif
 nstep = sim_param%n_timesteps
 allocate(sim_param%time_vec(sim_param%n_timesteps))
 sim_param%time_vec = (/ ( sim_param%t0 + &
-         real(i-1,wp)*sim_param%dt, i=1,sim_param%n_timesteps ) /)
+          real(i-1,wp)*sim_param%dt, i=1,sim_param%n_timesteps ) /)
 
 !------ Geometry creation ------
 call printout(nl//'====== Geometry Creation ======')
@@ -586,7 +586,7 @@ else ! Set to zero the intensity of all the singularities
       elems_ll(i_el)%p%dot_alpha_pivot = 0.0_wp
       elems_ll(i_el)%p%alpha_pivot_old = 0.0_wp
       elems_ll(i_el)%p%dot_alpha_old = 0.0_wp
-      elems_ll(i_el)%p%tang_cen_old = (/1, 0, 0/)
+      elems_ll(i_el)%p%tang_cen_old = (/1.0_wp, 0.0_wp, 0.0_wp/)
     end do
   endif
 endif
@@ -805,7 +805,7 @@ end if
       enddo
           
     endif
-
+    
     call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
               (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
     
@@ -889,7 +889,7 @@ end if
     call elems_ad(i_el)%p%compute_dforce()
   end do
 !$omp end parallel do
-
+  
 #if USE_PRECICE
 
       sum_force = 0.0_wp
@@ -960,7 +960,7 @@ end if
   !------ Treat the wake ------
   ! (this needs to be done after output, in practice the update is for the
   !  next iteration)
-
+  
   t0 = dust_time()
   if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then
     call update_wake(wake, elems_tot, octree)
@@ -980,17 +980,18 @@ end if
     end select
   end do
   ! Pressure integral equation ++++++++
-
   if(it .lt. nstep) then
     !time = min(sim_param%tend, time+sim_param%dt)
     time = min(sim_param%tend, sim_param%time_vec(it+1))
     !> Update geometry
+    
     call update_geometry(geo, te, time, .false.)
+
     if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then
           call complete_wake(wake, geo, elems_tot, te)
     end if
   endif
-
+  
       !> Save old solution (at the previous dt) of the linear system
       res_old = linsys%res
 
@@ -1001,7 +1002,7 @@ end if
       end do
     !$omp end parallel do
 
-
+     
 #if USE_PRECICE
       ! *** to do *** dirty implementation. it-update moved into #if USE_PRECICE
       ! statement, to avoid double time counter update, when the code is not coupled
