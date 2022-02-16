@@ -401,7 +401,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   real(wp),            allocatable    :: jacobian(:,:)
   real(wp),            allocatable    :: rhs(:)
   integer,             allocatable    :: piv(:)
-  integer                            :: info
+  integer                             :: info
 
   ! fixed point algorithm for ll
   real(wp)                            :: fp_tol , fp_damp , diff, diff_alpha
@@ -554,7 +554,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   allocate(piv(n_ll))
   piv = 0
 
- 
+
   
     do i = 1,n_ll
       if (sim_param%time .eq. sim_param%t0) then
@@ -594,40 +594,37 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       ! for rhs
       rhs(i) = sqrt((0.5_wp*dot(vel, vel)*el%area*cl)**2 + &
                       (0.5_wp*dot(vel, vel)*el%area*cd)**2)
-
-      do j = 1,size(elems_ll)   ! cycle on columns
+      
+      do j = 1,n_ll   ! cycle on columns
         ! compute induced velocity on i-elem by j-elem
         call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, vel_ll)
 
         ! build the jacobian columns
         if (j .eq. i) then
 
-          jacobian(i,j) = sqrt(dot(vel, vel))
+          jacobian(i,j) = sqrt(dot(vel, vel)) 
 
         else
 
-          jacobian(i,j) = -0.5_wp*(dot(vel, vel))*el%area*dcl_da*dot(vel_ll, el%nor)
+          jacobian(i,j) = -0.5_wp*norm2(vel)*el%area*dcl_da*dot(vel_ll, el%nor)
 
         endif
       enddo
 
     enddo
 
-  !write(*,*) 'Jacobian    ' , jacobian
-
-  !write(*,*) 'RHS         ' , rhs
- 
+  do i_l = 1, n_ll
+    write(*,*) 'jacobian ', jacobian(i_l,:), rhs(i_l)
+  end do 
   call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
 
-  call dgetrs('N', n_ll, n_ll, jacobian, n_ll, piv, rhs, n_ll, info)
-
-  write(*,*) 'Solution    ' , rhs
+  call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
+  
+  !write(*,*) 'Solution    ' , rhs
 
   !else
 
   !endif 
-
-
 
 
 
@@ -811,13 +808,13 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 !  enddo !solver iterations
 
 
-  if(ic .ge. fp_maxIter) then
-  
-    write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &   
-                          &after ',fp_maxIter,' iterations'
-    call warning(this_sub_name, this_mod_name, msg)
-  
-  endif
+  !if(ic .ge. fp_maxIter) then
+  !
+  !  write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &   
+  !                        &after ',fp_maxIter,' iterations'
+  !  call warning(this_sub_name, this_mod_name, msg)
+  !
+  !endif
 
   ! === Update dGamma_dt field for unsteady circulatory contribution===
   do i_l = 1,size(elems_ll)
@@ -828,7 +825,11 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
                                 sim_param%dt
 
   end do
-  deallocate(jacobian,rhs, piv)  
+
+  deallocate(jacobian)  
+  deallocate(rhs)
+  deallocate(piv)
+  
   ! === Loads computation ===
   ! compute LL sectional loads from singularity intensities.
   do i_l = 1,size(elems_ll)
@@ -921,11 +922,11 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
   end do
 
-  if(sim_param%debug_level .ge. 3) then
-    write(msg,*) 'iterations: ',ic; call printout(trim(msg))
-    write(msg,*) 'diff',diff; call printout(trim(msg))
-    write(msg,*) 'diff/max_mag_ll:',diff/max(max_mag_ll,1e-9_wp); call printout(trim(msg))
-  endif
+  !if(sim_param%debug_level .ge. 3) then
+  !  write(msg,*) 'iterations: ',ic; call printout(trim(msg))
+  !  write(msg,*) 'diff',diff; call printout(trim(msg))
+  !  write(msg,*) 'diff/max_mag_ll:',diff/max(max_mag_ll,1e-9_wp); call printout(trim(msg))
+  !endif
 
   ! useful arrays ---
   deallocate(dou_temp, vel_w, vel_w_vort,alpha_temp)
