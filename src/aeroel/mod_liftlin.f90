@@ -214,16 +214,16 @@ end subroutine compute_psi_liftlin
 !! result of the present subroutine MUST be DIVIDED by 4*pi
 subroutine compute_vel_liftlin (this, pos, vel)
 
-  class(t_liftlin), intent(in)  :: this
-  real(wp),         intent(in)  :: pos(:)
-  real(wp),         intent(out) :: vel(3)
-  real(wp)                      :: vdou(3)
+  class(t_liftlin),   intent(in)  :: this
+  real(wp),           intent(in)  :: pos(:)
+  real(wp),           intent(out) :: vel(3)
+  real(wp)                        :: vdou(3)
 
   ! doublet ---
   call velocity_calc_doublet(this, vdou, pos)
 
   vel = vdou*this%mag
-
+  
 end subroutine compute_vel_liftlin
 
 !----------------------------------------------------------------------
@@ -378,9 +378,10 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   integer,             intent(in)     :: it
 
   real(wp)                            :: wind(3)
-  integer                             :: i_l, j, ic
+  integer                             :: i_l, j, ic, k
   integer                             :: n_ll
-  real(wp)                            :: vel(3), v(3), up(3), vel_ll(3)
+  real(wp)                            :: vel(3), v(3), up(3), vel_ll_0(3), vel_tot(3)
+  real(wp),            allocatable    :: vel_ll(:,:), w(:,:)
   real(wp),            allocatable    :: u_vec(:,:)
   real(wp),            allocatable    :: vel_w(:,:) , vel_w_vort(:,:)
   real(wp)                            :: unorm, alpha, alpha_2d
@@ -399,10 +400,13 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
   ! jacobian
   real(wp),            allocatable    :: jacobian(:,:)
+  real(wp)                            :: jacobian_a, jacobian_b, jacobian_c, jacobian_d
+  real(wp)                            :: rhs_a, rhs_b, rhs_c, rhs_d
   real(wp),            allocatable    :: rhs(:)
   integer,             allocatable    :: piv(:)
   integer                             :: info
-
+  real(wp)                            :: vxl_n, vxl_t, wxl_n, wxl_t
+  real(wp)                            ::v_n, v_t, w_n, w_t 
   ! fixed point algorithm for ll
   real(wp)                            :: fp_tol , fp_damp , diff, diff_alpha
   integer                             :: fp_maxIter
@@ -464,6 +468,12 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
   allocate(vel_w_vort(3,size(elems_ll))) 
   vel_w_vort = 0.0_wp
+
+  allocate(vel_ll(3,size(elems_ll)))
+  vel_ll = 0.0_wp
+
+  allocate(w(3,size(elems_ll)))
+  w = 0.0_wp
 
   !!!!!!!!!!!!!!! DEBUG !!!!!!!!!!!!!!!!
 !  do i_l = 1,size(elems_ll)
@@ -556,14 +566,81 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
 
   
-    do i = 1,n_ll
-      if (sim_param%time .eq. sim_param%t0) then
-        elems_ll(i)%p%mag = 1.0_wp
-      else
-        elems_ll(i)%p%mag = elems_ll(i)%p%Gamma_old     
-      endif
-    enddo
-  
+  do i = 1,n_ll
+    if (sim_param%time .eq. sim_param%t0) then
+      elems_ll(i)%p%mag = 1.0_wp
+    else
+      elems_ll(i)%p%mag = elems_ll(i)%p%Gamma_old     
+    endif
+  enddo
+
+! Initial guess (first iteration of first time step)
+if (sim_param%time .eq. sim_param%t0) then
+
+  ! assemble linear system for initial guess of N-R
+  do i = 1,n_ll    ! cycle on rows
+
+    ! overall relative velocity computed in the centre of the ll elem
+    el => elems_ll(i)%p
+    wind = variable_wind(el%ctr_pt, sim_param%time)
+    vel_ll_0 = 0.0_wp
+    vel = wind - el%ub + vel_w(:,i)
+    unorm = norm2(vel)
+
+    ! Angle of incidence (full in-plane velocity)
+    alpha = atan2(sum(vel*el%nor), sum(vel*el%tang_cen))
+    ! cl-alpha i from C81
+    alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
+
+    ! compute local Reynolds and Mach numbers for the section
+    ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
+    mach     = unorm / sim_param%a_inf
+    reynolds = sim_param%rho_inf * unorm * &
+                el%chord / sim_param%mu_inf
+
+    ! Read the aero coeff from .c81 tables
+    ! cl, cd, cl_alpha -> dcl_da
+    call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
+                              (/alpha, mach, reynolds/), aero_coeff, dcl_da)
+    cl = aero_coeff(1)      ! cl needed for the iterative process
+    cd = aero_coeff(2)      ! cd needed for the iterative process
+
+      ! for rhs
+      rhs(i) = 0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * &
+                        dot(vel, el%nor)
+                    
+      do j = 1, n_ll   ! cycle on columns
+        ! compute induced velocity on i-elem by j-elem
+        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, vel_ll_0)
+        vel_ll_0 = vel_ll_0 / (4.0_wp*pi)
+        ! build the jacobian columns
+        if (j .eq. i) then
+
+          jacobian(i,j) = sqrt( (dot(cross(vel,el%dl) , el%nor ))**2_wp  + &
+                                (dot(cross(vel,el%dl) , el%tang_cen))**2_wp) - &
+                                0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
+
+        else
+
+          jacobian(i,j) = -0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
+
+        endif
+      enddo
+
+  enddo
+
+  ! LU factorization 
+  call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
+  ! solve linsys
+  call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
+
+endif 
+
+  do ic = 1, fp_maxIter
+
+    diff = 0.0_wp
+    max_mag_ll = 0.0_wp
+
     ! assemble linear system for initial guess of N-R
     do i = 1,n_ll    ! cycle on rows
 
@@ -573,262 +650,104 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       vel_ll = 0.0_wp
       vel = wind - el%ub + vel_w(:,i)
       unorm = norm2(vel)
-
+  
       ! Angle of incidence (full in-plane velocity)
       alpha = atan2(sum(vel*el%nor), sum(vel*el%tang_cen))
       ! cl-alpha i from C81
       alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
-
+  
       ! compute local Reynolds and Mach numbers for the section
       ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
       mach     = unorm / sim_param%a_inf
       reynolds = sim_param%rho_inf * unorm * &
                   el%chord / sim_param%mu_inf
-
+  
       ! Read the aero coeff from .c81 tables
       ! cl, cd, cl_alpha -> dcl_da
       call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
                                 (/alpha, mach, reynolds/), aero_coeff, dcl_da)
       cl = aero_coeff(1)      ! cl needed for the iterative process
       cd = aero_coeff(2)      ! cd needed for the iterative process
-      ! for rhs
-      rhs(i) = sqrt((0.5_wp*dot(vel, vel)*el%area*cl)**2 + &
-                      (0.5_wp*dot(vel, vel)*el%area*cd)**2)
       
-      do j = 1,n_ll   ! cycle on columns
-        ! compute induced velocity on i-elem by j-elem
-        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, vel_ll)
-
-        ! build the jacobian columns
-        if (j .eq. i) then
-
-          jacobian(i,j) = sqrt(dot(vel, vel)) 
-
-        else
-
-          jacobian(i,j) = -0.5_wp*norm2(vel)*el%area*dcl_da*dot(vel_ll, el%nor)
-
-        endif
+      !> compute all induced velocity
+      do j = 1, n_ll                    ! wake panels
+        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, v)
+        w(:,j) = v / (4.0_wp*pi) / el%mag     ! w_ij
+        vel_ll(:,i) = vel_ll(:,i) + v / (4.0_wp*pi)
       enddo
 
+      !> overall velocity (Vi)
+      vel_tot = vel_ll(:,i) + vel
+      ! build some usefull quantities
+      vxl_n = dot(cross(vel_tot, el%dl), el%nor)
+      vxl_t = dot(cross(vel_tot, el%dl), el%tang_cen)
+      v_n = dot(vel_tot, el%nor)
+      v_t = dot(vel_tot, el%tang_cen)
+
+      ! build the rhs
+      rhs_a = el%mag * sqrt(vxl_n**2 + vxl_t**2)
+      rhs_b = el%chord * ((el%mag - el%Gamma_old) / sim_param%dt)
+      rhs_c = el%mag * el%chord * sqrt(dot(el%dn_dt, el%nor)**2 + dot(el%dn_dt, el%tang_cen)**2)
+      rhs_d = -0.5_wp * (v_n**2 + v_t**2) * el%area * cl
+      rhs(i) = -(rhs_a + rhs_d)  + rhs_b + rhs_c 
+
+      do j = 1, n_ll   ! cycle on columns
+
+          ! build some usefull quantities
+          wxl_n = dot(cross(w(:,j), el%dl), el%nor)
+          wxl_t = dot(cross(w(:,j), el%dl), el%tang_cen)
+          w_n = dot(w(:,j), el%nor)
+          w_t = dot(w(:,j), el%tang_cen)
+          
+          ! build the jacobian columns
+          if (j .eq. i) then
+            jacobian_a = (vxl_n * wxl_n + vxl_t * wxl_t) / sqrt(vxl_n**2 + vxl_t**2) * el%mag + &
+                        sqrt(vxl_n**2 + vxl_t**2)
+          else
+            jacobian_a = sqrt(vxl_n**2 + vxl_t**2)
+          endif     
+
+          jacobian_b = el%chord / sim_param%dt 
+          
+          jacobian_c = el%chord * sqrt(dot(el%dn_dt, el%nor)**2 + dot(el%dn_dt, el%tang_cen)**2)
+
+          jacobian_d = -0.5_wp * el%area * dcl_da * &
+                        (2.0_wp * (v_n*w_n + v_t*w_t) * alpha + v_t*w_n - v_n*w_t)
+
+          jacobian(i,j) = jacobian_a + jacobian_d jacobian_b + jacobian_c +  
+
+      enddo
+  
     enddo
 
-  do i_l = 1, n_ll
-    write(*,*) 'jacobian ', jacobian(i_l,:), rhs(i_l)
-  end do 
-  call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
+    ! LU factorization 
+    call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
+    ! solve linsys
+    call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
 
-  call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
-  
-  !write(*,*) 'Solution    ' , rhs
+    ! === Update dGamma_dt field for unsteady circulatory contribution===
+    do i_l = 1,size(elems_ll)
+      
+      elems_ll(i_l)%p%mag =  elems_ll(i_l)%p%mag + rhs(i_l)
+      if (i_l .eq. 1) then
+        write(*,*) 'rhs    ', elems_ll(i_l)%p%mag
+      endif
+    end do
 
-  !else
+    diff = norm2(rhs)
+    if ( diff  .le. fp_tol ) exit ! convergence
 
-  !endif 
-
-
-
-
-!  do ic = 1, fp_maxIter
-!    diff = 0.0_wp             ! max diff ("norm \infty")
-!    diff_alpha = 0.0_wp
-!    max_mag_ll = 0.0_wp
-
-!!$omp parallel do private(i_l, el, j, v, vel, up, unorm, alpha, alpha_2d, mach, &
-!!$omp& reynolds, aero_coeff, cl, wind) schedule(dynamic,4)
-!    do i_l = 1,size(elems_ll)
-!
-!      ! compute velocity
-!      vel = 0.0_wp
-!      do j = 1,size(elems_ll)
-!        
-!        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen, v)
-!        vel = vel + v
-!      
-!      enddo
-!
-!      el => elems_ll(i_l)%p
-!
-!      ! overall relative velocity computed in the centre of the ll elem
-!      wind = variable_wind(el%ctr_pt, sim_param%time)
-!
-!      ! U_inf + U_ind - U_b 
-!      ! pitching component of the velocity maybe is missing (check with only pitch component and a very very 
-!      ! low wind speeed): 
-!      ! u_pitch = 3/4*el%chord*omega_y
-!
-!      vel = vel/(4.0_wp*pi) + wind - el%ub + vel_w(:,i_l)
-!      
-!      ! "effective" velocity = proj. of vel in the n-t plane --> remouve out-of-plane velocity 
-!      up =  el%nor*sum(el%nor*vel) + el%tang_cen*sum(el%tang_cen*vel) 
-!            
-!      u_vec(i_l, :) = up
-!      u_v(i_l) = norm2(up)
-!      
-!      unorm = u_v(i_l)      ! velocity w/o induced velocity
-!
-!      ! Angle of incidence (full in-plane velocity)
-!      alpha = atan2(sum(up*el%nor), sum(up*el%tang_cen))
-!      if (i_l .eq. 5) then
-!        ! ----DEBUG ---
-!          write(*,*) 'el%ub                       ' , el%ub
-!          write(*,*) 'vel_w(:,i_l)                ' , vel_w(:,i_l)
-!        ! ---DEBUG ---
-!      endif         
-!      ! === Piszkin, Lewinski (1976) LL model for swept wings ===
-!      ! the control point is approximately at 3/4 of the chord, but the induced
-!      ! angle of incidence needs to be modified, introducing a "2D correction"
-!      !> "2D correction" of the induced angle
-!      
-!      alpha_2d = el%mag / ( pi * el%chord * unorm )
-!      alpha = alpha - alpha_2d ![rad]
-!      
-!      alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
-!  
-!      ! =========================================================
-!
-!      ! compute local Reynolds and Mach numbers for the section
-!      ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
-!      mach     = unorm / sim_param%a_inf
-!      reynolds = sim_param%rho_inf * unorm * &
-!                  el%chord / sim_param%mu_inf
-!
-!      ! Read the aero coeff from .c81 tables
-!      call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
-!                                (/alpha, mach, reynolds/), aero_coeff )
-!      cl = aero_coeff(1)      ! cl needed for the iterative process
-!      ! TODO calculate cl_alpha = (cl-cl0)/alpha
-!      ! TODO calculate alpha stall
-!
-!      ! Compute the "equivalent" intensity of the vortex line
-!      dou_temp(i_l) = - 0.5_wp * unorm * cl * el%chord 
-!
-!      ! basically: alpha_2D = p%mag/(pi * c * U_inf) 
-!      ! if p%mag = dou_temp, cl = cl/alpha * alpha = 2*pi * alpha then
-!      ! alpha_2D = alpha (simple simplification) 
-!
-!      alpha_temp(i_l) = alpha
-!
-!!$omp atomic
-
-!      diff = max(diff,abs(elems_ll(i_l)%p%mag-dou_temp(i_l))) ! circulation convergence
-
-!!$omp end atomic
-!
-!        c_m(i_l,:) = aero_coeff     ! vector of {cl, cd, cm}
-!        a_v(i_l)   = alpha * pi/180.0_wp ! [rad]
-!
-!        el%vel_outplane = sum(el%bnorm_cen * vel) ! coriolis component of the velocity for a rotor + reciculation 
-!      !end select
-!
-!    enddo  
-!!$omp end parallel do
-
-!    ! === Stall regularisation ===
-!    ! avoid "unphysical" stall on an elem between 2 elems without stall. Check
-!    ! ll section of nn_stall elems, with nn_stall \in (1,llRegularisationNelems)
-!    ! todo:
-!    !   - read neighbouring elements and not the prev and next elem in ll numbering
-!    !   - read al_stall from tables (?), now it is an input from the user
-!    if (stall_regularisation)   then ! *** stall regularisation ***
-!
-!      if ((mod( ic , n_iter_reg) .eq. 0) .or. &
-!            (ic .eq. fp_maxIter))   then
-!
-!        al_stall = al_stall * 180.0_wp/pi
-!        a_v      = a_v * 180.0_wp/pi
-!        i_l      = 2
-!
-!        nn_stall = 1
-!
-!        do while( i_l .lt. size(elems_ll) )
-!
-!          nn_stall = 1
-!          i_do = 1
-!
-!          do while ((i_do .eq. 1) .and. (nn_stall .le. n_stall) .and. &
-!                    (i_l + nn_stall .le. size(elems_ll)))
-!
-!            if ((all(a_v(i_l:i_l+nn_stall-1) .ge. al_stall )) .and. &
-!                ( a_v(i_l-1       ) .lt. al_stall )          .and. &
-!                ( a_v(i_l+nn_stall) .lt. al_stall ) ) then 
-!
-!              do i = 1 , nn_stall
-!
-!                a_v(i_l+i-1) =  real(i,wp)/real(nn_stall+1,wp) &
-!                                * a_v(i_l+nn_stall) + (real(nn_stall+1-i,wp))/    &
-!                                real(nn_stall+1,wp) * a_v(i_l-1)
-!
-!                dou_temp(i_l+i-1) = real(i,wp)/real(nn_stall+1,wp) * &
-!                                  dou_temp(i_l+nn_stall) + (real(nn_stall+1-i,wp))/   &
-!                                  real(nn_stall+1,wp) * dou_temp(i_l-1)
-!
-!              end do
-!
-!
-!              i_do = 0    ! update variable for the do while loops
-!
-!            end if
-!
-!            nn_stall = nn_stall + 1 ! look for larger ll sections
-!
-!          end do
-!
-!          ! update the index of the next elems to analyse for regularisation
-!          if ( i_do .eq. 0 ) then 
-!            i_l = i_l + nn_stall-1
-!          else 
-!            i_l = i_l + 1
-!          end if
-!
-!        end do ! *** loop over ll elems ***
-!
-!        al_stall = al_stall * pi / 180.0_wp
-!        a_v      = a_v * pi / 180.0_wp
-!
-!      end if ! *** if ic/n_iter_reg integer, and ... ***
-!
-!    end if ! *** stall regularisation ***
-!
-!
-!    ! === Update ll intensity ===
-!    do i_l = 1,size(elems_ll)
-!
-!      elems_ll(i_l)%p%mag = (dou_temp(i_l) + fp_damp*elems_ll(i_l)%p%mag)/ &
-!                            (1.0_wp + fp_damp) ! relaxation on the intesity updating of the circulation
-!
-!      max_mag_ll = max(max_mag_ll, abs(elems_ll(i_l)%p%mag))
-!
-!    enddo
-!
-!    diff_v(ic) = diff / max(max_mag_ll,1e-9_wp)
-!
-!    if ( diff / max(max_mag_ll,1e-9_wp) .le. fp_tol ) exit ! convergence
-!
-!  enddo !solver iterations
-
-
-  !if(ic .ge. fp_maxIter) then
-  !
-  !  write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &   
-  !                        &after ',fp_maxIter,' iterations'
-  !  call warning(this_sub_name, this_mod_name, msg)
-  !
-  !endif
+  enddo 
 
   ! === Update dGamma_dt field for unsteady circulatory contribution===
   do i_l = 1,size(elems_ll)
     
-    elems_ll(i_l)%p%mag = rhs(i_l)
-
     elems_ll(i_l)%p%dGamma_dt = (elems_ll(i_l)%p%mag - elems_ll(i_l)%p%Gamma_old)/ &
                                 sim_param%dt
 
   end do
 
-  deallocate(jacobian)  
-  deallocate(rhs)
-  deallocate(piv)
+  deallocate(jacobian, rhs, piv)  
   
   ! === Loads computation ===
   ! compute LL sectional loads from singularity intensities.
@@ -921,12 +840,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
     el%aero_coeff = c_m(i_l,:)
 
   end do
-
-  !if(sim_param%debug_level .ge. 3) then
-  !  write(msg,*) 'iterations: ',ic; call printout(trim(msg))
-  !  write(msg,*) 'diff',diff; call printout(trim(msg))
-  !  write(msg,*) 'diff/max_mag_ll:',diff/max(max_mag_ll,1e-9_wp); call printout(trim(msg))
-  !endif
 
   ! useful arrays ---
   deallocate(dou_temp, vel_w, vel_w_vort,alpha_temp)
