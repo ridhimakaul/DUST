@@ -564,8 +564,6 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   allocate(piv(n_ll))
   piv = 0
 
-
-  
   do i = 1,n_ll
     if (sim_param%time .eq. sim_param%t0) then
       elems_ll(i)%p%mag = 1.0_wp
@@ -574,72 +572,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
     endif
   enddo
 
-! Initial guess (first iteration of first time step)
-if (sim_param%time .eq. sim_param%t0) then
-
-  ! assemble linear system for initial guess of N-R
-  do i = 1,n_ll    ! cycle on rows
-
-    ! overall relative velocity computed in the centre of the ll elem
-    el => elems_ll(i)%p
-    wind = variable_wind(el%ctr_pt, sim_param%time)
-    vel_ll_0 = 0.0_wp
-    vel = wind - el%ub + vel_w(:,i)
-    unorm = norm2(vel)
-
-    ! Angle of incidence (full in-plane velocity)
-    alpha = atan2(sum(vel*el%nor), sum(vel*el%tang_cen))
-    ! cl-alpha i from C81
-    alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
-
-    ! compute local Reynolds and Mach numbers for the section
-    ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
-    mach     = unorm / sim_param%a_inf
-    reynolds = sim_param%rho_inf * unorm * &
-                el%chord / sim_param%mu_inf
-
-    ! Read the aero coeff from .c81 tables
-    ! cl, cd, cl_alpha -> dcl_da
-    call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
-                              (/alpha, mach, reynolds/), aero_coeff, dcl_da)
-    cl = aero_coeff(1)      ! cl needed for the iterative process
-    cd = aero_coeff(2)      ! cd needed for the iterative process
-
-      ! for rhs
-      rhs(i) = 0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * &
-                        dot(vel, el%nor)
-                    
-      do j = 1, n_ll   ! cycle on columns
-        ! compute induced velocity on i-elem by j-elem
-        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, vel_ll_0)
-        vel_ll_0 = vel_ll_0 / (4.0_wp*pi)
-        ! build the jacobian columns
-        if (j .eq. i) then
-
-          jacobian(i,j) = sqrt( (dot(cross(vel,el%dl) , el%nor ))**2_wp  + &
-                                (dot(cross(vel,el%dl) , el%tang_cen))**2_wp) - &
-                                0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
-
-        else
-
-          jacobian(i,j) = -0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
-
-        endif
-      enddo
-
-  enddo
-
-  ! LU factorization 
-  call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
-  ! solve linsys
-  call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
-
-endif 
-
-  do ic = 1, fp_maxIter
-
-    diff = 0.0_wp
-    max_mag_ll = 0.0_wp
+  !> Initial guess (first iteration of first time step)
+  if (sim_param%time .eq. sim_param%t0) then
 
     ! assemble linear system for initial guess of N-R
     do i = 1,n_ll    ! cycle on rows
@@ -647,21 +581,101 @@ endif
       ! overall relative velocity computed in the centre of the ll elem
       el => elems_ll(i)%p
       wind = variable_wind(el%ctr_pt, sim_param%time)
-      vel_ll = 0.0_wp
+      vel_ll_0 = 0.0_wp
       vel = wind - el%ub + vel_w(:,i)
       unorm = norm2(vel)
-  
+
       ! Angle of incidence (full in-plane velocity)
-      alpha = atan2(sum(vel*el%nor), sum(vel*el%tang_cen))
+      alpha = atan2(dot(vel,el%nor), dot(vel,el%tang_cen))
       ! cl-alpha i from C81
       alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg]
-  
+      
       ! compute local Reynolds and Mach numbers for the section
       ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
       mach     = unorm / sim_param%a_inf
       reynolds = sim_param%rho_inf * unorm * &
                   el%chord / sim_param%mu_inf
+
+      ! Read the aero coeff from .c81 tables
+      ! cl, cd, cl_alpha -> dcl_da
+      call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
+                                (/alpha, mach, reynolds/), aero_coeff, dcl_da)
+      cl = aero_coeff(1)      ! cl needed for the iterative process
+      cd = aero_coeff(2)      ! cd needed for the iterative process
+
+        ! for rhs
+        rhs(i) = 0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * &
+                          dot(vel, el%nor)
+
+        do j = 1, n_ll   ! cycle on columns
+          ! compute induced velocity on i-elem by j-elem
+          call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, vel_ll_0)
+          vel_ll_0 = vel_ll_0 / (4.0_wp*pi)
+          ! build the jacobian columns
+          if (j .eq. i) then
+
+            jacobian(i,j) = sqrt( (dot(cross(vel,el%dl) , el%nor ))**2_wp  + &
+                                  (dot(cross(vel,el%dl) , el%tang_cen))**2_wp) - &
+                                  0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
+
+          else
+
+            jacobian(i,j) = -0.5_wp * dot(vel, el%tang_cen) * el%area * dcl_da * dot(vel_ll_0, el%nor)
+
+          endif
+        enddo
+    enddo
+
+    !> LU factorization 
+    call dgetrf(n_ll, n_ll, jacobian, n_ll, piv, info)
+    !> solve linsys
+    call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
+
+    ! === Update Gamma ===
+    do i_l = 1,size(elems_ll)
+
+      elems_ll(i_l)%p%mag =  rhs(i_l)
+
+    end do
+
+    write(*,*) 'rhs_0     ' , rhs 
+
+  endif 
   
+  do ic = 1, fp_maxIter
+    vel_ll = 0.0_wp
+    ! assemble linear system for N-R
+    do i = 1,n_ll    ! cycle on rows
+
+      !> compute all induced velocity
+      do j = 1, n_ll                    ! wake panels
+        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, v)
+        w(:,j) = v / (4.0_wp*pi) / elems_ll(j)%p%mag     ! w_ij
+        vel_ll(:,i) = vel_ll(:,i) + v / (4.0_wp*pi)
+      enddo
+      
+      el => elems_ll(i)%p
+      ! overall relative velocity computed in the centre of the ll elem
+      wind = variable_wind(el%ctr_pt, sim_param%time)
+
+      !> overall velocity (Vi)
+      vel = wind - el%ub + vel_w(:,i) + vel_ll(:,i)
+      unorm = norm2(vel) 
+      
+      ! compute local Reynolds and Mach numbers for the section
+      ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
+      mach     = unorm / sim_param%a_inf
+      reynolds = sim_param%rho_inf * unorm * &
+                  el%chord / sim_param%mu_inf
+
+      ! Angle of incidence (full in-plane velocity)
+      alpha = atan2(dot(vel,el%nor), dot(vel,el%tang_cen))
+      
+      ! cl-alpha i from C81
+      alpha = alpha * 180.0_wp/pi! .c81 tables defined with angles in [deg] 
+      if (i .eq. 3) then
+        write(*,*) 'i, el%mag, alpha, vel', i, el%mag, alpha, vel  
+      endif
       ! Read the aero coeff from .c81 tables
       ! cl, cd, cl_alpha -> dcl_da
       call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
@@ -669,55 +683,48 @@ endif
       cl = aero_coeff(1)      ! cl needed for the iterative process
       cd = aero_coeff(2)      ! cd needed for the iterative process
       
-      !> compute all induced velocity
-      do j = 1, n_ll                    ! wake panels
-        call elems_ll(j)%p%compute_vel(elems_ll(i)%p%ctr_pt, v)
-        w(:,j) = v / (4.0_wp*pi) / el%mag     ! w_ij
-        vel_ll(:,i) = vel_ll(:,i) + v / (4.0_wp*pi)
-      enddo
-
-      !> overall velocity (Vi)
-      vel_tot = vel_ll(:,i) + vel
+      alpha = alpha * pi/180.0_wp
+      
       ! build some usefull quantities
-      vxl_n = dot(cross(vel_tot, el%dl), el%nor)
-      vxl_t = dot(cross(vel_tot, el%dl), el%tang_cen)
-      v_n = dot(vel_tot, el%nor)
-      v_t = dot(vel_tot, el%tang_cen)
+      vxl_n = dot(cross(vel, el%dl), el%nor)
+      vxl_t = dot(cross(vel, el%dl), el%tang_cen)
+      v_n = dot(vel, el%nor)
+      v_t = dot(vel, el%tang_cen)
 
       ! build the rhs
       rhs_a = el%mag * sqrt(vxl_n**2 + vxl_t**2)
       rhs_b = el%chord * ((el%mag - el%Gamma_old) / sim_param%dt)
       rhs_c = el%mag * el%chord * sqrt(dot(el%dn_dt, el%nor)**2 + dot(el%dn_dt, el%tang_cen)**2)
       rhs_d = -0.5_wp * (v_n**2 + v_t**2) * el%area * cl
-      rhs(i) = -(rhs_a + rhs_d)  + rhs_b + rhs_c 
+      rhs(i) = -(rhs_a + rhs_d + rhs_b + rhs_c)
 
       do j = 1, n_ll   ! cycle on columns
 
-          ! build some usefull quantities
-          wxl_n = dot(cross(w(:,j), el%dl), el%nor)
-          wxl_t = dot(cross(w(:,j), el%dl), el%tang_cen)
-          w_n = dot(w(:,j), el%nor)
-          w_t = dot(w(:,j), el%tang_cen)
-          
-          ! build the jacobian columns
-          if (j .eq. i) then
-            jacobian_a = (vxl_n * wxl_n + vxl_t * wxl_t) / sqrt(vxl_n**2 + vxl_t**2) * el%mag + &
-                        sqrt(vxl_n**2 + vxl_t**2)
-          else
+        ! build some usefull quantities
+        wxl_n = dot(cross(w(:,j), el%dl), el%nor)
+        wxl_t = dot(cross(w(:,j), el%dl), el%tang_cen)
+        w_n = dot(w(:,j), el%nor)
+        w_t = dot(w(:,j), el%tang_cen)
+
+        ! build the jacobian columns
+        if (j .eq. i) then
+          jacobian_a = (vxl_n * wxl_n + vxl_t * wxl_t) / sqrt(vxl_n**2 + vxl_t**2) * el%mag + &
+                          sqrt(vxl_n**2 + vxl_t**2)
+        else
             jacobian_a = sqrt(vxl_n**2 + vxl_t**2)
-          endif     
+        endif     
 
-          jacobian_b = el%chord / sim_param%dt 
-          
-          jacobian_c = el%chord * sqrt(dot(el%dn_dt, el%nor)**2 + dot(el%dn_dt, el%tang_cen)**2)
+        jacobian_b = el%chord / sim_param%dt 
 
-          jacobian_d = -0.5_wp * el%area * dcl_da * &
-                        (2.0_wp * (v_n*w_n + v_t*w_t) * alpha + v_t*w_n - v_n*w_t)
+        jacobian_c = el%chord * sqrt(dot(el%dn_dt, el%nor)**2 + dot(el%dn_dt, el%tang_cen)**2)
 
-          jacobian(i,j) = jacobian_a + jacobian_d jacobian_b + jacobian_c +  
+        jacobian_d = -0.5_wp * el%area * dcl_da * &
+                      (2.0_wp * (v_n*w_n + v_t*w_t) * alpha + v_t*w_n - v_n*w_t)
+
+        jacobian(i,j) = jacobian_a + jacobian_d + jacobian_b + jacobian_c 
 
       enddo
-  
+    
     enddo
 
     ! LU factorization 
@@ -725,13 +732,15 @@ endif
     ! solve linsys
     call dgetrs('N', n_ll, 1, jacobian, n_ll, piv, rhs, n_ll, info)
 
-    ! === Update dGamma_dt field for unsteady circulatory contribution===
+    ! === Update Gamma ===
     do i_l = 1,size(elems_ll)
-      
+
       elems_ll(i_l)%p%mag =  elems_ll(i_l)%p%mag + rhs(i_l)
-      if (i_l .eq. 1) then
-        write(*,*) 'rhs    ', elems_ll(i_l)%p%mag
-      endif
+      !if (i_l .eq. 1) then
+        !write(*,*) 'rhs      ', elems_ll(i_l)%p%mag
+        !write(*,*) 'i_l, alpha , vel   ', i_l, alpha, vel
+      !endif
+
     end do
 
     diff = norm2(rhs)

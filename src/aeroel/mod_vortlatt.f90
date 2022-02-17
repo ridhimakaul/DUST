@@ -150,9 +150,9 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
   !Not moving components, in the rhs contribution there is no body velocity
   !linsys%b(ie) = sum(linsys%b_static(:,ie) * (-uinf))
   linsys%b(ie) = 0.0_wp
-
     do j1 = 1,ista-1
-
+  
+      
       wind = variable_wind(elems(j1)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) +  &
           linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
@@ -167,7 +167,7 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
                                   this%cen, this%nor, ie, j1 )
 
     if (ie .eq. j1) then
-
+      
       !diagonal, we are certainly employing vortrin, enforce the b.c. on ie
       wind = variable_wind(elems(ie)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) + &
@@ -407,7 +407,7 @@ subroutine compute_vel_vortlatt(this, pos, vel)
 
   ! doublet ---
   call velocity_calc_doublet(this, vdou, pos)
-
+  
   vel = vdou*this%mag
 
 end subroutine compute_vel_vortlatt
@@ -563,7 +563,7 @@ subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, vort_elems)
   this%vel_ctr_pt = 0.0_wp
 
   ! Control point at 1/4-fraction of the chord
-  x0 = this%cen + (this%edge_vec(:,4)-this%edge_vec(:,2))/4.0_wp
+  x0 = this%cen - (this%edge_vec(:,4)-this%edge_vec(:,2))/4.0_wp
 
   !=== Compute the velocity from all the elements ===
   do j = 1,size(wake_elems)  ! wake panels
@@ -585,6 +585,8 @@ subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, vort_elems)
   wind = variable_wind(this%cen, sim_param%time)
   this%vel_ctr_pt = this%vel_ctr_pt/(4.0_wp * pi) &
                 + wind - this%ub! + this%uvort
+  write(*,*), 'this%vel_ctr_pt' ,this%vel_ctr_pt
+  write(*,*), 'x0', x0
 
 end subroutine get_vel_ctr_pt_vortlatt
 
