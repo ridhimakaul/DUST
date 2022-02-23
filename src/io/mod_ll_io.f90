@@ -405,7 +405,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
     
           call define_section( 1.0_wp , &
                               0.0_wp , ElType, nelem_chord,               &
-                              chord_fraction, 0.0_wp,        &
+                              chord_fraction, 0.0_wp,                     &
                               ref_point, xyAirfoil2 )
     
           ! Compute the coordinates xySection2(), after removing the offset
