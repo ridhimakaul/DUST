@@ -69,7 +69,7 @@ use mod_geometry, only: &
 
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
-  t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
+  t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p, t_stripe
 
 use mod_doublet, only: &
   initialize_doublet
@@ -78,7 +78,7 @@ use mod_surfpan, only: &
   t_surfpan , initialize_surfpan
 
 use mod_vortlatt, only: &
-  t_vortlatt
+  t_vortlatt,  get_vel_ac_stripe, calc_geo_data_stripe, correction_c81_vortlatt
 
 use mod_liftlin, only: &
   update_liftlin, t_liftlin_p, &
@@ -209,7 +209,7 @@ real(wp) , allocatable            :: al_kernel(:,:), al_v(:)
 
 !> vl viscous correction
 real(wp), allocatable             :: cl_inv(:), cl_visc(:), alpha(:)
-integer                           :: i_el, i, ie_vl, sel, i_chord, i_span
+integer                           :: i_el, i_c, i_s, i, ie_vl, sel, i_chord, i_span
 
 !> octree parameters
 type(t_octree)                    :: octree
@@ -780,68 +780,45 @@ it = 1
     i_span = 1
     ie_vl = 0 
     
-    allocate(cl_inv(10))
-    cl_inv = 0.0_wp
-    
-    allocate(cl_visc(10)) ! hardcoded !!!!! FIXMEEE
-    cl_visc = 0.0_wp
-    
-    allocate(alpha(10)) ! hardcoded !!!!! FIXMEEE
-    alpha = 0.0_wp
+    !allocate(cl_inv(10))
+    !cl_inv = 0.0_wp
+    !
+    !allocate(cl_visc(10)) ! hardcoded !!!!! FIXMEEE
+    !cl_visc = 0.0_wp
+    !
+    !allocate(alpha(10)) ! hardcoded !!!!! FIXMEEE
+    !alpha = 0.0_wp
     
     if ( geo%nVortLatt .gt. 0) then
       do i_el = 1 , sel      
         select type(el => elems(i_el)%p)        
           class is(t_vortlatt)          
-          !do i_nlvl = 1, 100 ! loop for non linear vl 
             call el%get_vel_ctr_pt( elems_tot, (/ wake%pan_p, wake%rin_p/), wake%vort_p)
             !> compute dforce using AVL formula
             call el%compute_dforce_jukowski()
-            !> sum force over stripe 
-            if (i_chord .eq. el%n_c) then
-              i_span = i_span + 1
-              i_chord = 1
-              if (i_span .eq. el%n_s + 1) then
-                i_chord = 0
-                i_span = 0 
-              end if            
-            else
-              i_chord = i_chord + 1            
-              if (i_chord .eq. 2) then 
-                alpha(i_span) = el%alpha 
-              endif 
-            end if 
-            ie_vl = i_el
-            if (i_chord .lt. el%n_c + 1) then
-              cl_inv(i_span) = cl_inv(i_span) +  &
-                            norm2(el%dforce)/(0.5_wp * sim_param%rho_inf*el%area*el%n_c*dot(el%vel_ctr_pt,el%vel_ctr_pt))
-            end if 
-            
-            !write(*,*) 'i_chord i_span alpha cl_inv ', i_chord, i_span, alpha, cl_inv
-          !end do 
-          ! compute vel at 1/4 chord (some approx, see the comments in the fcn)
-          ! update the pressure field, p = df.n / area
-          
-          el%pres = sum(el%dforce * el%nor)/el%area
+            ! compute vel at 1/4 chord (some approx, see the comments in the fcn)
+            ! update the pressure field, p = df.n / area
+            el%pres = sum(el%dforce * el%nor)/el%area
         end select
       end do
     endif
     
-    !write(*,*) 'alpha ', alpha
-    !write(*,*) 'cl_inv', cl_inv
-    !cl_visc = (/0.36967787339981062,
-    !            0.45366451570245264,    
-    !            0.48597341217522216,
-    !            0.50044162302290962,
-    !            0.50627160955933748,
-    !            0.50627160955933814,
-    !            0.50044162302290951,
-    !            0.48597341217522216,
-    !            0.45366451570245231,
-    !            0.36967787339981073/)
-    !d_alpha = 
+    do i_c = 1, size(geo%components)
+      if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
+          trim(geo%components(i_c)%aero_correction) .eq. 'true') then 
+            
+          do i_s = 1, size(geo%components(i_c)%stripe)
+            
+            call calc_geo_data_stripe(geo%components(i_c)%stripe(i_s))
+            call get_vel_ac_stripe(geo%components(i_c)%stripe(i_s), elems_tot, (/ wake%pan_p, wake%rin_p/), wake%vort_p)
+            call correction_c81_vortlatt(airfoil_data, geo%components(i_c)%stripe(i_s), linsys)
 
-    deallocate(cl_inv, cl_visc, alpha)
+
+          end do 
+      end if 
+    end do 
+  
+  !deallocate(cl_inv, cl_visc, alpha)
     
   ! Explicit elements:
   ! - liftlin: _pres and _dforce computed in solve_liftin()
@@ -1327,7 +1304,6 @@ subroutine init_timestep(t)
   time_no_out_debug = time_no_out_debug + sim_param%dt
 
 end subroutine init_timestep
-
 
 subroutine debug_printout_result(linsys, basename, it)
   type(t_linsys),   intent(in) :: linsys
