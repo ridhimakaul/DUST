@@ -496,9 +496,9 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
 
   enddo
 
-  ! calculate the geometric quantities
-  ! already update the geometry for the first time to get the right
-  ! starting geometrical condition
+  !> Calculate the geometric quantities
+  !  already update the geometry for the first time to get the right
+  !  starting geometrical condition
   call prepare_geometry(geo)
   call update_geometry(geo, te, tstart, update_static=.true.)
 
@@ -554,7 +554,6 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
         i_expl = i_expl+1
         i_tot = i_tot+1
         elems_tot(i_tot)%p => geo%components(i_comp)%el(j)
-        !select type(el => geo%components(i_comp)%el(j)); class is(c_expl_elem)
         select type(el => geo%components(i_comp)%el(j)); class is(t_liftlin)
           elems_ll(i_ll)%p => el
           elems_expl(i_expl)%p => el
@@ -577,8 +576,8 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
     endif
   enddo
 
-  ! Sort implicit elements: first static, then moving -------
-  !fill in the two temporaries
+  !> Sort implicit elements: first static, then moving 
+  !  fill in the two temporaries
   allocate(temp_static_i(geo%nstatic_impl), temp_moving_i(geo%nmoving_impl))
   is = 0; im = 0;
   do i = 1,geo%nelem_impl
@@ -618,7 +617,7 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
     end select
   end do
 
-  !Now re-order the explicit elements
+  !> Now re-order the explicit elements
   allocate(temp_static_e(geo%nstatic_expl), temp_moving_e(geo%nmoving_expl))
   is = 0; im = 0;
   do i = 1,geo%nelem_expl
@@ -636,22 +635,21 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
   endif
   deallocate(temp_static_e, temp_moving_e)
 
-  !Update the indexing since we re-ordered the vector
+  !> Update the indexing since we re-ordered the vector
   do i = 1,geo%nelem_expl
     elems_expl(i)%p%id = i+geo%nelem_impl
   end do
 
   call create_strip_connectivity(geo)
 
-  ! Initialisation of the field surf_vel to zero (for surfpan only)
+  !> Initialisation of the field surf_vel to zero (for surfpan only)
   do i=1,geo%nelem_impl
     select type(el=>elems_impl(i)%p) ; class is(t_surfpan)
       el%surf_vel = 0.0_wp
-
-        call el%create_local_velocity_stencil( &    ! elems_tot, &
+        call el%create_local_velocity_stencil( &    
                 geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
-        ! chtls stencil
-        call el%create_chtls_stencil( &             ! elems_tot, &
+        !> chtls stencil
+        call el%create_chtls_stencil( &             
                 geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
     end select
   end do
@@ -661,93 +659,91 @@ end subroutine create_geometry
 !----------------------------------------------------------------------
 
 !> Load the components mesh
-!!
-!! Here all the components from the geometry file are loaded.
-!! The components linked to multiple reference frames are multiplied and
-!! attached to their relative reference frames.
-!! The points and the elements are then genereated.
-!! Finally the trailing edge is created
+! 
+!  Here all the components from the geometry file are loaded.
+!  The components linked to multiple reference frames are multiplied and
+!  attached to their relative reference frames.
+!  The points and the elements are then genereated.
+!  Finally the trailing edge is created
 subroutine load_components(geo, in_file, out_file, te)
-  type(t_geo), intent(inout),target :: geo
-  character(len=*), intent(in) :: in_file
-  character(len=*), intent(in) :: out_file
-  type(t_tedge), intent(out) :: te
-
-
-  integer :: i1, i2, i3
-  integer, allocatable :: ee(:,:)
-  real(wp), allocatable :: rr(:,:)
-  character(len=max_char_len) :: comp_el_type, comp_name, comp_input
-  integer :: points_offset, n_vert , elems_offset
-  real(wp), allocatable :: points_tmp(:,:)
-  character(len=max_char_len) :: ref_tag, ref_tag_m
-  integer :: ref_id, iref
-  character(len=max_char_len) :: msg, cname, cname_write
-  integer(h5loc) :: floc, gloc, cloc , geo_loc , te_loc, cloc2
-  integer(h5loc) :: floc_out, gloc_out
-  integer :: n_comp, i_comp, n_comp_input, i_comp_input, n_comp_write
-  integer :: n_mult, i_mult
-  logical :: mult
-
-  ! Connectivity and te structures
-  integer , allocatable :: neigh(:,:)
-  character(len=5) :: aero_table
-  ! Lifting Line elements
-  real(wp), allocatable :: normalised_coord_e(:,:), theta_e(:)
+  type(t_geo), intent(inout),target     :: geo
+  character(len=*), intent(in)          :: in_file
+  character(len=*), intent(in)          :: out_file
+  type(t_tedge), intent(out)            :: te
+  integer                               :: i1, i2, i3
+  integer, allocatable                  :: ee(:,:)
+  real(wp), allocatable                 :: rr(:,:)
+  character(len=max_char_len)           :: comp_el_type, comp_name, comp_input
+  integer                               :: points_offset, n_vert , elems_offset
+  real(wp), allocatable                 :: points_tmp(:,:)
+  character(len=max_char_len)           :: ref_tag, ref_tag_m
+  integer                               :: ref_id, iref
+  character(len=max_char_len)           :: msg, cname, cname_write
+  integer(h5loc)                        :: floc, gloc, cloc , geo_loc , te_loc, cloc2
+  integer(h5loc)                        :: floc_out, gloc_out
+  integer                               :: n_comp, i_comp 
+  integer                               :: n_comp_input, i_comp_input, n_comp_write
+  integer                               :: n_mult, i_mult
+  logical                               :: mult
+  !> Connectivity and te structures
+  integer , allocatable                 :: neigh(:,:)
+  !> Aerotable correction for vl 
+  character(len=5)                      :: aero_table
+  !> Lifting Line elements
+  real(wp), allocatable                 :: normalised_coord_e(:,:), theta_e(:)
   integer                 , allocatable :: i_airfoil_e(:,:)
   character(max_char_len) , allocatable :: airfoil_list(:)
   integer                 , allocatable :: nelem_span_list(:)
   !> Coupling
-  character(len=max_char_len) :: comp_coupling_str
-  character(len=max_char_len) :: comp_coupling_type
+  character(len=max_char_len)           :: comp_coupling_str
+  character(len=max_char_len)           :: comp_coupling_type
   real(wp) :: comp_coupling_node(3)       = 0.0_wp    ! <- Initialization(?)
   real(wp) :: comp_coupling_node_rot(3,3) = 0.0_wp    ! <- Initialization(?)
   logical :: comp_coupling
 #if USE_PRECICE
-  real(wp), allocatable :: c_ref_p(:,:)
-  real(wp), allocatable :: c_ref_c(:,:)
-  real(wp), allocatable :: xac_p(:)
-  real(wp), allocatable :: comp_coupling_nodes(:,:)
-  !real(wp) :: coupling_node_rot(3,3)
-  integer :: points_offset_precice, np_precice, np_precice_tot
-  integer :: comp_ind
-  integer, allocatable :: hinge_ind(:)
-  integer, allocatable :: ind_coupling(:)
-  integer :: n_nodes_coupling_hinges, n_nodes_coupling_hinge_1
+  real(wp), allocatable                 :: c_ref_p(:,:)
+  real(wp), allocatable                 :: c_ref_c(:,:)
+  real(wp), allocatable                 :: xac_p(:)
+  real(wp), allocatable                 :: comp_coupling_nodes(:,:)
+  integer                               :: points_offset_precice, np_precice, np_precice_tot
+  integer                               :: comp_ind
+  integer, allocatable                  :: hinge_ind(:)
+  integer, allocatable                  :: ind_coupling(:)
+  integer                               :: n_nodes_coupling_hinges
+  integer                               :: n_nodes_coupling_hinge_1
 #endif
-  real(wp) :: coupling_node_rot(3,3) = 0.0_wp
+  real(wp)                              :: coupling_node_rot(3,3) = 0.0_wp
   !> Hinges
-  integer :: n_hinges, ih
-  character(len=2) :: hinge_id_str
-  integer(h5loc) :: hloc, hiloc, hloc2
-  ! Parametric elements
-  integer :: par_nelems_span , par_nelems_chor
-  ! trailing edge ------
-  integer , allocatable :: e_te(:,:) , i_te(:,:) , ii_te(:,:)
-  integer , allocatable :: neigh_te(:,:) , o_te(:,:)
-  real(wp), allocatable :: t_te(:,:)
-  real(wp) :: scale_te
-  integer :: ne_te , nn_te
-  ! tmp arrays --------
-  type(t_pot_elem_p) , allocatable :: e_te_tmp(:,:)
-  integer, allocatable  :: i_te_tmp(:,:) , ii_te_tmp(:,:)
-  integer , allocatable :: neigh_te_tmp(:,:) , o_te_tmp(:,:)
-  real(wp), allocatable :: t_te_tmp(:,:), t_hinged_te_tmp(:,:)
-  integer , allocatable ::t_is_hinged_tmp(:)
-  integer , allocatable :: ref_te_tmp(:)
-  integer , allocatable :: icomp_te_tmp(:)
-  real(wp), allocatable :: scale_te_tmp(:)
-  ! # n. elements and nodes at TE ( of the prev. comps)
-  integer :: ne_te_prev , nn_te_prev
-  real(wp) :: trac, rad
-  logical :: rewrite_geo
-  logical :: is_hinge
-  integer, allocatable :: ind_h(:)
+  integer                               :: n_hinges, ih
+  character(len=2)                      :: hinge_id_str
+  integer(h5loc)                        :: hloc, hiloc, hloc2
+  !> Parametric elements
+  integer                               :: par_nelems_span , par_nelems_chor
+  !> Trailing edge 
+  integer , allocatable                 :: e_te(:,:) , i_te(:,:) , ii_te(:,:)
+  integer , allocatable                 :: neigh_te(:,:) , o_te(:,:)
+  real(wp), allocatable                 :: t_te(:,:)
+  real(wp)                              :: scale_te
+  integer                               :: ne_te , nn_te
+  !> Tmp arrays
+  type(t_pot_elem_p) , allocatable      :: e_te_tmp(:,:)
+  integer, allocatable                  :: i_te_tmp(:,:), ii_te_tmp(:,:)
+  integer , allocatable                 :: neigh_te_tmp(:,:), o_te_tmp(:,:)
+  real(wp), allocatable                 :: t_te_tmp(:,:), t_hinged_te_tmp(:,:)
+  integer , allocatable                 :: t_is_hinged_tmp(:)
+  integer , allocatable                 :: ref_te_tmp(:)
+  integer , allocatable                 :: icomp_te_tmp(:)
+  real(wp), allocatable                 :: scale_te_tmp(:)
+  !> # n. elements and nodes at TE ( of the prev. comps)
+  integer                               :: ne_te_prev , nn_te_prev
+  real(wp)                              :: trac, rad
+  logical                               :: rewrite_geo
+  logical                               :: is_hinge
+  integer, allocatable                  :: ind_h(:)
+  character(len=*), parameter           :: this_sub_name = 'load_components'
 
-  character(len=*), parameter :: this_sub_name = 'load_components'
-
-  !Re-write the geometry only if it is not restarting from a previous run
-  !with the same name
+  !>Re-write the geometry only if it is not restarting from a previous run
+  ! with the same name
   rewrite_geo = .true.
   if(trim(in_file).eq.trim(out_file)) rewrite_geo = .false.
 
@@ -756,12 +752,12 @@ subroutine load_components(geo, in_file, out_file, te)
   call open_hdf5_group(floc,'Components',gloc)
   call read_hdf5(n_comp,'NComponents',gloc)
 
-  ! First it is necessary to count how many actual components will
-  ! be present, including the multiples. Due to pointers pointing to
-  ! allocatables the components array cannot be expanded later
+  !> First it is necessary to count how many actual components will
+  !  be present, including the multiples. Due to pointers pointing to
+  !  allocatables the components array cannot be expanded later
   n_comp_input = n_comp
 
-  do i_comp_input = 1,n_comp_input
+  do i_comp_input = 1, n_comp_input
     write(cname,'(A,I3.3)') 'Comp',i_comp_input
     call open_hdf5_group(gloc,trim(cname),cloc)
     call read_hdf5(ref_tag,'RefTag',cloc)
@@ -789,10 +785,10 @@ subroutine load_components(geo, in_file, out_file, te)
     call close_hdf5_group(cloc)
   enddo
 
-  ! Allocate the components of the right full size
+  !> Allocate the components of the right full size
   allocate(geo%components(n_comp))
 
-  !Open and prepare the output file (if not restarting with the same name)
+  !> Open and prepare the output file (if not restarting with the same name)
   if(rewrite_geo) then
     call open_hdf5_file(trim(out_file),floc_out)
     call new_hdf5_group(floc_out,'Components',gloc_out)
@@ -800,8 +796,6 @@ subroutine load_components(geo, in_file, out_file, te)
   endif
 
   elems_offset = 0
-
-  !TODO check this
   n_comp_write = n_comp
 
 #if USE_PRECICE
@@ -819,23 +813,22 @@ subroutine load_components(geo, in_file, out_file, te)
 
     call read_hdf5(ref_tag,'RefTag',cloc)
 
-    !Look for the reference frame of the component
+    !> Look for the reference frame of the component
     ref_id = -1
     do iref = 0,ubound(geo%refs,1)
       if (trim(geo%refs(iref)%tag) .eq. trim(ref_tag)) then
-        !set id
+        ! set id
         ref_id = iref
       endif
     enddo
-    !if not found the reference
+    !> If not found the reference
     if (ref_id .lt. 0) then
       write(msg,'(A,I2,A,A,A)') 'For component ',i_comp, &
                     ' a reference with tag ',trim(ref_tag),' was not found'
       call error(this_sub_name, this_mod_name, msg)
     endif
 
-
-    !Check if it is a multiple reference
+    !> Check if it is a multiple reference
     mult = .false.
     n_mult = 1
     mult = geo%refs(ref_id)%multiple
@@ -856,18 +849,18 @@ subroutine load_components(geo, in_file, out_file, te)
 
     if ( trim(comp_coupling_str) .eq. 'true' ) then
       if ( ( comp_el_type(1:1) .ne. 'l' ) .and. &
-           ( trim(comp_coupling_type) .eq. 'll' ) ) then
+            ( trim(comp_coupling_type) .eq. 'll' ) ) then
         call error (this_sub_name, this_mod_name, &
-           ' Coupled = T and CouplingType = ll for component <'//trim(comp_name)// &
-           '>, but it is not a LL element. So far, coupling is implemented &
-             &for lifting line elements only. Stop'//nl)
+            ' Coupled = T and CouplingType = ll for component <'//trim(comp_name)// &
+            '>, but it is not a LL element. So far, coupling is implemented &
+            &for lifting line elements only. Stop'//nl)
       end if
     end if
 #else
     if ( trim(comp_coupling_str) .eq. 'true' ) then
       call error (this_sub_name, this_mod_name, &
-         ' Coupled = T for component'//trim(comp_name)// &
-         ', but no coupled simulation is expected, since dust &
+          ' Coupled = T for component'//trim(comp_name)// &
+          ', but no coupled simulation is expected, since dust &
           &has been compiled without #USE_PRECICE option. Stop'//nl)
     endif
 #endif
@@ -876,8 +869,8 @@ subroutine load_components(geo, in_file, out_file, te)
     !> Multiple component and Coupling
     if ( mult .and. comp_coupling ) then
       call error (this_sub_name, this_mod_name, &
-         ' Coupled = T for "Muliple" component'//trim(comp_name)// &
-         ', but this is not allowed (at least so far). Stop'//nl)
+          ' Coupled = T for "Muliple" component'//trim(comp_name)// &
+          ', but this is not allowed (at least so far). Stop'//nl)
     end if
 
     !> Hinges
@@ -887,32 +880,32 @@ subroutine load_components(geo, in_file, out_file, te)
     !> Multiple component and Hinges
     if ( mult .and. ( n_hinges .gt. 0 ) ) then
       call error (this_sub_name, this_mod_name, &
-         ' n_hinges .gt. 0 for "Multiple" component'//trim(comp_name)// &
-         ', but this is not allowed (so far, at least). Stop'//nl)
+          ' n_hinges .gt. 0 for "Multiple" component'//trim(comp_name)// &
+          ', but this is not allowed (so far, at least). Stop'//nl)
     end if
 
     if(mult) then
       n_mult = geo%refs(ref_id)%n_mult
     endif
 
-    !cycle on all the possible multiple references, if it is not multiple
-    !it will be passed just once
-    !TODO: consider wrapping in another subroutine
+    !> Cycle on all the possible multiple references, if it is not multiple
+    !  it will be passed just once
+    !  TODO: consider wrapping in another subroutine
     do i_mult = 1,n_mult
       ref_tag_m = ref_tag
-      !set the component id
+      !> set the component id
       geo%components(i_comp)%comp_id = i_comp
       if(mult)  then
-        !look again for the multiple reference
+        !> look again for the multiple reference
         write(ref_tag_m,'(A,I2.2)') trim(ref_tag)//'__',i_mult
         ref_id = -1
         do iref = 0,ubound(geo%refs,1)
           if (trim(geo%refs(iref)%tag) .eq. trim(ref_tag_m)) then
-            !set id
+            !> set id
             ref_id = iref
           endif
         enddo
-        !if not found the reference
+        !> If not found the reference
         if (ref_id .lt. 0) then
           write(msg,'(A,I2,A,A,A)') 'For component ',i_comp, &
                       ' a reference with tag ',trim(ref_tag_m),' was not found'
@@ -961,7 +954,7 @@ subroutine load_components(geo, in_file, out_file, te)
       call read_hdf5_al(rr   ,'rr'   ,geo_loc)
       call read_hdf5_al(neigh,'neigh',geo_loc)
 
-      ! element-specific reads
+      !> element-specific reads
       if ( comp_el_type(1:1) .eq. 'l' ) then
 
         call read_hdf5_al(airfoil_list      ,'airfoil_list'      ,geo_loc)
@@ -988,6 +981,7 @@ subroutine load_components(geo, in_file, out_file, te)
         geo%components(i_comp)%theta_e = theta_e
 
       elseif (comp_el_type(1:1) .eq. 'v') then
+        
         !> Additional fields for vl corrections 
         call read_hdf5(aero_table,  'aero_table',  geo_loc)
 
@@ -1017,8 +1011,7 @@ subroutine load_components(geo, in_file, out_file, te)
         call read_hdf5(rad,'Radius',cloc)
       end if
 
-
-      !> Hinges ----------------------------------------------------------------
+      !> Hinges 
       geo%components(i_comp)%n_hinges = n_hinges
       allocate( geo%components(i_comp)%hinge(n_hinges) )
       do ih = 1, n_hinges
@@ -1027,7 +1020,7 @@ subroutine load_components(geo, in_file, out_file, te)
         write(hinge_id_str,'(I2.2)') ih
         call open_hdf5_group(hloc, 'Hinge_'//hinge_id_str, hiloc)
 
-        !> read input and fill component%hinge fields
+        !> Read input and fill component%hinge fields
         call read_hdf5( geo%components(i_comp)%hinge(ih)%nodes_input, 'Nodes_Input', hiloc)
         call read_hdf5( geo%components(i_comp)%hinge(ih)%offset, 'Offset', hiloc)
         call read_hdf5( geo%components(i_comp)%hinge(ih)%span_blending, 'Spanwise_Blending', hiloc)
@@ -1064,7 +1057,7 @@ subroutine load_components(geo, in_file, out_file, te)
         call initialize_hinge_config( geo%components(i_comp)%hinge(ih)%act , &
                                       geo%components(i_comp)%hinge(ih) )
 
-        ! Allocate and initialize hinge node coords in the actual configuration
+        !> Allocate and initialize hinge node coords in the actual configuration
         allocate( geo%components(i_comp)%hinge(ih)%act%rr( &
                 3,geo%components(i_comp)%hinge(ih)%n_nodes ) )
 
@@ -1073,29 +1066,23 @@ subroutine load_components(geo, in_file, out_file, te)
                                       geo%components(i_comp)%hinge(ih)%ref%rr
         !> Build hinge connectivity and weights, for grid nodes
         call geo%components(i_comp)%hinge(ih)%build_connectivity( rr, coupling_node_rot )
-        ! and for cell centers
+        !> and for cell centers
         call geo%components(i_comp)%hinge(ih)%build_connectivity_cen( rr, ee, coupling_node_rot)
-
-        !> build_connectivity_hin() below, around l.1200 for 'rbf' coupling
-        ! if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'coupling' ) then
-        !   ! and between hinge nodes and other structural nodes
-        !   call geo%components(i_comp)%hinge(ih)%build_connectivity_hin( rr )
-        ! end if
 
       end do
 
 #if USE_PRECICE
-      !> PreCICE coupling ------------------------------------------------------
+      !> PreCICE coupling 
       if ( trim(comp_coupling_str) .eq. 'true' ) then
 
-        if ( ( trim(comp_coupling_type) .eq. 'll' ) .or. &
-             ( trim(comp_coupling_type) .eq. 'rigid' ) ) then
+        if (( trim(comp_coupling_type) .eq. 'll' ) .or. &
+            ( trim(comp_coupling_type) .eq. 'rigid' ) ) then
           call read_hdf5_al(c_ref_p, 'c_ref_p', geo_loc)
           call read_hdf5_al(c_ref_c, 'c_ref_c', geo_loc)
           allocate(geo%components(i_comp)%c_ref_p( size(c_ref_p,1) , &
-                                                   size(c_ref_p,2) ) )
+                                                    size(c_ref_p,2) ) )
           allocate(geo%components(i_comp)%c_ref_c( size(c_ref_c,1) , &
-                                                   size(c_ref_c,2) ) )
+                                                    size(c_ref_c,2) ) )
           geo%components(i_comp)%c_ref_p = c_ref_p
           geo%components(i_comp)%c_ref_c = c_ref_c
 
@@ -1106,27 +1093,21 @@ subroutine load_components(geo, in_file, out_file, te)
           end if
           !> === PreCICE connectivity for LL ===
           if ( trim(comp_coupling_type) .eq. 'll' ) then
-            ! For ll/beam coupling, only LE nodes are coupled with structural
-            ! nodes, while each TE node follows its LE node with a rigid motion
+            !> For ll/beam coupling, only LE nodes are coupled with structural
+            !  nodes, while each TE node follows its LE node with a rigid motion
             np_precice = size(rr,2)/2
           elseif ( trim(comp_coupling_type) .eq. 'rigid' ) then
-            ! For rigid coupling, the motion of all the nodes of the components
-            ! is defined through the motion of the coupling_node
+            !> For rigid coupling, the motion of all the nodes of the components
+            !  is defined through the motion of the coupling_node
             np_precice = 1
           end if
           !> Allocate and fill i_points_precice array containing the
-          ! connectivity between dust with PreCICE nodes
+          !  connectivity between dust with PreCICE nodes
           allocate(geo%components(i_comp)%i_points_precice( np_precice ))
           geo%components(i_comp)%i_points_precice = &
                           (/((i3),i3=points_offset_precice+1, &
                                       points_offset_precice+np_precice)/)
           points_offset_precice = points_offset_precice + np_precice
-
-          !> allocate dummy rbf structure
-          ! *** to do *** cleaner implementation of different kinds of coupling
-          ! allocate(geo%components(i_comp)%rbf%nodes(0,0))
-          ! allocate(geo%components(i_comp)%rbf%ind  (0,0))
-          ! allocate(geo%components(i_comp)%rbf%wei  (0,0))
 
         elseif ( trim(comp_coupling_type) .eq. 'rbf' ) then
 
@@ -1210,7 +1191,6 @@ subroutine load_components(geo, in_file, out_file, te)
           end if
         end do  
 
-
           do ih = 1, n_hinges
             if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'coupling' ) then
 
@@ -1222,9 +1202,7 @@ subroutine load_components(geo, in_file, out_file, te)
 
               !> Connectivity between hinge nodes and other structural nodes
               call geo%components(i_comp)%hinge(ih)%build_connectivity_hin( &
-                  comp_coupling_nodes, ind_h) !&
-                  !geo%components(i_comp)%hinge(ih)%i_points_precice - points_offset_precice)
-
+                  comp_coupling_nodes, ind_h) 
             end if
           end do
 
@@ -1237,7 +1215,7 @@ subroutine load_components(geo, in_file, out_file, te)
           allocate(geo%components(i_comp)%c_ref_c(0,0))
           allocate(geo%components(i_comp)%c_ref_p(0,0))
 
-          deallocate(ind_coupling, hinge_ind, ind_h)  !FIXME SIGABRT: Process abort signal.
+          deallocate(ind_coupling, hinge_ind, ind_h)  
 
         endif
       else
@@ -1247,8 +1225,8 @@ subroutine load_components(geo, in_file, out_file, te)
 #endif
 
 
-      ! for PARAMETRIC elements only:
-      ! parametric_nelems_span , parametric_nelems_chor
+      !> For PARAMETRIC elements only:
+      !  parametric_nelems_span , parametric_nelems_chor
       if ( trim(comp_input) .eq. 'parametric' ) then
         call read_hdf5(par_nelems_span,'parametric_nelems_span',geo_loc)
         call read_hdf5(par_nelems_chor,'parametric_nelems_chor',geo_loc)
@@ -1264,12 +1242,11 @@ subroutine load_components(geo, in_file, out_file, te)
         call open_hdf5_group(cloc,'Trailing_Edge',te_loc)
         call read_hdf5_al(    e_te,    'e_te',te_loc)
         call read_hdf5_al(    i_te,    'i_te',te_loc)
-        !call read_hdf5_al(   rr_te,   'rr_te',te_loc)
         call read_hdf5_al(   ii_te,   'ii_te',te_loc)
         call read_hdf5_al(neigh_te,'neigh_te',te_loc)
         call read_hdf5_al(    o_te,    'o_te',te_loc)
         call read_hdf5_al(    t_te,    't_te',te_loc)
-        !call read_hdf5_al(  ref_te,  'ref_te',te_loc)
+      
         if(check_dset_hdf5('scale_te',te_loc)) then
           call read_hdf5(scale_te, 'scale_te',te_loc)
         else
@@ -1278,12 +1255,12 @@ subroutine load_components(geo, in_file, out_file, te)
         call close_hdf5_group(te_loc)
       else
         allocate(e_te(0,0), i_te(2,0), ii_te(2,0), neigh_te(2,0), o_te(2,0),&
-                 t_te(3,0))
+                  t_te(3,0))
       endif
-      !Re-write all that was read in the new output file (cannot just copy
-      !the read file since the components order will be changed when emplying
-      !the multiple components). If it is restarting with the same name
-      !avoid write
+      ! Re-write all that was read in the new output file (cannot just copy
+      ! the read file since the components order will be changed when emplying
+      ! the multiple components). If it is restarting with the same name
+      ! avoid write
 
       write(cname_write,'(A,I3.3)') 'Comp',geo%components(i_comp)%comp_id
       if(rewrite_geo) then
@@ -1294,7 +1271,7 @@ subroutine load_components(geo, in_file, out_file, te)
         call write_hdf5(trim(geo%components(i_comp)%comp_name), &
                                                             'CompName',cloc2)
         call write_hdf5(trim(geo%components(i_comp)%comp_input),&
-                                                           'CompInput',cloc2)
+                                                            'CompInput',cloc2)
         if ( geo%components(i_comp)%coupling ) then
           call write_hdf5('true','Coupled',cloc2)
           call write_hdf5(trim(geo%components(i_comp)%coupling_type), &
@@ -1337,14 +1314,14 @@ subroutine load_components(geo, in_file, out_file, te)
         endif
 
         if ( trim(comp_input) .eq. 'parametric' ) then
-          !write HDF5 fields
+          !> Write HDF5 fields
           call write_hdf5(par_nelems_span,'parametric_nelems_span',geo_loc)
           call write_hdf5(par_nelems_chor,'parametric_nelems_chor',geo_loc)
         end if
 
         call close_hdf5_group(geo_loc)
 
-        !> Hinges -------------------------------------------------------------
+        !> Hinges
         call new_hdf5_group(cloc2, 'Hinges', hloc2)
         call write_hdf5(n_hinges, 'n_hinges', hloc2)
 
@@ -1353,32 +1330,30 @@ subroutine load_components(geo, in_file, out_file, te)
           write(hinge_id_str,'(I2.2)') ih
           call new_hdf5_group(hloc2, 'Hinge_'//hinge_id_str, hiloc)
 
-          !> read input and fill component%hinge fields
+          !> Read input and fill component%hinge fields
           call write_hdf5( geo%components(i_comp)%hinge(ih)%nodes_input, &
                                                             'Nodes_Input', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%offset, &
                                                             'Offset', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%span_blending, &
-                                                 'Spanwise_Blending', hiloc)
+                                                  'Spanwise_Blending', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%ref_dir, &
-                                                           'Ref_Dir', hiloc)
+                                                            'Ref_Dir', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%ref%rr, 'rr', hiloc)
 
           call write_hdf5( geo%components(i_comp)%hinge(ih)%input_type, &
-                                               'Hinge_Rotation_Input'    , hiloc)
+                                                'Hinge_Rotation_Input'    , hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%f_ampl , &
-                                               'Hinge_Rotation_Amplitude', hiloc)
+                                                'Hinge_Rotation_Amplitude', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%f_omega, &
-                                                   'Hinge_Rotation_Omega', hiloc)
+                                                'Hinge_Rotation_Omega', hiloc)
           call write_hdf5( geo%components(i_comp)%hinge(ih)%f_phase, &
-                                                   'Hinge_Rotation_Phase', hiloc)
+                                                'Hinge_Rotation_Phase', hiloc)
           call close_hdf5_group(hiloc)
 
         end do
 
         call close_hdf5_group(hloc2)
-
-        !> Hinges -------------------------------------------------------------
 
         if( comp_el_type(1:1) .eq. 'p' .or. &
             comp_el_type(1:1) .eq. 'v' .or. &
@@ -1399,51 +1374,50 @@ subroutine load_components(geo, in_file, out_file, te)
 
       ! ======= CREATING ELEMENTS ======
 
-      ! --- treat the points ---
+      !> Treat the points 
       if(allocated(geo%points)) then
         points_offset = size(geo%points,2)
       else
         points_offset = 0
       endif
 
-      !store the read points into the local points
+      !> store the read points into the local points
       allocate(geo%components(i_comp)%loc_points(3,size(rr,2)))
       geo%components(i_comp)%loc_points = rr
 
 
-      !Now for the moments the points are stored here without moving them,
-      !will be moved later, consider not storing them here at all
+      !> Now for the moments the points are stored here without moving them,
+      !  will be moved later, consider not storing them here at all
       allocate(points_tmp(3,size(rr,2)+points_offset))
       if (points_offset .gt. 0) points_tmp(:,1:points_offset) = geo%points
       points_tmp(:,points_offset+1:points_offset+size(rr,2)) = rr
       call move_alloc(points_tmp, geo%points)
       allocate(geo%components(i_comp)%i_points(size(rr,2)))
       geo%components(i_comp)%i_points = &
-                         (/((i3),i3=points_offset+1,points_offset+size(rr,2))/)
+                        (/((i3),i3=points_offset+1,points_offset+size(rr,2))/)
 
 
-      ! --- treat the elements ---
-
+      !> Treat the elements 
       !allocate the elements of the component of the right kind
       geo%components(i_comp)%nelems = size(ee,2)
       select case(trim(geo%components(i_comp)%comp_el_type))
-       case('p')
-        allocate(t_surfpan::geo%components(i_comp)%el(size(ee,2)))
-       case('v')
-        allocate(t_vortlatt::geo%components(i_comp)%el(size(ee,2)))
-       case('l')
-        allocate(t_liftlin::geo%components(i_comp)%el(size(ee,2)))
-       case('a')
-        allocate(t_actdisk::geo%components(i_comp)%el(size(ee,2)))
-       case default
-        call error(this_sub_name, this_mod_name, &
-          'Unknown type of element: '//geo%components(i_comp)%comp_el_type)
+        case('p')
+          allocate(t_surfpan::geo%components(i_comp)%el(size(ee,2)))
+        case('v')
+          allocate(t_vortlatt::geo%components(i_comp)%el(size(ee,2)))
+        case('l')
+          allocate(t_liftlin::geo%components(i_comp)%el(size(ee,2)))
+        case('a')
+          allocate(t_actdisk::geo%components(i_comp)%el(size(ee,2)))
+        case default
+          call error(this_sub_name, this_mod_name, &
+            'Unknown type of element: '//geo%components(i_comp)%comp_el_type)
       end select
 
-      !fill (some) of the elements fields
+      !> fill (some) of the elements fields
       do i2=1,size(ee,2)
 
-        !vertices
+        !> vertices
         n_vert = count(ee(:,i2).ne.0)
         allocate(geo%components(i_comp)%el(i2)%i_ver(n_vert))
         allocate(geo%components(i_comp)%el(i2)%neigh(n_vert))
@@ -1455,12 +1429,12 @@ subroutine load_components(geo, in_file, out_file, te)
             geo%components(i_comp)%el(i2)%neigh(i3)%p => &
                                     geo%components(i_comp)%el(neigh(i3,i2))
           else
-            ! do nothing, keep the neighbour pointer not associated
+            !> Do nothing, keep the neighbour pointer not associated
             geo%components(i_comp)%el(i2)%neigh(i3)%p => null()
           end if
         end do
 
-        !motion
+        !> Motion
         geo%components(i_comp)%el(i2)%moving = geo%components(i_comp)%moving
 
       enddo
@@ -1470,9 +1444,8 @@ subroutine load_components(geo, in_file, out_file, te)
                                   geo%components(i_comp)%nSurfPan = size(ee,2)
       if(comp_el_type(1:1) .eq. 'v') &
                                   geo%components(i_comp)%nVortRin = size(ee,2)
-      ! TODO: add nLiftLin field ???
 
-      !If it is an actuator disk read the traction
+      !> If it is an actuator disk read the traction
       if(geo%components(i_comp)%comp_el_type(1:1) .eq. 'a') then
         select type (el=>geo%components(i_comp)%el)
         type is(t_actdisk)
@@ -1483,9 +1456,7 @@ subroutine load_components(geo, in_file, out_file, te)
         end select
       endif
 
-
-
-      ! Trailing Edge ------------
+      !> Trailing Edge 
       ne_te = 0; nn_te=0
       if(allocated(e_te)) ne_te = size(e_te,2)
       if(allocated(i_te)) nn_te = size(i_te,2)
@@ -1525,10 +1496,10 @@ subroutine load_components(geo, in_file, out_file, te)
           e_te_tmp(1,size(te%e,2)+i1)%p => null()
           e_te_tmp(2,size(te%e,2)+i1)%p => null()
           e_te_tmp(1,size(te%e,2)+i1)%p  => &
-                                       geo%components(i_comp)%el(e_te(1,i1))
+                                      geo%components(i_comp)%el(e_te(1,i1))
           if(e_te(2,i1) .gt. 0) then
             e_te_tmp(2,size(te%e,2)+i1)%p  => &
-                                       geo%components(i_comp)%el(e_te(2,i1))
+                                      geo%components(i_comp)%el(e_te(2,i1))
           endif
         enddo
         call move_alloc(e_te_tmp,te%e)
@@ -1537,10 +1508,7 @@ subroutine load_components(geo, in_file, out_file, te)
         i_te_tmp(:,             1:size(te%i,2)    ) = te%i
         i_te_tmp(:,size(te%i,2)+1:size(i_te_tmp,2)) = i_te + points_offset
         call move_alloc(i_te_tmp,te%i)
-        !allocate(rr_te_tmp(3,size(te%rr,2)+nn_te))
-        !rr_te_tmp(:,              1:size(te%rr,2)    ) = te%rr
-        !rr_te_tmp(:,size(te%rr,2)+1:size(rr_te_tmp,2)) = rr_te
-        !call move_alloc(rr_te_tmp,te%rr)
+      
         allocate(ii_te_tmp(2,size(te%ii,2)+ne_te))
         ii_te_tmp(:,              1:size(te%ii,2)    ) = te%ii
         ii_te_tmp(:,size(te%ii,2)+1:size(ii_te_tmp,2)) = ii_te + nn_te_prev
@@ -1586,10 +1554,9 @@ subroutine load_components(geo, in_file, out_file, te)
         allocate( scale_te_tmp(size(te%scaling)+nn_te))
         scale_te_tmp(1:size(te%scaling )    ) = te%scaling
         scale_te_tmp(size(te%scaling )+1:size( scale_te_tmp)) = &
-                                       scale_te*sim_param%first_panel_scaling
+                                        scale_te*sim_param%first_panel_scaling
         call move_alloc(scale_te_tmp,te%scaling )
       end if
-
 
       ! 2018-07-5. Deassociate neighboring elements through the TE
       if(trim(geo%components(i_comp)%comp_el_type) .eq. 'p') then
@@ -1608,13 +1575,11 @@ subroutine load_components(geo, in_file, out_file, te)
       endif
 
       deallocate(e_te, i_te, ii_te, neigh_te, o_te, t_te)
-      !:::::::::::::::::::::::::::::::::::::::::::::::::::
 
-
-      ! Update elems_offset for the next component
+      !> Update elems_offset for the next component
       elems_offset = elems_offset + size(ee,2)
 
-      !cleanup
+      !> Cleanup
       deallocate(ee,rr,neigh)
       i_comp = i_comp + 1
     enddo !i_mult
@@ -1624,8 +1589,8 @@ subroutine load_components(geo, in_file, out_file, te)
 
   enddo !i_comp
 
-  !update the total number of components
-  !call write_hdf5(i_comp-1,'NComponents',gloc)
+  !> Update the total number of components
+  !  call write_hdf5(i_comp-1,'NComponents',gloc)
   call close_hdf5_group(gloc)
   call close_hdf5_file(floc)
   if(rewrite_geo) then
@@ -1633,7 +1598,7 @@ subroutine load_components(geo, in_file, out_file, te)
     call close_hdf5_file(floc_out)
   endif
 
-  ! define comp_id for all the elems
+  !> Define comp_id for all the elems
   do i_comp = 1 , size(geo%components)
     do i1 = 1 , size(geo%components(i_comp)%el)
       geo%components(i_comp)%el(i1)%comp_id = i_comp
@@ -1650,15 +1615,13 @@ end subroutine load_components
 !----------------------------------------------------------------------
 
 subroutine import_aero_tab(geo,coeff)
-  type(t_geo), intent(inout), target :: geo
+  type(t_geo), intent(inout), target             :: geo
   type(t_aero_tab) , allocatable , intent(inout) :: coeff(:)
-
-  integer :: n_tmp , n_tmp2
-  character(len=max_char_len) , allocatable :: list_tmp(:)
-  character(len=max_char_len) , allocatable :: list_tmp_tmp(:)
-  integer , allocatable :: i_airfoil_e_tmp (:,:)
-
-  integer :: i_c, n_c, i_a, n_a, i_l
+  integer                                        :: n_tmp , n_tmp2
+  character(len=max_char_len) , allocatable      :: list_tmp(:)
+  character(len=max_char_len) , allocatable      :: list_tmp_tmp(:)
+  integer , allocatable                          :: i_airfoil_e_tmp (:,:)
+  integer                                        :: i_c, n_c, i_a, n_a, i_l
 
   n_tmp = 30
   allocate(list_tmp(n_tmp))  
@@ -1666,8 +1629,7 @@ subroutine import_aero_tab(geo,coeff)
   ! Count # of different airfoil
   n_c = size(geo%components)
   n_a = 0
-  do i_c = 1,n_c
-
+  do i_c = 1, n_c
     if ( geo%components(i_c)%comp_el_type .eq. 'l' .or. &
         (geo%components(i_c)%comp_el_type .eq. 'v' .and. &
         geo%components(i_c)%aero_correction .eq. 'true')) then 
@@ -1699,7 +1661,7 @@ subroutine import_aero_tab(geo,coeff)
           list_tmp(n_a) = geo%components(i_c)%airfoil_list(i_a)
 
         else
-          ! airfoil already used: find the element and replace the global index
+          !> Airfoil already used: find the element and replace the global index
           do i_l = 1 , n_a
             if ( geo%components(i_c)%airfoil_list(i_a) .eq. list_tmp(i_l) ) exit
           end do
@@ -1707,7 +1669,6 @@ subroutine import_aero_tab(geo,coeff)
           where (geo%components(i_c)%i_airfoil_e .eq. i_a) i_airfoil_e_tmp = i_l
 
         end if
-
 
       end do
 
@@ -1719,7 +1680,7 @@ subroutine import_aero_tab(geo,coeff)
 
   end do
 
-  ! Read tables and fill coeff structure
+  !> Read tables and fill coeff structure
   allocate(coeff(n_a))
   do i_a = 1 , n_a
     call read_c81_table( list_tmp(i_a) , coeff(i_a) )
@@ -1731,31 +1692,31 @@ end subroutine import_aero_tab
 !----------------------------------------------------------------------
 
 !> Prepare the geometry allocating all the relevant fields for each
-!! kind of element
+!  kind of element
 subroutine prepare_geometry(geo)
   type(t_geo), intent(inout), target :: geo
-
-  integer :: i_comp, ie
-  integer :: nsides
-  class(c_pot_elem), pointer :: elem
-  character(len=*), parameter :: this_sub_name = 'prepare_geometry'
+  integer                            :: i_comp, ie
+  integer                            :: nsides
+  class(c_pot_elem), pointer         :: elem
+  character(len=*), parameter        :: this_sub_name = 'prepare_geometry'
 
   do i_comp = 1,size(geo%components)
 
     do ie = 1,size(geo%components(i_comp)%el)
+      
       elem => geo%components(i_comp)%el(ie)
 
       nsides = size(elem%i_ver)
 
-      !Fields common to each element
+      !> Fields common to each element
       allocate(elem%ver(3,nsides))
       allocate(elem%edge_vec(3,nsides))
       allocate(elem%edge_len(nsides))
       allocate(elem%edge_uni(3,nsides))
 
-      !type-specific fields
+      !> Type-specific fields
       select type(elem)
-        !Surface panel
+        !> Surface panel
         class is(t_surfpan)
           allocate(elem%verp(3,nsides))
           allocate(elem%cosTi(nsides))
@@ -1771,9 +1732,16 @@ subroutine prepare_geometry(geo)
           elem%i_airfoil =  geo%components(i_comp)%i_airfoil_e(:,ie)
           elem%twist     =  geo%components(i_comp)%theta_e(ie)
         class is(t_vortlatt)
-          !elem%csi_cen = 0.5_wp * &
-          !                sum(geo%components(i_comp)%normalised_coord_e(:,ie))
-          !elem%i_airfoil =  geo%components(i_comp)%i_airfoil_e(:,ie)
+
+          !if (trim(geo%components(i_comp)%aero_correction) .eq. 'true') then
+          !  !write(*,*) 'ie', ie
+          !  !elem%csi_cen = 0.5_wp * &
+          !  !            sum(geo%components(i_comp)%normalised_coord_e(:,ie))
+          !  !elem%i_airfoil =  geo%components(i_comp)%i_airfoil_e(:,ie)
+          !  !write(*,*) 'elem%csi_cen', elem%csi_cen
+          !  !write(*,*) 'elem%i_airfoil', elem%i_airfoil
+          !
+          !endif
           
         class is(t_actdisk)
 
@@ -1781,13 +1749,12 @@ subroutine prepare_geometry(geo)
           call error(this_sub_name, this_mod_name, 'Unknown element type')
       end select
 
-     !> Position and velocity increment, due to hinge motion
-     elem%dcen_h     = 0.0_wp
-     elem%dcen_h_old = 0.0_wp
-     elem%dvel_h     = 0.0_wp
-
-   enddo
- enddo
+      !> Position and velocity increment, due to hinge motion
+      elem%dcen_h     = 0.0_wp
+      elem%dcen_h_old = 0.0_wp
+      elem%dvel_h     = 0.0_wp
+    enddo
+  enddo
 
 end subroutine prepare_geometry
 
@@ -1798,51 +1765,40 @@ end subroutine prepare_geometry
 !! The subroutine calculates all the relevant geometrical quantities of a
 !! panel element (vortex ring or surface panel)
 subroutine calc_geo_data_pan(elem,vert)
- class(c_pot_elem), intent(inout) :: elem
- real(wp), intent(in) :: vert(:,:)
-
- integer :: nsides, is
- real(wp):: nor(3), tanl(3)
+  class(c_pot_elem), intent(inout) :: elem
+  real(wp), intent(in)             :: vert(:,:)
+  integer                          :: nsides, is
+  real(wp)                         :: nor(3), tanl(3)
 
   nsides = size(vert,2)
 
   elem%n_ver = nsides
 
-  ! vertices
+  !> Vertices
   elem%ver = vert
 
-  ! center
+  !> Center
   elem%cen =  sum ( vert,2 ) / real(nsides,wp)
-  !write(*,*) 'elem%cen da mod_geo: ', elem%cen
-
-
-  ! unit normal and area
+  
+  !> Unit normal and area
   if ( nsides .eq. 4 ) then
-    nor = cross( vert(:,3) - vert(:,1) , &
-                 vert(:,4) - vert(:,2)     )
+    nor = cross(vert(:,3) - vert(:,1) , &
+                vert(:,4) - vert(:,2)     )
   else if ( nSides .eq. 3 ) then
-    nor = cross( vert(:,3) - vert(:,2) , &
-                 vert(:,1) - vert(:,2)     )
+    nor = cross(vert(:,3) - vert(:,2) , &
+                vert(:,1) - vert(:,2)     )
   end if
 
   elem%area = 0.5_wp * norm2(nor)
   elem%nor = nor / norm2(nor)
 
-  ! local tangent unit vector as in PANAIR
+  !> Local tangent unit vector as in PANAIR
   tanl = 0.5_wp * ( vert(:,nsides) + vert(:,1) ) - elem%cen
 
   elem%tang(:,1) = tanl / norm2(tanl)
   elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
 
-! >>>>> USELESS LOOP: did we forget something?? Realised on 2018.11.14
-!  select type(elem)
-!  type is(t_surfpan)
-!  do is = 1 , nsides
-!  end do
-!  end select
-! <<<<< USELESS LOOP: did we forget something??
-
-  ! vector connecting two consecutive vertices:
+  !> Vector connecting two consecutive vertices:
   ! edge_vec(:,1) =  ver(:,2) - ver(:,1)
   if ( nsides .eq. 3 ) then
     do is = 1 , nsides
@@ -1854,68 +1810,64 @@ subroutine calc_geo_data_pan(elem,vert)
     end do
   end if
 
-  ! edge: edge_len(:)
+  !> Edge: edge_len(:)
   do is = 1 , nsides
     elem%edge_len(is) = norm2(elem%edge_vec(:,is))
   end do
 
-  ! unit vector
+  !> Unit vector
   do is = 1 , nSides
     elem%edge_uni(:,is) = elem%edge_vec(:,is) / elem%edge_len(is)
   end do
 
-  !surface panels own fields
+  !> Surface panels own fields
   select type(elem)
   type is(t_surfpan)
     do is = 1 , nsides
-      ! cosTi , sinTi
+      !> cosTi , sinTi
       elem%cosTi(is) = sum( elem%edge_uni(:,is) * elem%tang(:,1) )
       elem%sinTi(is) = sum( elem%edge_uni(:,is) * elem%tang(:,2) )
-      ! projection of the vertices on the mean plane
+      !> Projection of the vertices on the mean plane
       elem%verp(:,is) = vert(:,is) - elem%nor * &
                       sum( (vert(:,is) - elem%cen ) * elem%nor )
     end do
   end select
 
-  ! initialise %dforce
+  !> Initialise %dforce
   elem%dforce = 0.0_wp
 
-  ! initialise %dmom
+  !> Initialise %dmom
   elem%dmom   = 0.0_wp
-
-
 
 end subroutine calc_geo_data_pan
 
-!----------------------------------------------------------------------
 
 !> Calculate the geometrical quantities of a lifting line element
 !!
 !! The subroutine calculates all the relevant geometrical quantities of a
 !! lifting line element
 subroutine calc_geo_data_ll(elem,vert)
- class(c_pot_elem), intent(inout) :: elem
- real(wp), intent(in) :: vert(:,:)
-
- integer :: is, nsides
- real(wp):: nor(3), tanl(3)
+  class(c_pot_elem), intent(inout) :: elem
+  real(wp), intent(in) :: vert(:,:)
+  integer :: is, nsides
+  real(wp):: nor(3), tanl(3)
 
   nsides = size(vert,2)
 
   elem%n_ver = nsides
 
-  ! vertices
+  !> Vertices
   elem%ver = vert
 
-  ! center, for the lifting line is the mid-point
+  !> Center, for the lifting line is the mid-point
   elem%cen =  sum ( vert(:,1:2),2 ) / 2.0_wp
-  ! unit normal and area
+  !> Unit normal and area
   if ( nsides .eq. 4 ) then
-    nor = cross( vert(:,3) - vert(:,1) , &
-                 vert(:,4) - vert(:,2)     )
+    nor = cross(vert(:,3) - vert(:,1) , &
+                vert(:,4) - vert(:,2)     )
   else if ( nSides .eq. 3 ) then
-    nor = cross( vert(:,3) - vert(:,2) , &
-                 vert(:,1) - vert(:,2)     )
+    nor = cross(vert(:,3) - vert(:,2) , &
+                vert(:,1) - vert(:,2)     )
   end if
 
   elem%area = 0.5_wp * norm2(nor)
@@ -1928,8 +1880,8 @@ subroutine calc_geo_data_ll(elem,vert)
   elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
 
 
-  ! vector connecting two consecutive vertices:
-  ! edge_vec(:,1) =  ver(:,2) - ver(:,1)
+  !> Vector connecting two consecutive vertices:
+  !> edge_vec(:,1) =  ver(:,2) - ver(:,1)
   if ( nsides .eq. 3 ) then
     do is = 1 , nsides
       elem%edge_vec(:,is) = vert(:,next_tri(is)) - vert(:,is)
@@ -1940,12 +1892,12 @@ subroutine calc_geo_data_ll(elem,vert)
     end do
   end if
 
-  ! edge: edge_len(:)
+  !> Edge: edge_len(:)
   do is = 1 , nsides
     elem%edge_len(is) = norm2(elem%edge_vec(:,is))
   end do
 
-  ! unit vector
+  !> Unit vector
   do is = 1 , nSides
     elem%edge_uni(:,is) = elem%edge_vec(:,is) / elem%edge_len(is)
   end do
@@ -1961,36 +1913,34 @@ subroutine calc_geo_data_ll(elem,vert)
   elem%chord = sum(elem%edge_len((/2,4/)))*0.5_wp
   end select
 
-  ! initialise %dforce
+  !> Initialise %dforce
   elem%dforce = 0.0_wp
 
-  ! initialise %dmom
+  !> Initialise %dmom
   elem%dmom   = 0.0_wp
 
 end subroutine calc_geo_data_ll
 
-!----------------------------------------------------------------------
 
 !> Calculate the geometrical quantities of an actuator disk
 !!
 !! The subroutine calculates all the relevant geometrical quantities of an
 !! actuator disk
 subroutine calc_geo_data_ad(elem,vert)
- class(c_pot_elem), intent(inout) :: elem
- real(wp), intent(in) :: vert(:,:)
-
- integer :: nsides, is
- real(wp):: nor(3), tanl(3)
- integer :: nxt
+  class(c_pot_elem), intent(inout)  :: elem
+  real(wp), intent(in)              :: vert(:,:)
+  integer                           :: nsides, is
+  real(wp)                          :: nor(3), tanl(3)
+  integer                           :: nxt
 
   nsides = size(vert,2)
 
   elem%n_ver = nsides
 
-  ! vertices
+  !> Vertices
   elem%ver = vert
 
-  ! center, for the lifting line is the mid-point
+  !> Center, for the lifting line is the mid-point
   elem%cen =  sum ( vert,2 ) / real(nsides,wp)
 
   elem%area = 0.0_wp; elem%nor = 0.0_wp
@@ -2003,66 +1953,61 @@ subroutine calc_geo_data_ad(elem,vert)
   enddo
     elem%nor = elem%nor/real(nsides,wp)
 
-  ! local tangent unit vector: aligned with first node, normal to n
+  !> Local tangent unit vector: aligned with first node, normal to n
   tanl = (vert(:,1)-elem%cen)-sum((vert(:,1)-elem%cen)*elem%nor)*elem%nor
 
   elem%tang(:,1) = tanl / norm2(tanl)
   elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )
 
-  ! vector connecting two consecutive vertices:
+  !> Vector connecting two consecutive vertices:
   do is = 1 , nsides
     nxt = 1+mod(is,nsides)
     elem%edge_vec(:,is) = vert(:,nxt) - vert(:,is)
   end do
 
-  ! edge: edge_len(:)
+  !> Edge: edge_len(:)
   do is = 1 , nsides
     elem%edge_len(is) = norm2(elem%edge_vec(:,is))
   end do
 
-  ! unit vector
+  !> uUnit vector
   do is = 1 , nsides
     elem%edge_uni(:,is) = elem%edge_vec(:,is) / elem%edge_len(is)
   end do
 
-  ! initialise %dforce
+  !> Initialise %dforce
   elem%dforce = 0.0_wp
 
-  ! initialise %dmom
+  !> Initialise %dmom
   elem%dmom   = 0.0_wp
 
 end subroutine calc_geo_data_ad
 
-!----------------------------------------------------------------------
-
 !> Calculate the local velocity on the panels to then enforce the
 !! boundary condition
-!!
 subroutine calc_geo_vel(elem, G, f)
- class(c_pot_elem), intent(inout) :: elem
- real(wp), intent(in) :: f(3), G(3,3)
+  class(c_pot_elem), intent(inout)  :: elem
+  real(wp), intent(in)              :: f(3), G(3,3)
 
   elem%ub = f + matmul(G,elem%cen)
 
 end subroutine calc_geo_vel
 
-!----------------------------------------------------------------------
-
 !> Calculate velocity of a point whose coordinate is rr
 !! boundary condition
 !!
 subroutine calc_node_vel( r, G, f, v)
- real(wp), intent(in) :: r(3)
- real(wp), intent(in) :: f(3), G(3,3)
- real(wp), intent(out):: v(3)
+  real(wp), intent(in)  :: r(3)
+  real(wp), intent(in)  :: f(3), G(3,3)
+  real(wp), intent(out) :: v(3)
 
- v = f + matmul(G,r)
+  v = f + matmul(G,r)
 
 end subroutine calc_node_vel
 
 !----------------------------------------------------------------------
 
-! Updatad node-element connectivity ( ee array )
+!> Updatad node-element connectivity ( ee array )
 ! It is assumed that nodes and elements are sorted as follows
 !
 !  1-----5-----9-----13----17----21   <--- LE
@@ -2079,66 +2024,61 @@ end subroutine calc_node_vel
 !                                , ...
 !                              23,19,20,24
 subroutine create_strip_connectivity(geo)
- type(t_geo),  target, intent(inout) :: geo
-
- real(wp) :: h2
-
- integer :: io_te , io_tip
- integer :: n_el , ie_ind
- integer :: i_comp , i_el
-
- integer :: i_c , i_s , n_s , n_c , i_c2
- character(len=*), parameter :: this_sub_name = 'create_strip_connectivity'
+  type(t_geo),  target, intent(inout)  :: geo
+  real(wp)                             :: h2
+  integer                              :: io_te , io_tip
+  integer                              :: n_el , ie_ind
+  integer                              :: i_comp , i_el
+  integer                              :: i_c , i_s , n_s , n_c , i_c2
+  character(len=*), parameter          :: this_sub_name = 'create_strip_connectivity'
 
 do i_comp = 1 , size(geo%components)
   associate(comp => geo%components(i_comp))
 
-  ! connectivity built for lifting surface only
+  !> Connectivity built for lifting surface only
   if ( ( geo%components(i_comp)%comp_el_type(1:1) .eq. 'v' .or. &
           geo%components(i_comp)%comp_el_type(1:1) .eq. 'l' )  ) then
 
     n_el = size(comp%el)
 
-    ! Some checks added: the first element must be at the LE,
-    ! the last at the TE
+    !> Some checks added: the first element must be at the LE,
+    !  the last at the TE
     if ( associated(comp%el(  1 )%neigh(1)%p)) then
       call error(this_sub_name, this_mod_name, &
                 'First element must be at the LE')
     end if
     if ( associated(comp%el(n_el)%neigh(3)%p) ) then
       call error(this_sub_name, this_mod_name, &
-                 'Last element must be at the TE')
+                'Last element must be at the TE')
     end if
 
-    ! initialisation
+    !> Initialisation
     io_tip = 1 ; io_te = 0 ; n_s = 0
     do i_el = 1 , n_el
+      ie_ind = comp%el(i_el)%id
+      if ( .not. associated(comp%el(i_el)%neigh(1)%p) ) then
+        comp%el(i_el)%stripe_1%p => null()
+        n_s = n_s + 1
+      else
+        comp%el(i_el)%stripe_1%p => comp%el(i_el)%neigh(1)%p
+      end if
 
-     ie_ind = comp%el(i_el)%id
-
-     if ( .not. associated(comp%el(i_el)%neigh(1)%p) ) then
-       comp%el(i_el)%stripe_1%p => null()
-       n_s = n_s + 1
-     else
-       comp%el(i_el)%stripe_1%p => comp%el(i_el)%neigh(1)%p
-     end if
-
-     comp%el(i_el)%dy = sum( cross( comp%el(i_el)%edge_uni(:,2) ,    &
+      comp%el(i_el)%dy = sum( cross( comp%el(i_el)%edge_uni(:,2) ,    &
                                     comp%el(i_el)%edge_vec(:,3)  ) * &
-                             comp%el(i_el)%nor )
+                              comp%el(i_el)%nor )
 
-     h2 = sum( cross( comp%el(i_el)%edge_uni(:,2) ,                        &
+      h2 = sum( cross( comp%el(i_el)%edge_uni(:,2) ,                        &
                       comp%el(i_el)%ver(:,1) - comp%el(i_el)%ver(:,3) ) * &
-               comp%el(i_el)%nor )
+                comp%el(i_el)%nor )
 
-     if ( abs( h2 - comp%el(i_el)%dy ) .gt. 1.0e-4_wp .and. &
+      if ( abs( h2 - comp%el(i_el)%dy ) .gt. 1.0e-4_wp .and. &
           sim_param%debug_level .ge. 7) then
-       call warning(this_sub_name, this_mod_name, 'non parallel stripe edges (rough check)')
-     end if
+        call warning(this_sub_name, this_mod_name, 'non parallel stripe edges (rough check)')
+      end if
 
     end do
 
-    ! allocate and fill comp%strip_elem array
+    !> Allocate and fill comp%strip_elem array
     if ( mod(n_el,n_s) .ne. 0 ) then
       call error(this_sub_name, this_mod_name, ' The number of elements of&
           & a parametric element is not an exact multiple of the number of&
@@ -2171,13 +2111,12 @@ end do
 
 end subroutine create_strip_connectivity
 
-!----------------------------------------------------------------------
 
 function move_points(pp, R, of)  result(rot_pp)
- real(wp), intent(in) :: pp(:,:)
- real(wp), intent(in)    :: R(:,:)
- real(wp), intent(in)    :: of(:)
- real(wp) :: rot_pp(size(pp,1),size(pp,2))
+  real(wp), intent(in)    :: pp(:,:)
+  real(wp), intent(in)    :: R(:,:)
+  real(wp), intent(in)    :: of(:)
+  real(wp)                :: rot_pp(size(pp,1),size(pp,2))
 
   rot_pp = matmul(R,pp)
   rot_pp(1,:) =rot_pp(1,:) + of(1)
@@ -2186,7 +2125,6 @@ function move_points(pp, R, of)  result(rot_pp)
 
 end function move_points
 
-!----------------------------------------------------------------------
 
 !> Update all the geometry
 !!
@@ -2197,147 +2135,145 @@ end function move_points
 !!
 !! Also the velocity of the centerpoint of the elements is calculated
 subroutine update_geometry(geo, te, t, update_static)
- type(t_geo), intent(inout) :: geo
- type(t_tedge), intent(inout) ::te
- real(wp), intent(in) :: t
- logical, intent(in) :: update_static
+  type(t_geo), intent(inout) :: geo
+  type(t_tedge), intent(inout) ::te
+  real(wp), intent(in) :: t
+  logical, intent(in) :: update_static
 
- real(wp), allocatable :: rr_hinge_contig(:,:)
- integer :: i_comp, ie, ih
- 
- !update all the references
- call update_all_references(geo%refs,t)
+  real(wp), allocatable :: rr_hinge_contig(:,:)
+  integer :: i_comp, ie, ih
 
-do i_comp = 1,size(geo%components)
-  associate(comp => geo%components(i_comp))
+  !> Update all the references
+  call update_all_references(geo%refs,t)
 
-    ! Update only rigid components, or update at first timestep
-    ! *** to do *** quite a dirty implementation
-    if ( ( .not. comp%coupling ) .or. update_static ) then
+  do i_comp = 1,size(geo%components)
+    associate(comp => geo%components(i_comp))
 
-      if (comp%moving .or. update_static) then
+      !> Update only rigid components, or update at first timestep
+      ! *** to do *** quite a dirty implementation
+      if ( ( .not. comp%coupling ) .or. update_static ) then
 
-        !> store %nor at previous time step, for moving, used few lines
-        ! below to evaluate unit normal time derivative dn_dt
-        if ( .not. update_static ) then
-          do ie = 1 , size(comp%el)
-            comp%el(ie)%nor_old = comp%el(ie)%nor
-          end do
-        end if
+        if (comp%moving .or. update_static) then
 
-        !> Move points of the component
-        geo%points(:,comp%i_points) = move_points(comp%loc_points, &
-                             geo%refs(comp%ref_id)%R_g, &
-                             geo%refs(comp%ref_id)%of_g)
+          !> store %nor at previous time step, for moving, used few lines
+          ! below to evaluate unit normal time derivative dn_dt
+          if ( .not. update_static ) then
+            do ie = 1 , size(comp%el)
+              comp%el(ie)%nor_old = comp%el(ie)%nor
+            end do
+          end if
 
-        !> Update geometrical data of the elements, after geometry motion
-        do ie = 1,size(comp%el)
-          call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver))
-        enddo
+          !> Move points of the component
+          geo%points(:,comp%i_points) = move_points(comp%loc_points, &
+                                        geo%refs(comp%ref_id)%R_g, &
+                                        geo%refs(comp%ref_id)%of_g)
 
-        !> Unit normal vector time derivative, dn_dt
-        ! set %nor_old = %nor for static elements and first time step,
-        ! this if statement completes the if statement found few lines
-        ! above, avoiding initialization issues (dirty implementation?)
-        if ( update_static ) then
+          !> Update geometrical data of the elements, after geometry motion
           do ie = 1,size(comp%el)
-            comp%el(ie)%nor_old = comp%el(ie)%nor
+            call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver))
+          enddo
+
+          !> Unit normal vector time derivative, dn_dt
+          ! set %nor_old = %nor for static elements and first time step,
+          ! this if statement completes the if statement found few lines
+          ! above, avoiding initialization issues (dirty implementation?)
+          if ( update_static ) then
+            do ie = 1,size(comp%el)
+              comp%el(ie)%nor_old = comp%el(ie)%nor
+            end do
+          end if
+
+          do ie = 1 , size(comp%el)
+            comp%el(ie)%dn_dt = (comp%el(ie)%nor - comp%el(ie)%nor_old)/sim_param % dt
           end do
+
+          !> Calculate the velocity of the centers to assing b.c.
+          do ie = 1,size(comp%el)
+            call calc_geo_vel(comp%el(ie), geo%refs(comp%ref_id)%G_g, &
+                                          geo%refs(comp%ref_id)%f_g)
+          enddo
+
         end if
 
-        do ie = 1 , size(comp%el)
+      elseif ( comp%coupling .or. update_static ) then
+
+        do ie = 1,size(comp%el)
+
           comp%el(ie)%dn_dt = (comp%el(ie)%nor - comp%el(ie)%nor_old)/sim_param % dt
         end do
 
-        !> Calculate the velocity of the centers to assing b.c.
-        do ie = 1,size(comp%el)
-          call calc_geo_vel(comp%el(ie), geo%refs(comp%ref_id)%G_g, &
-                                        geo%refs(comp%ref_id)%f_g)
-        enddo
+      end if  ! if ( .not. comp%coupling )
+
+    !> Hinges
+    !> Get trailing edge direction to be rotated for hinge deflection
+      
+    do ih = 1, comp%n_hinges
+      !> Update:
+      ! - hinge node coordinates, act%rr
+      ! - hinge node orientation (unit vectors h,v,n)
+      ! - hinge rotation angle, theta
+      ! for non-coupled components only (so far)
+      if ( .not. comp%coupling ) then
+
+        !> hinge nodes, points and orientation
+        call comp%hinge(ih)%update_hinge_nodes( geo%refs(comp%ref_id)%R_g, &
+                                                geo%refs(comp%ref_id)%of_g )
+        !> hinge rotation, theta
+        call comp%hinge(ih)%update_theta( t )
+
+        !> Allocating contiguous array to pass to %hinge_deflection procedure
+        allocate(rr_hinge_contig(3,size(comp%i_points)))
+        rr_hinge_contig = geo%points(:, comp%i_points)
+
+        call comp%hinge(ih)%hinge_deflection(comp%i_points, rr_hinge_contig,  t, te%i, te%t_hinged )
+        geo%points(:, comp%i_points) = rr_hinge_contig
+              deallocate(rr_hinge_contig)
+
+      else
+
+        !> Updated in mod_precice/update_elems
 
       end if
 
-    elseif ( comp%coupling .or. update_static ) then
 
+    end do
+
+    ! *** to do ***
+    ! Update surface velocity, considering both hinges with prescribed motion
+    ! and those coupled with the structural components
+    ! *** to do ***
+    if ( comp%n_hinges .gt. 0 ) then
+      !> Then update geometrical data, position and velocity of the elem centers
       do ie = 1,size(comp%el)
 
-        comp%el(ie)%dn_dt = (comp%el(ie)%nor - comp%el(ie)%nor_old)/sim_param % dt
-      end do
+        !> Save dcen_h at previous timestep
+        comp%el(ie)%dcen_h_old = comp%el(ie)%dcen_h
 
-  end if  ! if ( .not. comp%coupling )
+        !> Save the position of the centre, before hinge rotation
+        comp%el(ie)%dcen_h = comp%el(ie)%cen
 
-  !> Hinges -----------------------------------------------------------
+        !> Update new position of the centers, taking into account hinge motions
+        call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver))
 
-  !> Get trailing edge direction to be rotated for hinge deflection
-  
-  do ih = 1, comp%n_hinges
-    !> Update:
-    ! - hinge node coordinates, act%rr
-    ! - hinge node orientation (unit vectors h,v,n)
-    ! - hinge rotation angle, theta
-    ! for non-coupled components only (so far)
-    if ( .not. comp%coupling ) then
+        !> Evaluate dcen_h, delta position due to hinge motion
+        comp%el(ie)%dcen_h = comp%el(ie)%cen - comp%el(ie)%dcen_h
 
-      !> hinge nodes, points and orientation
-      call comp%hinge(ih)%update_hinge_nodes( geo%refs(comp%ref_id)%R_g, &
-                                              geo%refs(comp%ref_id)%of_g )
-      !> hinge rotation, theta
-      call comp%hinge(ih)%update_theta( t )
+        !> Evaluate dvel_h, delta velocity due to hinge motion, with first
+        ! order finite difference
+        comp%el(ie)%dvel_h = ( comp%el(ie)%dcen_h - comp%el(ie)%dcen_h_old ) / &
+                                                                  sim_param % dt
+        !> Update on-body velocity
+        comp%el(ie)%ub = comp%el(ie)%ub + comp%el(ie)%dvel_h
 
-      !> Allocating contiguous array to pass to %hinge_deflection procedure
-      allocate(rr_hinge_contig(3,size(comp%i_points)))
-      rr_hinge_contig = geo%points(:, comp%i_points)
-      
-      call comp%hinge(ih)%hinge_deflection(comp%i_points, rr_hinge_contig,  t, te%i, te%t_hinged )
-      geo%points(:, comp%i_points) = rr_hinge_contig
-            deallocate(rr_hinge_contig)
+          !> Update time derivative of the unit normal vector
+          comp%el(ie)%dn_dt = comp%el(ie)%dn_dt + &
+                            ( comp%el(ie)%nor - comp%el(ie)%nor_old ) / &
+                                                                    sim_param % dt
+        end do
+      end if
 
-    else
-
-      !> Updated in mod_precice/update_elems
-
-    end if
-
-    
-  end do
-
-  ! *** to do ***
-  ! Update surface velocity, considering both hinges with prescribed motion
-  ! and those coupled with the structural components
-  ! *** to do ***
-  if ( comp%n_hinges .gt. 0 ) then
-    !> Then update geometrical data, position and velocity of the elem centers
-    do ie = 1,size(comp%el)
-
-      !> Save dcen_h at previous timestep
-      comp%el(ie)%dcen_h_old = comp%el(ie)%dcen_h
-
-      !> Save the position of the centre, before hinge rotation
-      comp%el(ie)%dcen_h = comp%el(ie)%cen
-
-      !> Update new position of the centers, taking into account hinge motions
-      call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver))
-
-      !> Evaluate dcen_h, delta position due to hinge motion
-      comp%el(ie)%dcen_h = comp%el(ie)%cen - comp%el(ie)%dcen_h
-
-      !> Evaluate dvel_h, delta velocity due to hinge motion, with first
-      ! order finite difference
-      comp%el(ie)%dvel_h = ( comp%el(ie)%dcen_h - comp%el(ie)%dcen_h_old ) / &
-                                                                 sim_param % dt
-      !> Update on-body velocity
-      comp%el(ie)%ub = comp%el(ie)%ub + comp%el(ie)%dvel_h
-
-      !> Update time derivative of the unit normal vector
-      comp%el(ie)%dn_dt = comp%el(ie)%dn_dt + &
-                        ( comp%el(ie)%nor - comp%el(ie)%nor_old ) / &
-                                                                sim_param % dt
-    end do
-  end if
-  !> Hinges -----------------------------------------------------------
-
-  end associate
- enddo
+    end associate
+  enddo
 
 
 end subroutine update_geometry
@@ -2351,13 +2287,12 @@ end subroutine update_geometry
 !! vector of pointers alongside the geometry in destroy_geometry,
 !! however gcc 4.8 gives a SIGSEGV and needs and explicit deallocation
 subroutine destroy_elements_geo(geo)
- type(t_geo), intent(inout) :: geo
+  type(t_geo), intent(inout) :: geo
+  integer                    :: ic
 
- integer :: ic
-
- do ic=1,size(geo%components)
-   if(allocated(geo%components(ic)%el)) deallocate(geo%components(ic)%el)
- enddo
+  do ic=1,size(geo%components)
+    if(allocated(geo%components(ic)%el)) deallocate(geo%components(ic)%el)
+  enddo
 
 end subroutine destroy_elements_geo
 
@@ -2370,38 +2305,26 @@ end subroutine destroy_elements_geo
 !! vector of pointers alongside the geometry in destroy_geometry,
 !! however gcc 4.8 gives a SIGSEGV and needs and explicit deallocation
 subroutine destroy_elements_comps(components)
- type(t_geo_component), intent(inout) :: components(:)
+  type(t_geo_component), intent(inout) :: components(:)
+  integer                              :: ic
 
- integer :: ic
-
- do ic=1,size(components)
-   if(allocated(components(ic)%el)) deallocate(components(ic)%el)
- enddo
+  do ic=1,size(components)
+    if(allocated(components(ic)%el)) deallocate(components(ic)%el)
+  enddo
 
 end subroutine destroy_elements_comps
 
-!----------------------------------------------------------------------
-
 !> Destroy all the contents of a geometry type
-!!
+!
 subroutine destroy_geometry(geo, elems)
- type(t_geo), intent(out) :: geo
- type(t_pot_elem_p), allocatable, intent(out) :: elems(:)
+  type(t_geo), intent(out)                     :: geo
+  type(t_pot_elem_p), allocatable, intent(out) :: elems(:)
+  integer                                      :: i
+  call destroy_references(geo%refs)
 
- integer :: i
- call destroy_references(geo%refs)
-
- !dummy to avoid warnings
- i = size(elems)
-
+  !> Dummy to avoid warnings
+  i = size(elems)
 
 end subroutine destroy_geometry
-
-!----------------------------------------------------------------------
-
-
-
-
-!----------------------------------------------------------------------
 
 end module mod_geometry
