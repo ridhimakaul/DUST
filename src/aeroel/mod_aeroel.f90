@@ -192,6 +192,7 @@ type, abstract, extends(c_elem) :: c_pot_elem
   !> Delta velocity, due to hinge motion of the element center, evaluated
   ! with finite difference method: dvel_h = ( dcen_h - dcen_h_old ) / dt
   real(wp) :: dvel_h(3) ! = 0.0_wp
+  real(wp) :: dummy_vel_ctr(3)
 
   contains
 
