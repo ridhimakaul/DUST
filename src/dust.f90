@@ -208,10 +208,10 @@ real(wp), allocatable             ::      nor_SurfPan_old(:,:)
 real(wp) , allocatable            :: al_kernel(:,:), al_v(:)
 
 !> vl viscous correction
-integer                           :: i_el, i_c, i_s, i, ie_vl, sel, i_chord, i_span, i_p
+integer                           :: i_el, i_c, i_s, i, sel, i_p
 integer                           :: nMaxiter = 100
 integer                           :: it_vl
-real(wp)                          :: tol, diff 
+real(wp)                          :: tol, diff, max_diff 
 real(wp)                          :: d_cd(3)
 !> octree parameters
 type(t_octree)                    :: octree
@@ -779,11 +779,6 @@ it = 1
     ! since even if the following calls looks thread safe, they mess up with
     ! ifort and parallel runs, so the cycle is executed another time just for the
     ! vortex lattices
-    i_chord = 0
-    i_span = 1
-    ie_vl = 0 
-    
-    
     if ( geo%nVortLatt .gt. 0) then
       do i_el = 1 , sel      
         select type(el => elems(i_el)%p)        
@@ -798,49 +793,51 @@ it = 1
       end do
     end if 
 
-    tol = 1e-4_wp  
-    diff = 1.0_wp 
-    it_vl = 0
     !> Vl correction for viscous forces 
     if (sim_param%vl_correction) then
-      if (it .gt. 10) then
-      do while (diff .gt. tol .and. it_vl .lt. 10)
-
-        do i_c = 1, size(geo%components)
-          if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
+      tol = 1e-4_wp  ! param ->
+      diff = 1.0_wp ! param ->
+      it_vl = 0
+      max_diff = tol + 1e-6_wp
+      !> Select time step to start the vl correction 
+      !> (avoid strange behaviour at the begining of simulation)
+      if (it .gt. 1) then 
+        do while (max_diff .gt. tol .and. it_vl .lt. nMaxiter)
+          max_diff = 0.0_wp
+          diff = 0.0_wp
+          do i_c = 1, size(geo%components)
+            if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
               trim(geo%components(i_c)%aero_correction) .eq. 'true') then 
               do i_s = 1, size(geo%components(i_c)%stripe)            
                 call calc_geo_data_stripe(geo%components(i_c)%stripe(i_s))
                 call get_vel_ac_stripe(geo%components(i_c)%stripe(i_s), & 
                                     elems_tot, (/ wake%pan_p, wake%rin_p /), wake%vort_p)
-                call correction_c81_vortlatt(airfoil_data, geo%components(i_c)%stripe(i_s), linsys, diff)
-                
+                call correction_c81_vortlatt(airfoil_data, geo%components(i_c)%stripe(i_s), linsys, diff, it_vl)
+                max_diff = max(diff, max_diff)
               end do
-          end if 
-        end do 
+            end if 
+          end do 
 
-        if (linsys%rank .gt. 0) then
-          call solve_linsys(linsys)
-        endif
-
-        do i_el = 1 , sel      
-          select type(el => elems(i_el)%p)        
-            class is(t_vortlatt)          
-              call el%get_vel_ctr_pt( elems_tot, (/ wake%pan_p, wake%rin_p/), wake%vort_p)
+          if (linsys%rank .gt. 0) then
+            call solve_linsys(linsys)
+          endif
+          
+          do i_el = 1 , sel      
+            elems(i_el)%p%didou_dt = (linsys%res(i_el) - res_old(i_el)) / sim_param%dt
+            select type(el => elems(i_el)%p)        
+              class is(t_vortlatt)          
               !> compute dforce using AVL formula
-              call el%compute_dforce_jukowski()
-              ! compute vel at 1/4 chord (some approx, see the comments in the fcn)
-              ! update the pressure field, p = df.n / area
-              el%pres = sum(el%dforce * el%nor)/el%area
-          end select
-        end do
-
-        it_vl = it_vl + 1
-        write(*,*) 'diff', diff
-      end do
-        
-      do i_c = 1, size(geo%components)
-        if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
+                call el%compute_dforce_jukowski()
+                el%pres = sum(el%dforce * el%nor)/el%area
+            end select
+          end do
+          write(*,*) 'max_diff', max_diff
+          it_vl = it_vl + 1
+        end do !(while)
+        write(*,*) 'it_vl', it_vl
+        !> Viscous correction 
+        do i_c = 1, size(geo%components)
+          if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
             trim(geo%components(i_c)%aero_correction) .eq. 'true') then 
             do i_s = 1, size(geo%components(i_c)%stripe)  
               d_cd = 0.5_wp * sim_param%rho_inf *  & 
@@ -857,11 +854,10 @@ it = 1
                             d_cd * geo%components(i_c)%stripe(i_s)%panels(i_p)%p%area
               end do
             end do
-        end if 
-      end do 
-      write(*,*) 'it_vl', it_vl
-    else
-    endif
+          end if 
+        end do 
+        
+      endif
     end if 
 
   ! Explicit elements:
