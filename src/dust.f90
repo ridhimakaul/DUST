@@ -199,7 +199,7 @@ type(t_wake)                      :: wake
 !> Timing vars
 real(t_realtime)                  :: t1 , t0, t00, t11, t22
 !> I/O prefixes
-character(len=max_char_len)       :: frmt
+character(len=max_char_len)       :: frmt, frmt_vl
 character(len=max_char_len)       :: basename_debug
 
 real(wp), allocatable             :: res_old(:)
@@ -822,7 +822,7 @@ it = 1
                   call calc_geo_data_stripe(geo%components(i_c)%stripe(i_s))
                   call get_vel_ac_stripe(geo%components(i_c)%stripe(i_s), & 
                                       elems_tot, (/ wake%pan_p, wake%rin_p /), wake%vort_p)
-                  call correction_c81_vortlatt(airfoil_data, geo%components(i_c)%stripe(i_s), linsys, diff, it_vl)
+                  call correction_c81_vortlatt(airfoil_data, geo%components(i_c)%stripe(i_s), linsys, diff, it_vl, i_s)
               !$omp atomic
                   max_diff = max(diff, max_diff) 
               !$omp end atomic
@@ -830,24 +830,43 @@ it = 1
               !$omp end parallel do
             end if 
           end do 
-
+          write(*,*) 'max_diff           ', max_diff
+          !debug output of the system
+          if ((sim_param%debug_level .ge. 50).and.time_2_debug_out) then
+            write(frmt,'(I4.4)') it
+            write(frmt_vl,'(I4.4)') it_vl
+            call dump_linsys(linsys, trim(basename_debug)//'A_'//trim(frmt)//'_it_'//trim(frmt_vl)//'.dat', &
+                              trim(basename_debug)//'b_'//trim(frmt)//'_it_'//trim(frmt_vl)//'.dat' )
+          endif
+          !==> Solve the factorized system
+          linsys%res = linsys%b
+          write(*,*) 'shape(linsys%A)           ', shape(linsys%A)
+          write(*,*) 'shape(linsys%P)           ', shape(linsys%P)
           if (linsys%rank .gt. 0) then
-            call solve_linsys(linsys)
+            call solve_linsys(linsys)     
+            !call dgetrs('N',linsys%rank,1,linsys%A,linsys%rank,linsys%P,linsys%res, &
+            !    linsys%rank,info)       
           endif
           
           do i_el = 1 , sel      
             elems(i_el)%p%didou_dt = (linsys%res(i_el) - res_old(i_el)) / sim_param%dt
+            if (i_el .eq. 1) then
+              write(*,*) 'linsys%res(i_el)           ', linsys%res(i_el)
+            endif
             select type(el => elems(i_el)%p)        
-              class is(t_vortlatt)          
-              !> compute dforce using AVL formula
+              class is(t_vortlatt)   
+                !> compute dforce using AVL formula
                 call el%compute_dforce_jukowski()
                 el%pres = sum(el%dforce * el%nor)/el%area
             end select
+            
           end do
-          
+          write(*,*) 'res_old(1)           ', res_old(1) 
+          write(*,*)          
           it_vl = it_vl + 1
         end do !(while)
-        
+        write(*,*) 'it_vl', it_vl
+
         !> Viscous correction 
         do i_c = 1, size(geo%components)
           if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
@@ -981,6 +1000,8 @@ it = 1
     endif
   
     !> Save old solution (at the previous dt) of the linear system
+    
+    
     res_old = linsys%res
 
     !> Update nor_old (moved from geo/mod_geo.f90/update_geometry(), l.2220 approx
