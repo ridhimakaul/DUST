@@ -82,7 +82,7 @@ type t_aero_2d_tab
 
   !> value of the third parameter, Re
   real(wp)                          :: Re
-
+  
   type(t_aero_2d_par) , allocatable :: coeff(:)
   real(wp) , allocatable            :: dclda(:,:)
 
@@ -231,7 +231,7 @@ subroutine read_c81_table ( filen, coeff )
         ( coeff%aero_coeff(iRe)%coeff(1)%par1(i1+1) - coeff%aero_coeff(iRe)%coeff(1)%par1(i1-1) )
     end do
 
-    if ( sim_param%llReynoldsCorrections ) then
+    if ( sim_param%llReynoldsCorrections .or. sim_param%vl_correction) then
       ! === Parameters for corrections for Reynolds number effects ===
       ! Find clmax, alcl0, cdmin for each (Re,M)
       allocate(coeff%aero_coeff(iRe)%clmax(cl2)) ; coeff%aero_coeff(iRe)%clmax = -333.0_wp
@@ -272,7 +272,7 @@ subroutine read_c81_table ( filen, coeff )
         end do ! alpha
 
         coeff%aero_coeff(iRe)%alcl0(iMa) = alcl0
-
+       
         ! --- cdmin --- cd = coeff(2)
         coeff%aero_coeff(iRe)%cdmin(iMa) = minval( coeff%aero_coeff(iRe)%coeff(2)%cf(:,iMa) )
 
@@ -306,7 +306,8 @@ subroutine read_c81_table ( filen, coeff )
         coeff%aero_coeff(iRe)%clstall_neg(iMa) = coeff%aero_coeff(iRe)%coeff(1)%cf(istallm,iMa)
 
       end do ! Mach number
-    endif
+
+    end if 
       ! === Parameters for corrections for Reynolds number effects ===
 
   end do ! Reynolds number
@@ -539,6 +540,7 @@ subroutine interp_aero_coeff ( airfoil_data,  csi, airfoil_id, &
         ! --- cl ---
         aero_par_re    = aero_par(1:2)
         aero_par_re(1) = ( aero_par(1) - al01 ) / k_fact + al01    ! correct alpha
+        
         call interp2d_aero_coeff ( airfoil_data(id_a)%aero_coeff(irey)%coeff , &
                                     aero_par_re, coeff1, dcl_da1 )
 
@@ -623,7 +625,7 @@ subroutine interp2d_aero_coeff ( aero_coeff , x , c , dcl_da )
 
   integer                             :: ic, i1, i2
 
-  character(len=*), parameter         :: this_sub_name='interp2d_aero_coeff'
+  character(len=*), parameter         :: this_sub_name = 'interp2d_aero_coeff'
 
   nc = size(aero_coeff)
 
