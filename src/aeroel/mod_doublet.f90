@@ -148,7 +148,7 @@ subroutine potential_calc_doublet(this, dou, pos)
 
  if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
 
-   dou = zQ * this%area / radius**3.0_wp
+   dou = zQ * this%area / radius**3
 
  else
 
@@ -311,7 +311,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
  real(wp) :: radius_v(3)
  real(wp) :: radius , rati
 
- real(wp) :: r_Ran
+ real(wp) :: r_Ran, invr
 
  integer :: i1
 
@@ -325,14 +325,15 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
 
  radius_v = pos-this%cen
  radius   = norm2(radius_v)
+ invr = 1/radius
 
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
 
-    rati = 3.0_wp * this%area * sum( radius_v * this%nor ) / radius**5.0_wp
+    rati = 3.0_wp * this%area * sum( radius_v * this%nor ) *invr**5
 
     phix =   rati * sum( radius_v*this%tang(:,1) )
     phiy =   rati * sum( radius_v*this%tang(:,2) )
-    pdou =   this%area * ( - radius**2.0_wp + 3.0_wp*sum(radius_v*this%nor)**2.0_wp ) / radius**5.0_wp
+    pdou =   this%area * ( - radius**2 + 3.0_wp*sum(radius_v*this%nor)**2 ) *invr**5
 
     v_dou(1) = this%tang(1,1)*phix + this%tang(1,2)*phiy + this%nor(1)* pdou
     v_dou(2) = this%tang(2,1)*phix + this%tang(2,2)*phiy + this%nor(2)* pdou
@@ -387,7 +388,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
      !> Absolute threshold ---
      ! if ( hi .gt. r_Rankine ) then
        ! (a/r+(s-a)/r)/h
-       v_dou = v_dou + ( (this%edge_len(i1)-ai)/r2 + ai/r1 )/(hi**2.0_wp) * &
+       v_dou = v_dou + ( (this%edge_len(i1)-ai)/r2 + ai/r1 )/(hi**2) * &
                        cross(this%edge_uni(:,i1),hv)
      else
 !      ! (a/r+(s-a)/r)* h/r_Rankine^2.
@@ -399,7 +400,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
        ! if ( ( R1 .gt. this%edge_len(i1)*r_cutoff ) .and. &! avoid singularity
        !      ( R2 .gt. this%edge_len(i1)*r_cutoff )   ) then
          r_Ran = r_Rankine * this%edge_len(i1)
-         v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+         v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2)* &
                           cross(this%edge_uni(:,i1),hv)
 !      else
 

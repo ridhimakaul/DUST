@@ -148,14 +148,14 @@ subroutine compute_vel_vortline (this, pos, vel)
     hi = norm2(hv)
     if ( hi .gt. this%edge_len*r_Rankine ) then
       ! (a/r+(s-a)/r)/h
-      vdou = ( (this%edge_len-ai)/r2 + ai/r1 )/(hi**2.0_wp) * &
+      vdou = ( (this%edge_len-ai)/r2 + ai/r1 )/(hi**2) * &
                       cross(this%edge_uni(:),hv)
     else
 !     ! (a/r+(s-a)/r)* h/r_Rankine^2.
       if ( ( R1 .gt. this%edge_len*r_cutoff ) .and. &! avoid singularity
            ( R2 .gt. this%edge_len*r_cutoff )   ) then
         r_Ran = r_Rankine * this%edge_len
-        vdou = ((this%edge_len-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+        vdou = ((this%edge_len-ai)/R2 + ai/R1)/(r_Ran**2)* &
                          cross(this%edge_uni(:),hv)
      else
       vdou = 0.0_wp

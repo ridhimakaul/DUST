@@ -284,7 +284,7 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
 
  real(wp), parameter :: ff_ratio = 10.0_wp
  real(wp) :: radius_v(3)
- real(wp) :: radius
+ real(wp) :: radius, invr
 
  integer :: indm1 , indp1
  integer :: i1
@@ -293,12 +293,13 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
 
  radius_v = pos-this%cen
  radius   = norm2(radius_v)
+ invr = 1/radius
 
  if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
 
-   phix = - this%area * sum( radius_v*this%tang(:,1) ) / radius**3.0_wp
-   phiy = - this%area * sum( radius_v*this%tang(:,2) ) / radius**3.0_wp
-   pdou = - this%area * sum( radius_v*this%nor       ) / radius**3.0_wp
+   phix = - this%area * sum( radius_v*this%tang(:,1) ) *invr**3
+   phiy = - this%area * sum( radius_v*this%tang(:,2) ) *invr**3
+   pdou = - this%area * sum( radius_v*this%nor       ) *invr**3
 
  else
 
