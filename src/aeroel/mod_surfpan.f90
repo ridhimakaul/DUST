@@ -708,7 +708,7 @@ subroutine compute_psi_surfpan(this, A, b, pos, nor, i , j )
   call velocity_calc_sou_surfpan(this, vsou, pos)
 
 ! b = ... (sources from doublets)
-  b =   sum(-vsou * nor )
+  b =   sum(vsou * nor )
 
 end subroutine compute_psi_surfpan
 

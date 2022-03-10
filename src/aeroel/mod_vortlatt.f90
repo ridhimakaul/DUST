@@ -70,15 +70,17 @@ use mod_param, only: &
   wp, pi, max_char_len, prev_tri, next_tri, prev_qua, next_qua
 
 use mod_math, only: &
-  cross
+  cross, dot 
 
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
-  t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
+  t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p, t_stripe
+
+use mod_c81, only: &
+  t_aero_tab, interp_aero_coeff
 
 use mod_vortpart, only: &
   t_vortpart_p
-
 
 use mod_wind, only: &
   variable_wind
@@ -92,42 +94,42 @@ public :: t_vortlatt
 !----------------------------------------------------------------------
 
 !> Planar aerodynamic elements with a surface distribution of doublets
-!!
-!! Aerodynamic elements characterized by a uniform surface distribution
-!! of doublets, employed to model a planar surface.
-!! Thanks to the equivalence of a surface distribution of doublets and a
-!! closed vortex ring it can be also viewed as ring vortex laying on the
-!! edges of the element.
+! 
+!  Aerodynamic elements characterized by a uniform surface distribution
+!  of doublets, employed to model a planar surface.
+!  Thanks to the equivalence of a surface distribution of doublets and a
+!  closed vortex ring it can be also viewed as ring vortex laying on the
+!  edges of the element.
 type, extends(c_impl_elem) :: t_vortlatt
 
   real(wp) :: vel_ctr_pt(3)
+  
 
   !TODO: consider applying the correct element pointer here
   contains
 
-  procedure, pass(this) :: build_row        => build_row_vortlatt
-  procedure, pass(this) :: build_row_static => build_row_static_vortlatt
-  procedure, pass(this) :: add_wake         => add_wake_vortlatt
-  procedure, pass(this) :: add_expl         => add_expl_vortlatt
-  procedure, pass(this) :: compute_pot      => compute_pot_vortlatt
-  procedure, pass(this) :: compute_vel      => compute_vel_vortlatt
-  procedure, pass(this) :: compute_grad     => compute_grad_vortlatt
-  procedure, pass(this) :: compute_psi      => compute_psi_vortlatt
-  !Dummy for intel workaround
-  procedure, pass(this) :: compute_pres     => compute_pres_dummy
-  procedure, pass(this) :: compute_pres_vortlatt     => compute_pres_vortlatt
-  procedure, pass(this) :: compute_dforce   => compute_dforce_dummy
-  procedure, pass(this) :: calc_geo_data    => calc_geo_data_vortlatt
-  procedure, pass(this) :: get_vort_vel     => get_vort_vel_vortlatt
-  procedure, pass(this) :: get_bernoulli_source => get_bernoulli_source_vortlatt
-
-  procedure, pass(this) :: get_vel_ctr_pt   => get_vel_ctr_pt_vortlatt
-  procedure, pass(this) :: compute_dforce_jukowski => &
-                          compute_dforce_jukowski_vortlatt
+  procedure, pass(this) :: build_row                => build_row_vortlatt
+  procedure, pass(this) :: build_row_static         => build_row_static_vortlatt
+  procedure, pass(this) :: add_wake                 => add_wake_vortlatt
+  procedure, pass(this) :: add_expl                 => add_expl_vortlatt
+  procedure, pass(this) :: compute_pot              => compute_pot_vortlatt
+  procedure, pass(this) :: compute_vel              => compute_vel_vortlatt
+  procedure, pass(this) :: compute_grad             => compute_grad_vortlatt
+  procedure, pass(this) :: compute_psi              => compute_psi_vortlatt
+  !> Dummy for intel workaround
+  procedure, pass(this) :: compute_pres             => compute_pres_dummy
+  procedure, pass(this) :: compute_pres_vortlatt    => compute_pres_vortlatt
+  procedure, pass(this) :: compute_dforce           => compute_dforce_dummy
+  procedure, pass(this) :: calc_geo_data            => calc_geo_data_vortlatt
+  procedure, pass(this) :: get_vort_vel             => get_vort_vel_vortlatt
+  procedure, pass(this) :: get_bernoulli_source     => get_bernoulli_source_vortlatt
+  procedure, pass(this) :: get_vel_ctr_pt           => get_vel_ctr_pt_vortlatt
+  procedure, pass(this) :: compute_dforce_jukowski  => compute_dforce_jukowski_vortlatt
 
 end type
 
 character(len=*), parameter :: this_mod_name='mod_vortlatt'
+public get_vel_ac_stripe, calc_geo_data_stripe, correction_c81_vortlatt
 
 !----------------------------------------------------------------------
 contains
@@ -150,10 +152,11 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
 
   !Not moving components, in the rhs contribution there is no body velocity
   !linsys%b(ie) = sum(linsys%b_static(:,ie) * (-uinf))
+  
   linsys%b(ie) = 0.0_wp
-
     do j1 = 1,ista-1
-
+  
+      
       wind = variable_wind(elems(j1)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) +  &
           linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
@@ -168,16 +171,16 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
                                   this%cen, this%nor, ie, j1 )
 
     if (ie .eq. j1) then
-
-      !diagonal, we are certainly employing vortrin, enforce the b.c. on ie
+      
+      !> Diagonal, we are certainly employing vortrin, enforce the b.c. on ie
       wind = variable_wind(elems(ie)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) + &
                 b1*sum(elems(ie)%p%nor*(elems(ie)%p%ub-wind-elems(j1)%p%uvort))
     
     else
 
-      ! off-diagonal: if it is a vortrin b1 is zero, if it is a surfpan
-      ! enforce the boundary condition on it (j1)
+      !> off-diagonal: if it is a vortrin b1 is zero, if it is a surfpan
+      !  enforce the boundary condition on it (j1)
       wind = variable_wind(elems(j1)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) + &
                 b1*sum(elems(j1)%p%nor*(elems(j1)%p%ub-wind-elems(j1)%p%uvort))
@@ -210,19 +213,18 @@ subroutine build_row_static_vortlatt(this, elems, expl_elems, linsys, &
   linsys%b(ie) = 0.0_wp
   linsys%b_static(:,ie) = 0.0_wp
 
-  !Cycle just all the static elements, ista and iend will be the beginning of
-  !the result vector. Then save the rhs in b_static
+  !> Cycle just all the static elements, ista and iend will be the beginning of
+  !  the result vector. Then save the rhs in b_static
   do j1 = ista , iend
 
     call elems(j1)%p%compute_psi( linsys%A(ie,j1), b1,  &
                                   this%cen, this%nor, ie, j1 )
 
-    !linsys%b_static(:,ie) = linsys%b_static(:,ie) + b1
     linsys%b_static(ie,j1) = b1
 
   end do
 
-  !Now build the static contribution from the lifting line elements
+  !> Now build the static contribution from the lifting line elements
   do j1 = 1,linsys%nstatic_expl
 
     call expl_elems(j1)%p%compute_psi( linsys%L_static(ie,j1), b1,  &
@@ -252,12 +254,12 @@ subroutine add_expl_vortlatt(this, expl_elems, linsys, &
   integer :: j1
   real(wp) :: a, b
 
-  !Static part: take what was already computed
+  !> Static part: take what was already computed
   do  j1 = 1, ista-1
     linsys%b(ie) = linsys%b(ie) - linsys%L_static(ie,j1)*expl_elems(j1)%p%mag
   enddo
 
-  ! Add the explicit vortex panel wake contribution to the rhs
+  !> Add the explicit vortex panel wake contribution to the rhs
   do j1 = ista, iend
 
     call expl_elems(j1)%p%compute_psi( a, b, this%cen, this%nor, 1, 2 )
@@ -277,13 +279,13 @@ end subroutine add_expl_vortlatt
 !! the contribution of velocity due to the wake
 subroutine add_wake_vortlatt(this, wake_elems, impl_wake_ind, linsys, &
                           ie, ista, iend)
-  class(t_vortlatt), intent(inout) :: this
-  type(t_pot_elem_p), intent(in)       :: wake_elems(:)
-  integer, intent(in)             :: impl_wake_ind(:,:)
-  type(t_linsys), intent(inout)    :: linsys
-  integer, intent(in)              :: ie
-  integer, intent(in)             :: ista
-  integer, intent(in)             :: iend
+  class(t_vortlatt), intent(inout)  :: this
+  type(t_pot_elem_p), intent(in)    :: wake_elems(:)
+  integer, intent(in)               :: impl_wake_ind(:,:)
+  type(t_linsys), intent(inout)     :: linsys
+  integer, intent(in)               :: ie
+  integer, intent(in)               :: ista
+  integer, intent(in)               :: iend
 
   integer :: j1, ind1, ind2
   real(wp) :: a, b
@@ -297,8 +299,7 @@ subroutine add_wake_vortlatt(this, wake_elems, impl_wake_ind, linsys, &
   !ones since are at the beginning of the list
   do j1 = 1 , n_impl
     ind1 = impl_wake_ind(1,j1); ind2 = impl_wake_ind(2,j1)
-  !   if ((ind1.ge.ista .and. ind1.le.iend) .and. &
-  !       (ind2.ge.ista .and. ind2.le.iend)) then
+
     if ((ind1.ge.ista .and. ind1.le.iend)) then
 
       call wake_elems(j1)%p%compute_psi( a, b, this%cen, this%nor, 1, 2 )
@@ -315,7 +316,7 @@ subroutine add_wake_vortlatt(this, wake_elems, impl_wake_ind, linsys, &
     call wake_elems(j1)%p%compute_psi( a, b, this%cen, this%nor, 1, 2 )
 
   linsys%b(ie) = linsys%b(ie) - a*wake_elems(j1)%p%mag
-
+  
 end do
 
 end subroutine add_wake_vortlatt
@@ -408,7 +409,7 @@ subroutine compute_vel_vortlatt(this, pos, vel)
 
   ! doublet ---
   call velocity_calc_doublet(this, vdou, pos)
-
+  
   vel = vdou*this%mag
 
 end subroutine compute_vel_vortlatt
@@ -473,8 +474,6 @@ subroutine compute_pres_vortlatt(this) !, R_g)
 
 end subroutine compute_pres_vortlatt
 
-!----------------------------------------------------------------------
-
 !> Dummy version doing nothing
 subroutine compute_pres_dummy(this, R_g)
   class(t_vortlatt), intent(inout) :: this
@@ -482,63 +481,228 @@ subroutine compute_pres_dummy(this, R_g)
 
 end subroutine compute_pres_dummy
 
-!----------------------------------------------------------------------
 
-!>  Compute the elementary force on the on the actual element
+!> Compute the elementary force on the on the actual element
 subroutine compute_dforce_vortlatt(this)
 class(t_vortlatt), intent(inout) :: this
-!type(t_elem_p), intent(in) :: elems(:)
-
-! this%dforce = this%pres * this%area * this%nor
 
 end subroutine compute_dforce_vortlatt
-
-!----------------------------------------------------------------------
 
 !> Dummy version doing nothing
 subroutine compute_dforce_dummy(this)
 class(t_vortlatt), intent(inout) :: this
-!type(t_elem_p), intent(in) :: elems(:)
-
-! this%dforce = this%pres * this%area * this%nor
 
 end subroutine compute_dforce_dummy
 
-!----------------------------------------------------------------------
-!>Compute the elementary force on the on the actual element
-! using Kutta-Jukowski theorem as implemented in AVL:
-! the velocity
+!> Compute the elementary force on the on the actual element
+!  using Kutta-Jukowski theorem as implemented in AVL:
+!  the velocity
 !
 subroutine compute_dforce_jukowski_vortlatt(this)
- class(t_vortlatt), intent(inout) :: this
- real(wp) :: gam(3), wind(3)
 
- integer  :: i_stripe
- real(wp) :: mach
+  class(t_vortlatt), intent(inout) :: this
+  real(wp) :: gam(3), wind(3)
 
+  integer  :: i_stripe
+  real(wp) :: mach
+  
   ! Prandt -- Glauert correction for compressibility effect
   wind = variable_wind(this%cen, sim_param%time)
+  
   mach = abs(sum(this%vel_ctr_pt*this%tang(:,2)) / sim_param%a_inf)
+  
   ! === Steady contribution (KJ) ===
-  gam = cross ( this % vel_ctr_pt, this%edge_vec(:,1) )
+  gam = cross ( this%vel_ctr_pt, this%edge_vec(:,1) )
   i_stripe = size(this%stripe_elem)
-  if ( i_stripe .gt. 1 ) then
 
+  if ( i_stripe .gt. 1 ) then
     this%dforce = sim_param%rho_inf * gam &
                 * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )  / sqrt(1 - mach**2)
-
   else
-
     this%dforce = sim_param%rho_inf * gam * this%mag  / sqrt(1 - mach**2)
-
   end if
-
+  
   ! === Unsteady contribution ===
   this%dforce = this%dforce &
               - sim_param%rho_inf * this%area * ( &
                 this%didou_dt * this%nor)
+  !write(*,*) 'this%didou_dt   ', this%didou_dt
+  !write(*,*) 'this%dforce     ', this%dforce
 
 end subroutine compute_dforce_jukowski_vortlatt
+
+
+subroutine correction_c81_vortlatt(airfoil_data, stripe, linsys, diff, it_vl, i_s)
+  type(t_aero_tab),  intent(in)    :: airfoil_data(:)
+  type(t_stripe),    intent(inout) :: stripe
+  type(t_linsys),    intent(inout) :: linsys
+  real(wp)                         :: diff
+  real(wp)                         :: mach, reynolds
+  real(wp)                         :: alpha, alpha_2d, alcl0
+  real(wp),    allocatable         :: al0(:)
+  real(wp),    allocatable         :: aero_coeff(:)
+  real(wp)                         :: up(3), unorm
+  real(wp)                         :: force(3), mag
+  integer                          :: i_c, n_pan, id_pan
+  real(wp)                         :: cl_inv, cl_visc
+  real(wp)                         :: rel_fct, rhs_diff
+  integer,           intent(in)    :: it_vl, i_s
+  integer                          :: id_a, i_a
+  integer                          :: imach, nmach
+  real(wp)                         :: machend, mach1, mach2
+  !> Dynamic stall
+  real(wp)                         :: thicc = 0.12 !> get as input? 
+                                      !(should be the last 2 digits of NACA profile)
+  real(wp)                         :: alpha_ref, K1, dAlpha_dt
+  real(wp)                         :: rad_break, rad_dyn, M1, M2, g1, g2, g2_max
+
+  !> Relaxation factor
+  rel_fct = sim_param%vl_relax
+  
+  !> Total panel on stripe 
+  n_pan = size(stripe%panels)
+  
+  !> Local Mach number 
+  mach = abs(dot(stripe%vel, stripe%tang(:,1)) / sim_param%a_inf)
+  
+  !> Local reynolds number 
+  reynolds = sim_param%rho_inf * norm2(stripe%vel) * &
+                          stripe%chord / sim_param%mu_inf
+
+  !> Force calculation on the stripe 
+  force = 0.0_wp
+  do i_c = 1, n_pan
+    force = force + stripe%panels(i_c)%p%dforce 
+  end do
+
+  !> Induced alpha on stripe for drag calculation 
+  stripe%alpha_ind = atan2(dot(stripe%vel,stripe%nor) , &
+                          dot(stripe%vel,stripe%tang(:,1))) 
+
+  !> Sectional lift coefficient 
+  cl_inv = dot(force,stripe%nor)/(0.5_wp*sim_param%rho_inf*dot(stripe%vel,stripe%vel)*stripe%area)
+
+  !> AoA of the stripe (from inviscid calculation)
+  if (it_vl .eq. 0) then  
+
+    !> Interpolation of alcl0
+    allocate(al0(2))
+    al0 = 0.0_wp
+
+    do i_a = 1, 2
+      id_a = stripe%i_airfoil(i_a)
+      imach = 1 
+      nmach = size(airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2)
+      mach1   = airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2(imach)
+      machend = airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2(nmach)
+      
+      !> Find closest mach number 
+      do while ((mach .ge. mach1 ) .and. (imach .lt. nmach))
+        imach = imach + 1
+        mach1 = airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2(imach)
+      end do
+      imach = imach - 1
+      mach1 = airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2(imach)
+      mach2 = airfoil_data(id_a)%aero_coeff(1)%coeff(1)%par2(imach+1)
+
+      !> Linear interpolation of alpha0 
+      al0(id_a) = airfoil_data(id_a)%aero_coeff(1)%alcl0(imach) + &
+              (mach - mach1)/(mach2 - mach1) * &
+              ( airfoil_data(id_a)%aero_coeff(1)%alcl0(imach+1) - &
+              airfoil_data(id_a)%aero_coeff(1)%alcl0(imach  ) )
+    
+    end do
+    !> Take the average of al0
+    alcl0 = sum(al0)/2 
+    !write(*,*) 'alcl0', alcl0
+    deallocate(al0)
+
+    !> AoA of the stripe         
+    !> "2D correction" of the induced angle
+    up = 0.0_wp 
+    unorm = 0.0_wp
+    up =  stripe%nor*sum(stripe%nor*stripe%vel) + stripe%tang(:,1)*sum(stripe%tang(:,1)*stripe%vel)
+    unorm = norm2(up)      ! velocity w/o induced velocity
+
+    ! Angle of incidence (full velocity)
+    !alpha = atan2(sum(up*stripe%nor), sum(up*stripe%tang(:,1)))
+    !alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
+
+    mag = 0.0_wp
+    do i_c = 1, n_pan
+      if ( i_c .gt. 1 ) then
+        mag = mag + ( stripe%panels(i_c)%p%mag - stripe%panels(i_c - 1)%p%mag ) 
+      else
+        mag = mag + stripe%panels(i_c)%p%mag
+      end if
+      !write(*,*) 'i_c           ', i_c
+      !write(*,*) 'stripe%panels(i_c)%p%mag      ', stripe%panels(i_c)%p%mag
+    end do
+
+    alpha = - mag / ( pi * stripe%chord * unorm ) * 180.0_wp/pi
+    !alpha = (cl_inv/(2.0_wp*pi*sqrt(1-mach**2))) * 180/pi + alcl0! deg to enter in c81 table
+
+    !if (i_s .eq. 20) then
+    !  write(*,*) 'alpha          ',  alpha 
+    !  write(*,*) 'alpha_2d       ', alpha_2d
+    !endif
+
+    !> Dynamic stall
+    if(sim_param%vl_dynstall) then
+
+      dAlpha_dt = (alpha*pi/180.0_wp - stripe%alpha_old)/sim_param%dt 
+      rad_break = 0.06_wp + 1.5_wp*(0.6_wp - thicc/stripe%chord)
+      rad_dyn = sqrt(abs(stripe%chord * dAlpha_dt/(2.0_wp* norm2(stripe%vel))))
+
+      !> dynamic stall lift
+      M1 = 0.4_wp + 5.0_wp*(0.6_wp - thicc/stripe%chord)
+      M2 = 0.9_wp + 2.5_wp*(0.6_wp - thicc/stripe%chord)
+      g2_max = 1.4_wp - 6.0_wp*(0.6_wp - thicc/stripe%chord)
+      g2 = min(g2_max,max(0.0_wp, (mach-M2)/(M1-M2)))
+      g1 = g2/2.0_wp
+      K1 = 0.75_wp + sign(0.25_wp, dAlpha_dt)
+
+      if(rad_dyn .LE. rad_break) then
+        alpha_ref = alpha - K1*g1*rad_dyn*sign(1.0_wp,dAlpha_dt) * 180_wp/pi ! deg
+      else
+        alpha_ref = alpha - K1*(g1*rad_break + g2*(rad_dyn-rad_break))* & 
+                            sign(1.0_wp,dAlpha_dt) * 180_wp/pi               ! deg
+      end if
+
+    else
+      alpha_ref = alpha
+    end if ! dynstall
+
+    stripe%alpha = alpha_ref  
+    
+    !> Interpolation of the aerodynamic coefficents 
+    call interp_aero_coeff ( airfoil_data,  stripe%csi_cen, stripe%i_airfoil , &
+                          (/alpha_ref, mach, reynolds/), aero_coeff )
+    
+    !> Aerodynamic coefficients from c81 table  
+    stripe%cl_visc = aero_coeff(1)
+    stripe%cd = aero_coeff(2)  
+    cl_visc = stripe%cl_visc    
+
+    deallocate(aero_coeff)
+  else 
+    cl_visc = stripe%cl_visc
+  endif 
+  
+  !> Update term rhs (absolute)
+  rhs_diff = (cl_visc - cl_inv)
+
+  !> Update tolerance  
+  diff = abs(cl_visc - cl_inv)
+  
+  do i_c = 1, n_pan
+    !> Take the id of the panel in the linsys 
+    id_pan = stripe%panels(i_c)%p%id
+    !> Update of the rhs 
+    linsys%b(id_pan) =  (1 + rel_fct*rhs_diff)*linsys%b(id_pan)
+  end do 
+
+end subroutine correction_c81_vortlatt
 
 !----------------------------------------------------------------------
 !> Compute an approximate value of the induced velocity at 1/4 of chord
@@ -547,49 +711,87 @@ end subroutine compute_dforce_jukowski_vortlatt
 ! - body panels
 ! - wake panels
 ! ------------------------------------------------------------------- !
-! This routine uses the value in the centre of the panels of:       !!!
-! - the free-stream and the body velocity                           !!!
-! - the rotational part of the velocity, collected in this%uvort    !!!
+! This routine uses the value in the centre of the panels of:         !
+! - the free-stream and the body velocity                             !
+! - the rotational part of the velocity, collected in this%uvort      !
 ! ------------------------------------------------------------------- !
 subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, vort_elems)
-  class(t_vortlatt), intent(inout) :: this
-  type(t_pot_elem_p),intent(in):: elems(:)
-  type(t_pot_elem_p),intent(in):: wake_elems(:)
-  type(t_vort_elem_p), intent(in) :: vort_elems(:)
+  class(t_vortlatt),    intent(inout)   :: this
+  type(t_pot_elem_p),   intent(in)      :: elems(:)
+  type(t_pot_elem_p),   intent(in)      :: wake_elems(:)
+  type(t_vort_elem_p),  intent(in)      :: vort_elems(:)
+
+  real(wp) :: v(3), x0(3), wind(3)
+  integer :: j
+
+  !> Initialisation to zero
+  this%vel_ctr_pt = 0.0_wp
+
+  !> Control point at 1/4-fraction of the chord
+  x0 = this%cen + (this%edge_vec(:,4) - this%edge_vec(:,2))/4.0_wp
+  
+  !=== Compute the velocity from all the elements ===
+  do j = 1,size(wake_elems)  ! wake panels
+    call wake_elems(j)%p%compute_vel(x0, v)
+    this%vel_ctr_pt = this%vel_ctr_pt + v
+  enddo
+
+  do j = 1,size(vort_elems) ! wake vorticity elements 
+    call vort_elems(j)%p%compute_vel(x0, v)
+    this%vel_ctr_pt = this%vel_ctr_pt + v
+  enddo
+
+  do j = 1,size(elems) ! body elements
+    call elems(j)%p%compute_vel(x0, v)
+    this%vel_ctr_pt = this%vel_ctr_pt + v
+  enddo
+  
+  !> induced velocity on leading edge side
+  wind = variable_wind(this%cen, sim_param%time)
+  
+  this%vel_ctr_pt = this%vel_ctr_pt/(4.0_wp * pi) &
+                    + wind - this%ub
+
+end subroutine get_vel_ctr_pt_vortlatt
+
+subroutine get_vel_ac_stripe(stripe, elems, wake_elems, vort_elems)
+  class(t_stripe),      intent(inout)    :: stripe
+  type(t_pot_elem_p),   intent(in)       :: elems(:)
+  type(t_pot_elem_p),   intent(in)       :: wake_elems(:)
+  type(t_vort_elem_p),  intent(in)       :: vort_elems(:)
 
   real(wp) :: v(3), x0(3), wind(3)
   integer :: j
 
   ! Initialisation to zero
-  this%vel_ctr_pt = 0.0_wp
+  stripe%vel = 0.0_wp
 
   ! Control point at 1/4-fraction of the chord
-  x0 = this%cen + (this%edge_vec(:,4)-this%edge_vec(:,2))/4.0_wp
+  x0 = stripe%ac_stripe
 
   !=== Compute the velocity from all the elements ===
   do j = 1,size(wake_elems)  ! wake panels
     call wake_elems(j)%p%compute_vel(x0,v)
-    this%vel_ctr_pt = this%vel_ctr_pt + v
+    stripe%vel = stripe%vel + v
   enddo
 
-  do j = 1,size(elems) ! body elements
+  do j = 1, size(elems) ! body elements
     call elems(j)%p%compute_vel(x0,v)
-    this%vel_ctr_pt = this%vel_ctr_pt + v
+    stripe%vel = stripe%vel + v
   enddo
-
+  
   do j = 1,size(vort_elems) ! wake vorticity elements 
     call vort_elems(j)%p%compute_vel(x0,v)
-    this%vel_ctr_pt = this%vel_ctr_pt + v
+    stripe%vel = stripe%vel + v
   enddo
+  
+  !> induced velocity on leading edge side
+  wind = variable_wind(stripe%ac_stripe, sim_param%time)
+  stripe%vel = stripe%vel/(4.0_wp * pi) &
+                + wind - stripe%ub
 
-  ! induced velocity on leading edge side
-  wind = variable_wind(this%cen, sim_param%time)
-  this%vel_ctr_pt = this%vel_ctr_pt/(4.0_wp * pi) &
-                + wind - this%ub! + this%uvort
-
-end subroutine get_vel_ctr_pt_vortlatt
-
-!----------------------------------------------------------------------
+end subroutine get_vel_ac_stripe
+!!!----------------------------------------------------------------------
 !> Calculate the geometrical quantities of a vortex lattice
 !!
 !! The subroutine calculates all the relevant geometrical quantities of a
@@ -664,6 +866,38 @@ subroutine calc_geo_data_vortlatt(this, vert)
   this%dmom   = 0.0_wp
 
 end subroutine calc_geo_data_vortlatt
+
+
+subroutine calc_geo_data_stripe(stripe)
+  type(t_stripe), intent(inout) :: stripe
+  integer                       :: n_pan
+  real(wp)                      :: nor(3), tang(3)
+
+  n_pan = size(stripe%panels)
+
+  nor = cross(stripe%panels(n_pan)%p%ver(:,3) - stripe%panels(1)%p%ver(:,1) , &
+              stripe%panels(n_pan)%p%ver(:,4) - stripe%panels(1)%p%ver(:,2) )
+
+  !> Avoid numerical singularities when compiled in debug mode
+  if (norm2(nor) .lt. 1e-16_wp) then 
+    nor(3) = 1e-16_wp
+  end if
+
+  stripe%nor = nor / norm2(nor)
+  
+  tang = (stripe%panels(n_pan)%p%ver(:,3) + stripe%panels(n_pan)%p%ver(:,4))/2 - &
+          (stripe%panels(1)%p%ver(:,1) + stripe%panels(1)%p%ver(:,2))/2
+  
+  stripe%tang(:,1) = tang / norm2(tang)
+  stripe%tang(:,2) = cross(stripe%nor, stripe%tang(:,1))
+  
+  !> velocity as linear interpolation 
+  stripe%ub = stripe%panels(n_pan)%p%ub*0.25_wp + stripe%panels(1)%p%ub*0.75_wp 
+  stripe%ac_stripe = (stripe%panels(1)%p%ver(:,2) + stripe%panels(1)%p%ver(:,1))/2 - &
+                    0.25_wp * ((stripe%panels(1)%p%ver(:,2) + stripe%panels(1)%p%ver(:,1))/2 - &
+                    (stripe%panels(n_pan)%p%ver(:,3) + stripe%panels(n_pan)%p%ver(:,4))/2)
+end subroutine calc_geo_data_stripe
+
 
 !----------------------------------------------------------------------
 

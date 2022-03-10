@@ -234,15 +234,15 @@ subroutine initialize_mesh( this, geo )
         n_hinges = size(geo%components(i_comp)%hinge)
         do ih = 1, n_hinges
           if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. &
-               'coupling' ) then
+              'coupling' ) then
             dnnodes = size(geo%components(i_comp)%hinge(ih)%i_points_precice)
             nnodes = nnodes + dnnodes
           end if
         end do
       else
         write(*,*) ' Error in initialize mesh. CouplingType= '// &
-                   trim(coupling_type)//', while only ll, rigid'&
-                   ' CouplingType are implemented. Stop'; stop
+                  trim(coupling_type)//', while only ll, rigid'&
+                  ' CouplingType are implemented. Stop'; stop
       end if
     end if
   end do
@@ -494,7 +494,7 @@ subroutine update_force( this, geo, elems )
 
             !> vector between the center of the elements and the coupling node
             chord = 0.5_wp * ( comp%c_ref_p(:,2*(i-1)+1) + &
-                               comp%c_ref_p(:,2* i   +1) )
+                              comp%c_ref_p(:,2* i   +1) )
             chord_rot =  cos(theta) * chord + &
                          sin(theta) * cross( n_rot, chord ) + &
                        ( 1.0_wp - cos(theta) ) * sum( chord*n_rot ) * n_rot
@@ -523,11 +523,7 @@ subroutine update_force( this, geo, elems )
 
         end if
 
-! #####################################################################################################
-! #####################################################################################################
 ! ###########                                 RBF COUPLING                             ################
-! #####################################################################################################
-! #####################################################################################################
 
       !> rbf coupling ----------------------------------------------------------
       elseif ( trim(comp%coupling_type) .eq. 'rbf' ) then
@@ -549,7 +545,6 @@ subroutine update_force( this, geo, elems )
         end do
 
         !write(*,*) 'Position from precice' , this%fields(1)%fdata
-
 
         !> === Aerodynamic mesh to structural nodes ===
         !  w/o considering hinge rotations
@@ -631,7 +626,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
     a     = hinge%rot_cen%node_id(i)
     al_ah = hinge%rot_cen%span_wei(i)
 
-
     !> Update f_h, f_h += ...
     nj = size( hinge%rot_cen%ind, 1 )
     do j = 1, nj
@@ -640,7 +634,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
       w_ah = hinge%rot_cen%wei(j,i)
 
       ip   = hinge%i_points_precice(h)
-
 
       !> Update f_h
       this%fields(j_for)%fdata(:,ip) = this%fields(j_for)%fdata(:,ip) &
@@ -662,7 +655,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
       w_ab = comp%rbf%cen%wei(j,a)
 
       ip   = comp%i_points_precice(b)
-
 
       !> Update f_b
       this%fields(j_for)%fdata(:,ip) = this%fields(j_for)%fdata(:,ip) &
@@ -730,7 +722,6 @@ subroutine update_force_coupled_hinge( this, comp, hinge, j_for, j_mom )
     end do
 
   end do
-
 
 end subroutine update_force_coupled_hinge
 
@@ -803,7 +794,7 @@ subroutine update_elems( this, geo, elems, te )
 
           !> Position of the LE
           geo%points(:, comp%i_points( 2*i-1 ) ) = &
-             this%fields(j_pos)%fdata(:, comp%i_points_precice( i ) ) &
+            this%fields(j_pos)%fdata(:, comp%i_points_precice( i ) ) &
            - chord_rot * comp%xac(i)/norm2(chord_rot)
 
           !> Position of the TE
@@ -813,12 +804,12 @@ subroutine update_elems( this, geo, elems, te )
 
           !> Velocity of the LE
           geo%points_vel(:, comp%i_points( 2*i-1 ) ) = &
-             this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) - &
+            this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) - &
              cross( omega, chord_rot ) * comp%xac(i)/norm2(chord_rot)
 
           !> Velocity of the TE
           geo%points_vel(:, comp%i_points( 2*i ) ) = &
-             this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) + &
+            this%fields(j_vel)%fdata(:, comp%i_points_precice( i ) ) + &
              cross( omega, chord_rot ) * ( 1.0_wp - comp%xac(i)/norm2(chord_rot) )
 
           !> Velocity of the control point on the LL ( accumulation ), vel_ctr_pt
