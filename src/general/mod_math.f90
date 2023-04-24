@@ -49,7 +49,7 @@
 module mod_math
 
 use mod_param, only: &
-  wp, eps
+  wp, eps, pi, tpi
 
 use mod_handling, only: &
   error, warning
@@ -59,7 +59,7 @@ implicit none
 public :: dot, cross , linear_interp , compute_qr, &
           rotation_vector_combination, sort_vector_real, & 
           unique, infinite_plate_spline, tessellate, & 
-          vec2mat, mat2vec 
+          vec2mat, mat2vec, ludcmp, baksub, trisol, atanc
 
 private
 
@@ -746,8 +746,305 @@ integer function modd(a,b)
   
 end function
 
+!===================================================================70
+!     *******************************************************
+!     *                                                     *
+!     *   factors a full nxn matrix into an lu form.        *
+!     *   subr. baksub can back-substitute it with some rhs.*
+!     *   assumes matrix is non-singular...                 *
+!     *    ...if it isn't, a divide by zero will result.    *
+!     *                                                     *
+!     *   a is the matrix...                                *
+!     *     ...replaced with its lu factors.                *
+!     *                                                     *
+!     *                              mark drela  1988       *
+!     *******************************************************
+!===================================================================
+!TODO substitute with lapack functions 
+subroutine ludcmp(nsiz,n,a,indx)
 
+  real(wp), allocatable, intent(inout) :: a(:,:)
+  integer,               intent(in)    :: n, nsiz 
+  integer,  allocatable, intent(out)   :: indx(:)
+  
+  integer                              :: i, j, k, imax              
+  real(wp), allocatable                :: vv(:)
+  real(wp)                             :: aamax, sum, dum
 
+  allocate(a(nsiz,nsiz)) 
+  allocate(indx(nsiz)) 
+  allocate(vv(n))
+
+  do i = 1, n
+    aamax = 0.0_wp
+    do j= 1, n
+      aamax = max(abs(a(i,j)), aamax)
+    enddo
+      vv(i) = 1.0_wp/aamax
+  enddo
+
+  do j=1, n
+    do i=1, j-1
+      sum = a(i,j)
+      do k=1, i-1
+        sum = sum - a(i,k)*a(k,j)
+      enddo
+        a(i,j) = sum
+    enddo
+    
+    aamax = 0.0_wp
+
+    do i=j, n
+      sum = a(i,j)
+      do k=1, j-1
+        sum = sum - a(i,k)*a(k,j)
+      enddo 
+      
+      a(i,j) = sum
+      dum = vv(i)*abs(sum)
+      if(dum .ge. aamax) then
+        imax = i
+        aamax = dum
+      endif
+    enddo 
+    
+    if(j .ne. imax) then
+      do k = 1, n
+        dum = a(imax, k)
+        a(imax, k) = a(j, k)
+        a(j, k) = dum
+      enddo
+      vv(imax) = vv(j)
+    endif
+
+    indx(j) = imax
+    if(j .ne. n) then
+      dum = 1.0_wp/a(j, j)
+      do i = j+1, n
+        a(i,j) = a(i,j)*dum
+      enddo 
+    endif
+  enddo  
+
+  deallocate(a,indx,vv)
+
+end subroutine 
+
+!TODO substitute with lapack functions 
+subroutine baksub(nsiz,n,a,indx,b)
+  real(wp), allocatable, intent(inout) :: a(:,:), b(:)
+  integer,               intent(in)    :: n, nsiz 
+  integer, allocatable,  intent(inout) :: indx(:)
+  
+  integer                              :: i, ii, ll, j             
+  real(wp)                             :: aamax, sum, dum
+
+  allocate(a(nsiz,nsiz))
+  allocate(b(nsiz))
+  allocate(indx(nsiz)) 
+
+  ii = 0
+  
+  do i = 1, n
+    ll = indx(i)
+    sum = b(ll)
+    b(ll) = b(i)
+    if(ii .ne. 0) then
+      do j = ii, i-1
+        sum = sum - a(i,j)*b(j)
+      enddo 
+      else if(sum .ne. 0.0_wp) then
+      ii = i
+    endif
+    b(i) = sum
+  enddo 
+
+  do i = n, 1, -1
+    sum = b(i)
+    if(i .lt. n) then
+      do j = i+1, n
+        sum = sum - a(i,j)*b(j)
+      enddo 
+      endif
+    b(i) = sum/a(i,i)
+  enddo 
+  deallocate(a, b)
+
+end subroutine! baksub
+
+!===================================================================70
+!
+!     solves kk long, tri-diagonal system |
+!                                         |
+!             a c          d              |
+!             b a c        d              |
+!               b a .      .              |
+!                 . . c    .              |
+!                   b a    d              |
+!                                         |
+!     the righthand side d is replaced by |
+!     the solution.  a, b, c are destroyed.  |
+!
+!===================================================================70
+subroutine trisol(a, b, c, d, kk)
+
+  real(wp), allocatable, intent(inout) :: a(:), b(:), c(:)
+  real(wp), allocatable, intent(inout) :: d(:)
+  integer,               intent(in)    :: kk 
+
+  integer                              :: k, km  
+
+  allocate(a(kk), b(kk), c(kk), d(kk))
+
+  do k = 2, kk
+    km = k-1
+    c(km) = c(km) / a(km)
+    d(km) = d(km) / a(km)
+    a(k) = a(k) - b(k)*c(km)
+    d(k) = d(k) - b(k)*d(km)
+  enddo 
+
+  d(kk) = d(kk)/a(kk)
+  do k = kk-1, 1, -1
+    d(k) = d(k) - c(k)*d(k+1)
+  enddo
+  
+  deallocate(a, b, c) 
+
+end subroutine
+
+!===================================================================70
+!---------------------------------------------------------------
+!     atan2 function with branch cut checking.
+!
+!     increments position angle of point x,y from some previous
+!     value thold due to a change in position, ensuring that the
+!     position change does not cross the atan2 branch cut
+!     (which is in the -x direction).  for example:
+!
+!       atanc( -1.0 , -1.0 , 0.75*pi )  returns  1.25*pi , whereas
+!       atan2( -1.0 , -1.0 )            returns  -.75*pi .
+!
+!     typically, atanc is used to fill an array of angles:
+!
+!        theta(1) = atan2( y(1) , x(1) )
+!        do i=2, n
+!          theta(i) = atanc( y(i) , x(i) , theta(i-1) )
+!        end do
+!
+!     this will prevent the angle array theta(i) from jumping by 
+!     +/- 2 pi when the path x(i),y(i) crosses the negative x axis.
+!
+!     input:
+!       x,y     point position coordinates
+!       thold   position angle of nearby point
+!
+!     output:
+!       atanc   position angle of x,y
+!---------------------------------------------------------------
+!===================================================================70
+subroutine atanc(y,x,thold, atan_c)
+  real(wp), intent(in)  :: x, y, thold 
+  real(wp), intent(out) :: atan_c 
+
+  real(wp)              :: thnew, dthet, dtcorr 
+
+  !> set new position angle, ignoring branch cut in atan2 function for now
+  thnew = atan2( y , x )
+  dthet = thnew - thold
+
+  !> angle change cannot exceed +/- pi, so get rid of any multiples of 2 pi 
+  dtcorr = dthet - tpi*int( (dthet + sign(pi,dthet))/tpi )
+
+  !> set correct new angle
+  atan_c = thold + dtcorr
+
+end subroutine 
+
+!===================================================================70
+!     *******************************************************
+!     *                                                     *
+!     *   solves general nxn system in nn unknowns          *
+!     *    with arbitrary number (nrhs) of righthand sides. *
+!     *   assumes system is invertible...                   *
+!     *    ...if it isn't, a divide by zero will result.    *
+!     *                                                     *
+!     *   z is the coefficient matrix...                    *
+!     *     ...destroyed during solution process.           *
+!     *   r is the righthand side(s)...                     *
+!     *     ...replaced by the solution vector(s).          *
+!     *                                                     *
+!     *                              mark drela  1984       *
+!     *******************************************************
+!===================================================================70
+subroutine gauss(nsiz,nn,z,r,nrhs)
+  integer,               intent(in)    :: nsiz, nn, nrhs 
+  real(wp), allocatable, intent(inout) :: z(:,:), r(:,:) 
+
+  integer                              :: n, np, np1, nx, l, k
+  real(wp)                             :: pivot, temp, ztmp
+
+  allocate(z(nsiz,nsiz))
+  allocate(r(nsiz,nrhs)) 
+
+  do np=1, nn-1
+    np1 = np+1
+
+!> find max pivot index nx
+    nx = np
+    do n=np1, nn
+      if(abs(z(n,np))-abs(z(nx,np)) .lt. eps) then !> check 
+        nx = n
+      endif
+    enddo 
+
+    pivot = 1.0_wp/z(nx,np)
+
+!> switch pivots
+    z(nx,np) = z(np,np)
+
+!> switch rows & normalize pivot row
+    do l=np1, nn
+      temp = z(nx,l)*pivot
+      z(nx,l) = z(np,l)
+      z(np,l) = temp
+    enddo 
+
+    do l=1, nrhs
+      temp = r(nx,l)*pivot
+      r(nx,l) = r(np,l)
+      r(np,l) = temp
+    enddo 
+
+!> forward eliminate everything
+    do k=np1, nn
+      ztmp = z(k,np)
+      do l=np1, nn
+        z(k,l) = z(k,l) - ztmp*z(np,l)
+      enddo 
+      do l=1, nrhs
+        r(k,l) = r(k,l) - ztmp*r(np,l)
+      enddo 
+    enddo 
+
+  enddo 
+
+!> solve for last row
+  do l=1, nrhs
+    r(nn,l) = r(nn,l)/z(nn,nn)
+  enddo 
+
+!> back substitute everything
+  do np=nn-1, 1, -1
+    np1 = np+1
+    do l=1, nrhs
+      do k=np1, nn
+        r(np,l) = r(np,l) - z(np,k)*r(k,l)
+      enddo 
+    enddo 
+  enddo 
+
+end subroutine! gauss
 
 
 end module mod_math

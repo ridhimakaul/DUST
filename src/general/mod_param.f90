@@ -59,6 +59,7 @@ public :: wp, &
          extended_char_len, &
          nl, &
          pi , &
+         tpi, & 
          eps, &
          prev_tri , next_tri , &
          prev_qua , next_qua, &
@@ -90,6 +91,7 @@ character(len=*), parameter :: &
 ! mathematical parameters and usefull constants & arrays
 
 real(wp), parameter :: pi = 4.0_wp * atan(1.0_wp)
+real(wp), parameter :: tpi = 2.0_wp*pi 
 
 integer, parameter :: prev_tri(3) = (/ 3 , 1 , 2 /)
 integer, parameter :: next_tri(3) = (/ 2 , 3 , 1 /)
