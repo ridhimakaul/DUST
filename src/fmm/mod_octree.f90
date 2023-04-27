@@ -9,7 +9,7 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2022 Politecnico di Milano,
+!! Copyright (C) 2018-2023 Politecnico di Milano,
 !!                           with support from A^3 from Airbus
 !!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
@@ -1421,7 +1421,7 @@ subroutine apply_multipole(part,octree, elem, wpan, wrin, wvort)
   octree%t_lv = tend-tsta
   if(sim_param%use_dyn_layers) then
     if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
-       octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
+        octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
       call add_layer(octree)
     endif
   endif

@@ -8,7 +8,7 @@
 This is DUST, a flexible solution for aerodynamic simulation of complex 
 configurations.
 
-Copyright &copy; 2018-2022 Politecnico di Milano
+Copyright &copy; 2018-2023 Politecnico di Milano
                           with support from A^3 from Airbus
 
 
