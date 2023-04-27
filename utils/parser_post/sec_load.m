@@ -9,7 +9,7 @@
 %........\///////////........\////////......\/////////..........\///.......
 %%=========================================================================
 % 
-% Copyright (C) 2018 - 2022 Politecnico di Milano,
+% Copyright (C) 2018 - 2023 Politecnico di Milano,
 % with support from A^3 from Airbus
 % and Davide Montagnani,
 % Matteo Tugnoli,
@@ -42,23 +42,24 @@
 % Author: Alessandro Cocco 
 %=========================================================================
 %
-% This matlab function parse the sectional loads. 
-% The input is the same as the one required in the filed "basename" in the 
-% dust_post.in file. 
-% sec_data = sec_load(file_out, short_data)
-% file_out: fullpath of the output.dat files without extension and attributes  
-% If short_data is true,  then the parsed fields are Fx, Fy, Fz, Mo. 
-% The output is a data structure of the form: 
-%   sec_data.<field>.time     => simulation time 
-%                   .value    => value matrix n_time x m_sec 
-%                   .X        => position from global to local 
-%                   .R        => rotation from global to local 
-%   sec_data.sec              => position of the section from which the 
-%                                <field> are extracted 
-% For further details regarding the <field> please see the input manual. 
 
 function sec_data = sec_load(file_out, short_data)
-        
+    % SEC_LOAD loads sectional data from files and stores it in a structure.
+    %
+    %   SEC_DATA = SEC_LOAD(FILE_OUT, SHORT_DATA) loads sectional data from
+    %   files with names of the form FILE_OUT_FIELD.dat, where FIELD is a
+    %   string specifying the aerodynamic property being loaded. The function
+    %   returns a structure SEC_DATA containing the loaded data. If SHORT_DATA
+    %   is true, then SEC_DATA will only contain fields for 'Mo', 'Fz', 'Fy',
+    %   and 'Fx'. If SHORT_DATA is false, then SEC_DATA will contain additional
+    %   fields for various aerodynamic properties such as 'vel_outplane_isolated',
+    %   'vel_outplane', 'vel_2d_isolated', 'vel_2d', 'up_x', 'up_y', 'up_z', 'Cm',
+    %   'Cl', 'Cd', 'alpha_isolated', and 'alpha'.
+    %
+    %   Example:
+    %       sec_data = sec_load('data_file', true);
+    %
+    %   See also PARSE_FILE_SECTIONAL.
     if short_data
         field = {'Mo';
         'Fz';

@@ -9,7 +9,7 @@
 %........\///////////........\////////......\/////////..........\///.......
 %%=========================================================================
 %
-% Copyright (C) 2018 - 2022 Politecnico di Milano,
+% Copyright (C) 2018 - 2023 Politecnico di Milano,
 % with support from A^3 from Airbus
 % and Davide Montagnani,
 % Matteo Tugnoli,
@@ -41,19 +41,24 @@
 %
 % Author: Alessandro Cocco
 %=========================================================================
-%
-% This matlab function parse the probe fields.
-% The input is the same as the one required in the filed "basename" in the
-% dust_post.in file.
-% The field can be velocity, pressure, cp
-% The output is a data structure of the form:
-%   probe_data.<field>.time     => simulation time
-%                     .value    => value matrix field_dim x n_time x
-%                     n_probe
-%   probe_data.n_probe          => number of probe points 
-%   probe_data.point            => coordinates matrix 3 x n_probe
 
 function probe_data = probe_load(file)
+    % PROBE_LOAD reads and parses data from a file containing probe data.
+    %
+    %   PROBE_DATA = PROBE_LOAD(FILE) reads and parses data from the file
+    %   specified by the string FILE. The function returns a structure PROBE_DATA
+    %   containing the loaded data. The fields of PROBE_DATA include the probe
+    %   coordinates ('point'), the number of time steps ('n_time'), and the probe
+    %   data ('velocity', 'pressure', and 'cp'). The 'velocity', 'pressure', and
+    %   'cp' fields are further divided into 'time' and 'value' subfields. The
+    %   'time' subfield contains the time values for each time step, while the
+    %   'value' subfield contains the corresponding probe data values. The 'value'
+    %   subfield is a 3D array with dimensions (var, n_time, n_probe), where var is
+    %   the number of variables being output (either 1, 2, 3, or 4), n_time is the
+    %   number of time steps, and n_probe is the number of probes.
+    %
+    %   Example:
+    %       probe_data = probe_load('probe_data.dat'); 
 
     fid = fopen(file, 'rt');
     

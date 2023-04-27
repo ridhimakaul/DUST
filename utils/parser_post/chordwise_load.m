@@ -9,7 +9,7 @@
 %........\///////////........\////////......\/////////..........\///.......
 %%=========================================================================
 %
-% Copyright (C) 2018 - 2022 Politecnico di Milano,
+% Copyright (C) 2018 - 2023 Politecnico di Milano,
 % with support from A^3 from Airbus
 % and Davide Montagnani,
 % Matteo Tugnoli,
@@ -55,6 +55,22 @@
 % For further details regarding the <field> please see the input manual.
 
 function chord_data = chordwise_load(file_out,n_station)
+    % CHORDWISE_LOAD reads and parses data from a set of files containing chordwise
+    % data.
+    %
+    %   CHORD_DATA = CHORDWISE_LOAD(FILE_OUT, N_STATION) reads and parses data from
+    %   a set of files with base name FILE_OUT containing chordwise data for N_STATION
+    %   chordwise stations. The function returns an array CHORD_DATA containing the
+    %   loaded data for each chordwise station. The fields of CHORD_DATA include the
+    %   number of time steps ('n_time'), the number of chordwise stations ('n_chord'),
+    %   the spanwise location ('spanwise_location'), the chord length ('chord_length'),
+    %   and the data for each field ('Pres', 'Cp', 'dFx', 'dFz', 'dNx', 'dNz', 'dTx',
+    %   'dTz', 'x_cen', and 'z_cen').
+    %
+    %   Example:
+    %       chord_data = chordwise_load('chord_data', 3);
+    %
+    %   See also TEXTSCAN, PARSE_FILE_CHORDWISE.
 
     field = {'Pres';
         'Cp';
@@ -84,6 +100,20 @@ end
 
 
 function chord_data_station = parse_file_chordwise(file, field, chord_data_station)
+    % PARSE_FILE_CHORDWISE reads and parses data from a single file containing
+    % chordwise data for a single field.
+    %
+    %   CHORD_DATA_STATION = PARSE_FILE_CHORDWISE(FILE, FIELD, CHORD_DATA_STATION)
+    %   reads and parses data from the file specified by the string FILE for the
+    %   field specified by the string FIELD. The parsed data is stored in the
+    %   appropriate field of the CHORD_DATA_STATION structure. The CHORD_DATA_STATION
+    %   structure contains fields for the number of time steps ('n_time'), the number
+    %   of chordwise stations ('n_chord'), the spanwise location ('spanwise_location'),
+    %   the chord length ('chord_length'), and the data for each field ('Pres', 'Cp',
+    %   'dFx', 'dFz', 'dNx', 'dNz', 'dTx', 'dTz', 'x_cen', and 'z_cen').
+    %
+    %   Example:
+    %       chord_data_station = parse_file_chordwise('chord_data_1_Pres.dat', 'Pres', chord_data_station);
 
     fid = fopen(file, 'rt');
 
@@ -143,8 +173,3 @@ function chord_data_station = parse_file_chordwise(file, field, chord_data_stati
         end
     end
 end
-
-
-
-
-

@@ -9,7 +9,7 @@
 %........\///////////........\////////......\/////////..........\///.......
 %%=========================================================================
 % 
-% Copyright (C) 2018 - 2022 Politecnico di Milano,
+% Copyright (C) 2018 - 2023 Politecnico di Milano,
 % with support from A^3 from Airbus
 % and Davide Montagnani,
 % Matteo Tugnoli,
@@ -41,20 +41,31 @@
 % 
 % Author: Alessandro Cocco, Alberto Savino
 %=========================================================================
-%
-% This function transfers the rotor sectional loads of DUST to the
-% SU2_VARIABLE_LOAD Disk model.
-% The data structure is: 
-% data.file_dust; % root of filename of dust sectional load
-% data.rho;       
-% data.rpm; 
-% data.n_blade;
-% data.hub; % [0. 0. 0.] % hub center 
-% data.axis; % [1.0 0. 0.] axis direction 
-% data.file_su2; % filename of SU2 output .dat file
 
 function dust2su2_actdisk(data)
-
+    % DUST2SU2_ACTDISK converts data from a DUST output file to a SU2 actuator disk file.
+    %
+    %   DUST2SU2_ACTDISK(DATA) converts data from the DUST output file specified by
+    %   the string DATA.FILE_DUST to a SU2 actuator disk file specified by the string
+    %   DATA.FILE_SU2. The function uses the air density specified by the scalar
+    %   DATA.RHO, the rotational speed of the actuator disk in RPM specified by the
+    %   scalar DATA.RPM, the number of blades on the actuator disk specified by the
+    %   scalar DATA.N_BLADE, the center of the actuator disk specified by the 3-element
+    %   vector DATA.HUB, and the axis of rotation of the actuator disk specified by
+    %   the 3-element vector DATA.AXIS.
+    %
+    %   Example:
+    %       data.file_dust = 'dust_output.dat';
+    %       data.rho = 1.225;
+    %       data.rpm = 1000;
+    %       data.n_blade = 3;
+    %       data.hub = [0 0 0];
+    %       data.axis = [1 0 0];
+    %       data.file_su2 = 'actuator_disk.dat';
+    %       dust2su2_actdisk(data);
+    %
+    %   See also SEC_LOAD.
+    
     file_out = data.file_dust; 
     rho = data.rho;
     rpm = data.rpm; 
