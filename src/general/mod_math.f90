@@ -9,7 +9,7 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2022 Politecnico di Milano,
+!! Copyright (C) 2018-2023 Politecnico di Milano,
 !!                           with support from A^3 from Airbus
 !!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
@@ -43,6 +43,7 @@
 !!          Federico Fonte
 !!          Davide Montagnani
 !!          Matteo Tugnoli
+!!          Alessandro Cocco
 !!=========================================================================
 
 !> Module containing some mathematical utilities
@@ -71,7 +72,7 @@ end interface linear_interp
 character(len=*), parameter :: this_mod_name='mod_math'
 
 contains
-
+! todo remove this function in favor of the intrinsic dot_product
 pure function dot(a, b)
   real(wp)                           :: dot
   real(wp), dimension(:), intent(in) :: a, b
@@ -110,38 +111,35 @@ subroutine linear_interp_vector(val_vec , t_vec , t , val)
                                   &data vector provided for interpolation')
   end if
 
-  ! Check if t \in [ minval(t_vec) , maxval(t_vec) ]
-  if ( t .lt. minval(t_vec) ) then
-    call warning(this_sub_name, this_mod_name, 'x value requested to be &
-          &interpolated is lower than the minimum of the interpolation data')
+  ! Check if t is within the range of t_vec
+  if ( t .lt. t_vec(1) ) then
+    ! Extrapolate using the first two points
+    val = val_vec(1) + (t - t_vec(1)) / (t_vec(2) - t_vec(1)) * (val_vec(2) - val_vec(1))
+  !  call warning(this_sub_name, this_mod_name, 'x value requested to be interpolated is lower than the minimum of the interpolation data')
+  else if ( t .gt. t_vec(nt) ) then
+    ! Extrapolate using the last two points
+    val = val_vec(nt-1) + (t - t_vec(nt-1)) / (t_vec(nt) - t_vec(nt-1)) * (val_vec(nt) - val_vec(nt-1))
+  !  call warning(this_sub_name, this_mod_name, 'x value requested to be interpolated is higher than the maximum of the interpolation data')
+  else
+    ! Interpolate using the data points
+    do it = 1 , nt-1
+      if ( ( t .ge. t_vec( it ) ) .and. ( t .le. t_vec( it+1 ) ) ) then
+        val = val_vec(it) + (t-t_vec(it))/(t_vec(it+1)-t_vec(it)) * ( val_vec(it+1)-val_vec(it) )
+        exit
+      end if
+    end do
   end if
-  if ( t .gt. maxval(t_vec) ) then
-    call warning(this_sub_name, this_mod_name, 'x value requested to be &
-          &interpolated is higher than the maximum of the interpolation data')
-  end if
-
-  do it = 1 , nt-1
-
-    if ( ( t .ge. t_vec( it ) ) .and. ( t .le. t_vec( it+1 ) ) ) then
-
-      val = val_vec(it) + (t-t_vec(it))/(t_vec(it+1)-t_vec(it)) * &
-                                  ( val_vec(it+1)-val_vec(it) )
-
-    end if
-
-  end do
 
 end subroutine linear_interp_vector
 
 ! ----------------------------------------------------------------------
 
-subroutine linear_interp_array( val_arr , t_vec , t , val )
-  real(wp) , intent(in) :: val_arr(:,:)
-  real(wp) , intent(in) :: t_vec(:)
-  real(wp) , intent(in) :: t
-  real(wp) , allocatable , intent(out) :: val(:)
-
-  integer :: it , nt
+subroutine linear_interp_array(val_arr , t_vec , t , val)
+  real(wp), intent(in)        :: val_arr(:,:)
+  real(wp), intent(in)        :: t_vec(:)
+  real(wp), intent(in)        :: t
+  real(wp), allocatable, intent(out) :: val(:)
+  integer                     :: it , nt, i
   character(len=*), parameter :: this_sub_name='linear_interp_array'
 
   nt = size(t_vec)
@@ -153,26 +151,30 @@ subroutine linear_interp_array( val_arr , t_vec , t , val )
                                   &data vector provided for interpolation')
   end if
 
-  ! Check if t \in [ minval(t_vec) , maxval(t_vec) ]
-  if ( t .lt. minval(t_vec) ) then
-    call warning(this_sub_name, this_mod_name, 'x value requested to be &
-          &interpolated is lower than the minimum of the interpolation data')
+  ! Check if t is within the range of t_vec
+  if ( t .lt. t_vec(1) ) then
+    ! Extrapolate using the first two points
+    do i = 1, size(val_arr,1)
+      val(i) = val_arr(i,1) + (t - t_vec(1)) / (t_vec(2) - t_vec(1)) * (val_arr(i,2) - val_arr(i,1))
+    end do
+  !  call warning(this_sub_name, this_mod_name, 'x value requested to be interpolated is lower than the minimum of the interpolation data')
+  else if ( t .gt. t_vec(nt) ) then
+    ! Extrapolate using the last two points
+    do i = 1, size(val_arr,1)
+      val(i) = val_arr(i,nt-1) + (t - t_vec(nt-1)) / (t_vec(nt) - t_vec(nt-1)) * (val_arr(i,nt) - val_arr(i,nt-1))
+    end do
+  !  call warning(this_sub_name, this_mod_name, 'x value requested to be interpolated is higher than the maximum of the interpolation data')
+  else
+    ! Interpolate using the data points
+    do i = 1, size(val_arr,1)
+      do it = 1 , nt-1
+        if ( ( t .ge. t_vec( it ) ) .and. ( t .le. t_vec( it+1 ) ) ) then
+          val(i) = val_arr(i,it) + (t-t_vec(it))/(t_vec(it+1)-t_vec(it)) * ( val_arr(i,it+1)-val_arr(i,it) )
+          exit
+        end if
+      end do
+    end do
   end if
-  if ( t .gt. maxval(t_vec) ) then
-    call warning(this_sub_name, this_mod_name, 'x value requested to be &
-          &interpolated is higher than the maximum of the interpolation data')
-  end if
-
-  do it = 1 , nt-1
-
-    if ( ( t .ge. t_vec( it ) ) .and. ( t .le. t_vec( it+1 ) ) ) then
-
-      val = val_arr(:,it) + (t-t_vec(it))/(t_vec(it+1)-t_vec(it)) * &
-                                  ( val_arr(:,it+1)-val_arr(:,it) )
-
-    end if
-
-  end do
 
 end subroutine linear_interp_array
 
@@ -888,13 +890,11 @@ end subroutine! baksub
 !===================================================================70
 subroutine trisol(a, b, c, d, kk)
 
-  real(wp), allocatable, intent(inout) :: a(:), b(:), c(:)
-  real(wp), allocatable, intent(inout) :: d(:)
-  integer,               intent(in)    :: kk 
+  real(wp), intent(inout) :: a(:), b(:), c(:)
+  real(wp), intent(inout) :: d(:)
+  integer,  intent(in)    :: kk 
 
-  integer                              :: k, km  
-
-  allocate(a(kk), b(kk), c(kk), d(kk))
+  integer :: k, km  
 
   do k = 2, kk
     km = k-1
@@ -909,8 +909,6 @@ subroutine trisol(a, b, c, d, kk)
     d(k) = d(k) - c(k)*d(k+1)
   enddo
   
-  deallocate(a, b, c) 
-
 end subroutine
 
 !===================================================================70
@@ -977,74 +975,60 @@ end subroutine
 !     *                              mark drela  1984       *
 !     *******************************************************
 !===================================================================70
-subroutine gauss(nsiz,nn,z,r,nrhs)
-  integer,               intent(in)    :: nsiz, nn, nrhs 
-  real(wp), allocatable, intent(inout) :: z(:,:), r(:,:) 
+subroutine gauss(nsiz, nn, z, r, nrhs)
+  integer, intent(in)    :: nsiz, nn, nrhs
+  real(wp), intent(inout) :: z(nsiz, nsiz), r(nsiz, nrhs)
 
-  integer                              :: n, np, np1, nx, l, k
-  real(wp)                             :: pivot, temp, ztmp
+  integer                 :: np, np1, nx, l, k, n
+  real(wp)                :: pivot, temp, ztmp
 
-  allocate(z(nsiz,nsiz))
-  allocate(r(nsiz,nrhs)) 
-
-  do np=1, nn-1
-    np1 = np+1
-
-!> find max pivot index nx
+  do np = 1, nn - 1
+    ! Find the row with the largest pivot
     nx = np
-    do n=np1, nn
-      if(abs(z(n,np))-abs(z(nx,np)) .lt. eps) then !> check 
+    do n = np + 1, nn
+      if (abs(z(n, np)) > abs(z(nx, np))) then
         nx = n
       endif
-    enddo 
+    enddo
 
-    pivot = 1.0_wp/z(nx,np)
+    ! Switch the pivot row with the current row
+    if (nx /= np) then
+      do l = np, nn
+        temp = z(nx, l)
+        z(nx, l) = z(np, l)
+        z(np, l) = temp
+      enddo
+      do l = 1, nrhs
+        temp = r(nx, l)
+        r(nx, l) = r(np, l)
+        r(np, l) = temp
+      enddo
+    endif
 
-!> switch pivots
-    z(nx,np) = z(np,np)
+    ! Eliminate the entries below the pivot
+    do k = np + 1, nn
+      pivot = z(k, np) / z(np, np)
+      ztmp = z(k, np)
+      do l = np, nn
+        z(k, l) = z(k, l) - pivot * z(np, l)
+      enddo
+      do l = 1, nrhs
+        r(k, l) = r(k, l) - pivot * r(np, l)
+      enddo
+    enddo
+  enddo
 
-!> switch rows & normalize pivot row
-    do l=np1, nn
-      temp = z(nx,l)*pivot
-      z(nx,l) = z(np,l)
-      z(np,l) = temp
-    enddo 
-
-    do l=1, nrhs
-      temp = r(nx,l)*pivot
-      r(nx,l) = r(np,l)
-      r(np,l) = temp
-    enddo 
-
-!> forward eliminate everything
-    do k=np1, nn
-      ztmp = z(k,np)
-      do l=np1, nn
-        z(k,l) = z(k,l) - ztmp*z(np,l)
-      enddo 
-      do l=1, nrhs
-        r(k,l) = r(k,l) - ztmp*r(np,l)
-      enddo 
-    enddo 
-
-  enddo 
-
-!> solve for last row
-  do l=1, nrhs
-    r(nn,l) = r(nn,l)/z(nn,nn)
-  enddo 
-
-!> back substitute everything
-  do np=nn-1, 1, -1
-    np1 = np+1
-    do l=1, nrhs
-      do k=np1, nn
-        r(np,l) = r(np,l) - z(np,k)*r(k,l)
-      enddo 
-    enddo 
-  enddo 
-
-end subroutine! gauss
-
+  ! Back-substitute to obtain the solution
+  do np = nn, 1, -1
+    do l = 1, nrhs
+      r(np, l) = r(np, l) / z(np, np)
+    enddo
+    do k = 1, np - 1
+      do l = 1, nrhs
+        r(k, l) = r(k, l) - z(k, np) * r(np, l)
+      enddo
+    enddo
+  enddo
+end subroutine
 
 end module mod_math

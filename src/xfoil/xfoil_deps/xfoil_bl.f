@@ -3699,38 +3699,7 @@ C---- Save wall shear and equil. max shear coefficient for plotting output
       DELT(IBL,IS) = DE2
       USLP(IBL,IS) = 1.60/(1.0+US2)
 C
-C@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-c      IF(WAKE) THEN
-c        ALD = DLCON
-c      ELSE
-c       ALD = 1.0
-c      ENDIF
-cC
-c      IF(TURB .AND. .NOT.WAKE) THEN
-c        GCC = GCCON
-c        HKC     = HK2 - 1.0 - GCC/RT2
-c        IF(HKC .LT. 0.01) THEN
-c         HKC = 0.01
-c        ENDIF
-c       ELSE
-c        HKC = HK2 - 1.0
-c       ENDIF
-cC
-c       HR = HKC     / (GACON*ALD*HK2)
-c       UQ = (0.5*CF2 - HR**2) / (GBCON*D2)
-cC
-c       IF(TURB) THEN
-c        IBLP = MIN(IBL+1,NBL(IS))
-c        IBLM = MAX(IBL-1,2      )
-c        DXSSI = XSSI(IBLP,IS) - XSSI(IBLM,IS)
-c        IF(DXXSI.EQ.0.0) DXSSI = 1.0
-c        GUXD(IBL,IS) = -LOG(UEDG(IBLP,IS)/UEDG(IBLM,IS)) / DXSSI
-c        GUXQ(IBL,IS) = -UQ
-c       ELSE
-c        GUXD(IBL,IS) = 0.0
-c        GUXQ(IBL,IS) = 0.0
-c       ENDIF
-C@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
 C
 C---- set XI sensitivities wrt LE Ue changes
       IF(IS.EQ.1) THEN

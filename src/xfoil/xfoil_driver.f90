@@ -160,18 +160,17 @@ subroutine run_op_points (foil, geom_options, xfoil_options,         &
   allocate (op_points_result(noppoint))
 
   op_points_result%converged = .false.          ! init - watch "early exit" 
-  op_points_result%cl        = 0d0  
-  op_points_result%cd        = 0d0  
-  op_points_result%alpha     = 0d0  
-  op_points_result%cm        = 0d0             
-  op_points_result%xtrt      = 0d0               
-  op_points_result%xtrb      = 0d0              
+  op_points_result%cl        = 0.0_wp  
+  op_points_result%cd        = 0.0_wp  
+  op_points_result%alpha     = 0.0_wp  
+  op_points_result%cm        = 0.0_wp             
+  op_points_result%xtrt      = 0.0_wp               
+  op_points_result%xtrb      = 0.0_wp              
   
   prev_op_delta   = 0d0
   prev_op_spec_cl = op_points_spec(1)%spec_cl
   flap_changed = .false.
   prev_flap_degree = 999d0 
-!  prev_flap_degree =   flap_degrees (1) 
   show_details = xfoil_options%show_details
   detect_outlier = xfoil_options%detect_outlier
 
@@ -1291,6 +1290,7 @@ subroutine xfoil_scale_LE_radius (infoil, f_radius, x_blend, outfoil)
   if (.not. allocated(AIJ)) then
     write(*,*) "Error: xfoil is not initialized!  Call xfoil_init() first."
     stop
+    
   end if
 
 ! Set xfoil airfoil and prepare globals, get current thickness

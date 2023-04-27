@@ -9,7 +9,7 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2022 Politecnico di Milano,
+!! Copyright (C) 2018-2023 Politecnico di Milano,
 !!                           with support from A^3 from Airbus
 !!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
@@ -53,7 +53,7 @@ use mod_handling, only: &
   
 implicit none
 
-public :: t_spline , hermite_spline , deallocate_spline
+public :: t_spline, hermite_spline, deallocate_spline, curv, seval, deval
 
 private
 
@@ -355,6 +355,457 @@ function hermite_d2(t) result(h)
 end function hermite_d2
 
 ! ----------------------------------------------------------------------
+
+
+! ----------------------------------------------------------------------
+!===================================================================70
+!
+!     calculates the arc length array s  |
+!     for a 2-d array of points (x,y).   |
+!
+!===================================================================70
+subroutine scalc(x, y, s, n)
+  real(wp), intent(in)  :: x(n), y(n)
+  integer,  intent(in)  :: n
+  real(wp), intent(out) :: s(n)
+  integer :: i
+
+  s(1) = 0.0_wp
+  do i = 2, n
+    s(i) = s(i-1) + hypot(x(i)-x(i-1), y(i)-y(i-1))
+  end do
+end subroutine
+
+
+!===================================================================70
+!
+!     calculates spline coefficients for x(s).          |
+!     specified 1st derivative and/or usual zero 2nd    |
+!     derivative end conditions are used.               |
+!     to evaluate the spline at some value of s,        |
+!     use seval and/or deval.                           |
+!                                                       |
+!     s        independent variable array (input)       |
+!     x        dependent variable array   (input)       |
+!     xs       dx/ds array                (calculated)  |
+!     n        number of points           (input)       |
+!     xs1,xs2  endpoint derivatives       (input)       |
+!              if = 999.0, then usual zero second       |
+!              derivative end condition(s) are used     |
+!              if = -999.0, then zero third             |
+!              derivative end condition(s) are used     |
+!                                                       |
+!
+!===================================================================70
+
+subroutine splind(x, xs, s, n, xs1, xs2)
+  real(wp), intent(in)               :: x(:), s(:)
+  integer,  intent(in)               :: n
+  real(wp), intent(out)              :: xs(n)
+  real(wp), optional, intent(in)     :: xs1, xs2
+
+  integer :: i
+  real(wp), allocatable :: h(:), l(:), u(:), z(:)
+  real(wp) :: alpha, beta
+
+  allocate(h(n-1), l(n-1), u(n-1), z(n))
+
+  ! Compute h
+  do i = 1, n-1
+    h(i) = s(i+1) - s(i)
+    if (h(i) .le. 0.0_wp) stop "s values must be strictly increasing."
+  end do
+
+  ! Compute l, u, and z coefficients
+  l(1) = 1.0_wp
+  u(1) = 0.0_wp
+  z(1) = 0.0_wp
+  do i = 2, n-1
+    alpha = h(i-1) / (h(i-1) + h(i))
+    beta = 1.0_wp - alpha
+    l(i) = alpha
+    u(i) = beta
+    z(i) = 6.0_wp * ((x(i+1)-x(i)) / h(i) - (x(i)-x(i-1)) / h(i-1)) / (h(i-1) + h(i))
+  end do
+  l(n-1) = 0.0_wp
+  u(n-1) = 1.0_wp
+  z(n) = 0.0_wp
+
+  ! Apply boundary conditions
+  if (present(xs1)) then
+    xs(1) = xs1
+    l(1) = 0.0_wp
+    u(1) = 1.0_wp
+    z(1) = xs1
+  end if
+  if (present(xs2)) then
+    xs(n) = xs2
+    l(n-1) = 1.0_wp
+    u(n-1) = 0.0_wp
+    z(n) = xs2
+  end if
+
+  ! Solve for the second derivatives
+  call trisol(l, u, h, z, xs, n)
+
+  deallocate(h, l, u, z)
+
+end subroutine
+
+
+!===================================================================70
+!
+!     splines x(s) array just like spline,      |
+!     but allows derivative discontinuities     |
+!     at segment joints.  segment joints are    |
+!     defined by identical successive s values. |
+!
+!===================================================================70
+subroutine segspl(x, xs, s, n)
+  real(wp), intent(in)  :: x(n), s(n)
+  real(wp), intent(out) :: xs(n)
+  integer, intent(in)   :: n
+
+  integer               :: iseg0, iseg, nseg
+  real(wp), parameter    :: undefined = -999.0_wp
+
+  ! Check for duplicated input points
+  if (any(s(1:n-1) .eq. s(2:n))) then
+    error stop 'segspl: input points must be unique'
+  endif
+
+  iseg0 = 1
+  do iseg = 2, n
+    ! Check for a segment break
+    if (iseg == n .or. s(iseg) /= s(iseg+1)) then
+      nseg = iseg - iseg0 + 1
+      ! Call spline interpolation subroutine for current segment
+      call splind(x(iseg0:iseg), xs(iseg0:iseg), s(iseg0:iseg), nseg, undefined, undefined)
+      iseg0 = iseg + 1
+    endif
+  enddo
+
+end subroutine
+
+function seval(ss, x, xs, s, n) 
+  real(wp), intent(in) :: ss, x(n), xs(n), s(n)
+  integer, intent(in) :: n
+  real(wp) :: f, ds, t, cx1, cx2, seval
+  integer :: ilow, i, imid
+
+  ilow = 1
+  i = n
+
+  do while (i - ilow > 1)
+    imid = (i + ilow) / 2
+    if (ss < s(imid)) then
+      i = imid
+    else
+      ilow = imid
+    endif
+  end do
+
+  ds = s(i) - s(i-1)
+  t = (ss - s(i-1)) / ds
+  cx1 = ds * xs(i-1) - x(i) + x(i-1)
+  cx2 = ds * xs(i) - x(i) + x(i-1)
+  seval = t * x(i) + (1.0_wp - t) * x(i-1) + (t - t**2) * ((1.0_wp - t) * cx1 - t * cx2)
+end function
+
+function d2val(ss, x, xs, s, n)
+  integer, intent(in)   :: n
+  real(wp), intent(in)  :: ss, x(n), xs(n), s(n)
+  
+  real(wp)  :: d2val
+  integer   :: ilow, i, imid
+  real(wp)  :: ds, t, cx1, cx2
+  
+  ilow = 1
+  i = n
+  
+  do while (i - ilow > 1)
+    imid = (i + ilow) / 2
+    
+    if (ss < s(imid)) then
+      i = imid
+    else
+      ilow = imid
+    endif
+  end do
+  
+  ds = s(i) - s(i-1)
+  t = (ss - s(i-1)) / ds
+  cx1 = ds * xs(i-1) - x(i) + x(i-1)
+  cx2 = ds * xs(i) - x(i) + x(i-1)
+  d2val = (6.0 * t - 4.0) * cx1 + (6.0 * t - 2.0) * cx2
+  d2val = d2val / ds**2
+  
+end function
+
+
+!===================================================================70
+!
+!     Calculates dX/dS(SS)                         |
+!     XS array must have been calculated by SPLINE |
+!
+!===================================================================70
+function deval(ss, x, xs, s, n)
+  integer, intent(in) :: n
+  real(wp), intent(in) :: ss, x(n), xs(n), s(n)
+  
+  integer :: ilow, i, imid
+  real(wp) :: ds, t, cx1, cx2, deval
+  
+  ilow = 1
+  i = n
+  
+  do while (i - ilow > 1)
+    imid = (i + ilow) / 2
+    
+    if (ss < s(imid)) then
+      i = imid
+    else
+      ilow = imid
+    endif
+  end do
+  
+  ds = s(i) - s(i-1)
+  t = (ss - s(i-1)) / ds
+  cx1 = ds * xs(i-1) - x(i) + x(i-1)
+  cx2 = ds * xs(i) - x(i) + x(i-1)
+  deval = x(i) - x(i-1) + (1.0 - 4.0*t + 3.0*t**2) * cx1 + t * (3.0*t - 2.0) * cx2
+  deval = deval / ds
+  
+end function
+
+
+!===================================================================70
+!
+!     locates leading edge spline-parameter value sle
+!
+!     the defining condition is
+!         
+!      (x-xte,y-yte) . (x',y') = 0     at  s = sle
+!
+!     i.e. the surface tangent is normal to the chord
+!     line connecting x(sle),y(sle) and the te point.
+!
+!===================================================================70
+subroutine lefind(x, xp, y, yp, s, n, sle, silent_mode)
+  real(wp), intent(in)          :: x(:), xp(:), y(:), yp(:), s(:)
+  integer, intent(in)           :: n
+  real(wp), intent(out)         :: sle 
+  logical, intent(in), optional :: silent_mode  
+  real(wp)  :: dseps, xte, yte, dotp, xchord, ychord, res, ress
+  real(wp)  :: xle, yle, dxds, dyds, dxdd, dydd, dsle
+  integer   :: i, iter
+  logical   :: silent
+  
+  if (present(silent_mode)) then
+    silent = silent_mode
+  else
+    silent = .false.
+  endif
+  
+  dseps = (s(n) - s(1)) * 1.0e-5_wp
+  xte = 0.5_wp * (x(1) + x(n))
+  yte = 0.5_wp * (y(1) + y(n))
+  
+  do i = 3, n-2
+    dotp = (x(i) - xte)*(x(i+1) - x(i)) + (y(i) - yte)*(y(i+1) - y(i))
+    if (dotp < 0.0) exit
+  end do
+  
+  sle = s(i)
+  
+  do iter = 1, 50
+    xle = seval(sle, x, xp, s, n)
+    yle = seval(sle, y, yp, s, n)
+    dxds = deval(sle, x, xp, s, n)
+    dyds = deval(sle, y, yp, s, n)
+    dxdd = d2val(sle, x, xp, s, n)
+    dydd = d2val(sle, y, yp, s, n)
+    xchord = xle - xte
+    ychord = yle - yte
+    res = xchord * dxds + ychord * dyds
+    ress = dxds**2 + dyds**2 + xchord * dxdd + ychord * dydd
+    dsle = -res / ress
+    dsle = sign(min(abs(dsle), 0.02_wp * abs(xchord + ychord)), dsle)
+    sle = sle + dsle
+    if (abs(dsle) < dseps) exit
+  end do
+
+  if (.not.silent) then
+    write(*,*) "LE search converged after ", iter, " iterations."
+  endif
+
+end subroutine lefind
+
+
+
+
+!===================================================================70
+!
+!     calculates curvature of splined 2-d curve |
+!     at s = ss                                 |
+!                                               |
+!     s        arc length array of curve        |
+!     x, y     coordinate arrays of curve       |
+!     xs,ys    derivative arrays                |
+!              (calculated earlier by spline)   |
+!
+!===================================================================70
+function curv(ss, x, xs, y, ys, s, n) 
+  real(wp), intent(in) :: ss, x(:), xs(:), y(:), ys(:), s(:)
+  integer,  intent(in)  :: n
+  real(wp)             :: curv
+
+  real(wp) :: ds, t, cx1, cx2, xd, xdd
+  real(wp) :: cy1, cy2, yd, ydd, sd
+  integer  :: i, ilow, imid 
+
+  ilow = 1
+  i = n
+  do while (i-ilow .gt. 1)
+    imid = (i+ilow)/2
+    if (ss < s(imid)) then
+      i = imid
+    else
+      ilow = imid
+    endif
+  end do
+
+  ds = s(i) - s(i-1)
+  t = (ss - s(i-1)) / ds
+
+  cx1 = ds*xs(i-1) - x(i) + x(i-1)
+  cx2 = ds*xs(i)   - x(i) + x(i-1)
+  xd = x(i) - x(i-1) + (1.0-4.0*t+3.0*t*t)*cx1 + t*(3.0*t-2.0)*cx2
+  xdd = (6.0*t-4.0)*cx1 + (6.0*t-2.0)*cx2
+
+  cy1 = ds*ys(i-1) - y(i) + y(i-1)
+  cy2 = ds*ys(i)   - y(i) + y(i-1)
+  yd = y(i) - y(i-1) + (1.0-4.0*t+3.0*t*t)*cy1 + t*(3.0*t-2.0)*cy2
+  ydd = (6.0*t-4.0)*cy1 + (6.0*t-2.0)*cy2
+
+  sd = sqrt(xd*xd + yd*yd)
+  sd = max(sd,0.001*ds)
+
+  curv = (xd*ydd - yd*xdd) / sd**3
+
+end function
+
+
+!===================================================================70
+!
+!     calculates total and projected te gap 
+!     areas and te panel strengths.
+!
+!===================================================================70
+subroutine tecalc(x, y, xp, yp, gam, gam_a, chord, sigte, gamte, sigte_a, gamte_a)
+  
+  real, intent(in) :: x(:), y(:), xp(:), yp(:), gam(:), gam_a(:), chord
+  real, intent(out) :: sigte, gamte, sigte_a, gamte_a
+  
+  real :: dxte, dyte, dxs, dys, ante, aste, dste, scs, sds
+  logical :: sharp
+  
+  dxte = x(1) - x(size(x))
+  dyte = y(1) - y(size(y))
+  dxs = 0.5*(-xp(1) + xp(size(xp)))
+  dys = 0.5*(-yp(1) + yp(size(yp)))
+
+  ante = dxs*dyte - dys*dxte
+  aste = dxs*dxte + dys*dyte
+  
+  dste = sqrt(dxte**2 + dyte**2)
+
+  sharp = dste < 0.0001*chord
+
+  if(sharp) then
+    scs = 1.0
+    sds = 0.0
+  else
+    scs = ante/dste
+    sds = aste/dste
+  endif
+
+  sigte = 0.5*(gam(1) - gam(size(gam)))*scs
+  gamte = -0.5*(gam(1) - gam(size(gam)))*sds
+
+  sigte_a = 0.5*(gam_a(1) - gam_a(size(gam_a)))*scs
+  gamte_a = -0.5*(gam_a(1) - gam_a(size(gam_a)))*sds
+
+end subroutine tecalc
+
+
+subroutine ncalc(x,y,s,n,xn,yn)
+  real(wp), intent(in) :: x(:), y(:), s(:)
+  real(wp), intent(out) :: xn(:), yn(:)
+  integer, intent(in) :: n
+
+  real(wp) :: sx, sy, smod
+  integer :: i
+
+  if(n.le.1) return
+
+  call segspl(x,xn,s,n)
+  call segspl(y,yn,s,n)
+  do i=1, n
+    sx =  yn(i)
+    sy = -xn(i)
+    smod = sqrt(sx*sx + sy*sy)
+    xn(i) = sx/smod
+    yn(i) = sy/smod
+  end do
+
+!---- average normal vectors at corner points
+  do i=1, n-1
+    if(s(i) .eq. s(i+1)) then
+      sx = 0.5*(xn(i) + xn(i+1))
+      sy = 0.5*(yn(i) + yn(i+1))
+      smod = sqrt(sx*sx + sy*sy)
+      xn(i)   = sx/smod
+      yn(i)   = sy/smod
+      xn(i+1) = sx/smod
+      yn(i+1) = sy/smod
+    endif
+  end do
+
+end subroutine ncalc
+
+!-------------------------------------------------------------------
+subroutine apcalc(x, y, nx, ny, n, sharp, apanel)
+  logical,    intent(in) :: sharp
+  integer,    intent(in) :: n
+  real(wp),   intent(in) :: x(:), y(:), nx(:), ny(:)
+  real(wp),  intent(out) :: apanel(n)
+  integer             :: i, ip
+  real(wp)            :: sx, sy
+
+  do i = 1, n-1
+    sx = x(i+1) - x(i)
+    sy = y(i+1) - y(i)
+    if (sx .eq. 0.0 .and. sy .eq. 0.0) then
+      apanel(i) = atan2(-ny(i), -nx(i))
+    else
+      apanel(i) = atan2(-sy, sx)
+    endif
+  end do
+
+  i = n
+  ip = 1
+  if (sharp) then
+    apanel(i) = pi
+  else
+    sx = x(ip) - x(i)
+    sy = y(ip) - y(i)
+    apanel(i) = atan2(-sx, sy) + pi
+  endif
+
+end subroutine apcalc
+
+
 !> deallocate t_spline structure
 subroutine deallocate_spline( spl )
   type(t_spline) , intent(inout) :: spl
@@ -367,9 +818,6 @@ subroutine deallocate_spline( spl )
   if ( allocated(spl%d1  ) ) deallocate(spl%d1  )
 
 end subroutine deallocate_spline
-
-! ----------------------------------------------------------------------
-
 
 end module mod_spline
 
