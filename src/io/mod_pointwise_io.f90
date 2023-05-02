@@ -588,7 +588,7 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, &
     enddo
   enddo
 
-  ! === define the reference line ===
+  ! === define the reference line ===build_reference_lineairfoil_list_actual_s
   !> Check line connectivity, re-order lines and define tangent vectors
   call sort_lines( lines )
 
@@ -732,9 +732,9 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, &
 
       iAirfoil  = iAirfoil + 1
       airfoil_list_actual(iAirfoil) = trim( points(i)%airfoil )
+      
       airfoil_list_actual_s(iAirfoil) = s_in( i ) ! curvilinear coord. of a sec.
                                                   ! where an airfoil is defined
-
       !> check  if the file containing the .c81 table exists
       call check_file_exists(airfoil_list_actual(iAirfoil), this_sub_name, &
                             this_mod_name)
@@ -751,7 +751,6 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, &
   do i = 1 , nelem_span_tot ! loop over the elements in the spanwise direction
 
     s_cen_e = 0.5_wp * ( ref_line_interp_s_all(i) + ref_line_interp_s_all(i+1) )
-
     ! scan airfoil_list_actual_s and update j, index of the lower bound for interpolation
     if  ( s_cen_e .gt. airfoil_list_actual_s(j+1) ) then
       j = j + 1
@@ -778,9 +777,10 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, &
 
     normalised_coord_e(1,i) = ( ref_line_interp_s_all(i)   - airfoil_list_actual_s(j) ) / &
                               ( airfoil_list_actual_s(j+1) - airfoil_list_actual_s(j) )
+    
     normalised_coord_e(2,i) = ( ref_line_interp_s_all(i+1) - airfoil_list_actual_s(j) ) / &
                               ( airfoil_list_actual_s(j+1) - airfoil_list_actual_s(j) )
-
+  
   end do
 
   ! optional output ----
@@ -829,7 +829,6 @@ subroutine build_reference_line(mesh_file, npoint_span_tot   , points, lines    
   allocate(  s_in(size(points)  )) ;   s_in = 0.0_wp
   allocate(nor_in(size(points),3)) ; nor_in = 0.0_wp
 
-
   !> Starting point
   ref_line_points(1,:) = points( lines(1)%end_points(1) ) % coord
   i2 = 1
@@ -863,12 +862,12 @@ subroutine build_reference_line(mesh_file, npoint_span_tot   , points, lines    
         ref_line_interp_s_all(i1:i2) = ref_line_interp_s(i1:i2) * lines(i)%leng + &
             ref_line_interp_s_all(i1)
       end if
-
       !> s
       if ( allocated(s_in_1) ) deallocate(s_in_1) ; allocate(s_in_1(2))
       s_in_1 = (/ 0.0_wp , 1.0_wp /)
-      s_in(lines(i)%end_points(2)) = &
-              s_in(lines(i)%end_points(1)) + s_in_1(2) * lines(i)%leng
+      s_in(lines(i)%end_points(1):lines(i)%end_points(2)) = & 
+        points(lines(i)%end_points(1):lines(i)%end_points(2))%coord(2) !! check!! 
+      
       !> nor
       if ( allocated(nor_in_1) ) deallocate(nor_in_1) ; allocate(nor_in_1(2,3))
       nor_in_1(1,:) = ref_line_normal(i1,:)
@@ -1011,7 +1010,7 @@ subroutine straight_line( mesh_file, r1 , r2 , nelems , type_span , rr , nor , s
 
     !> curvilinear coordinate, s
     s(i) = norm2(rr(i,:)-r1) / norm2(r2-r1)
-
+    
   end do
 
 

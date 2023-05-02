@@ -482,7 +482,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
       i_airfoil_e(2, iSpan) = iAirfoil+1
 
       normalised_coord_e(2,iSpan) = ( rr(2,(iSpan+1)*2) - rr(2,ista*2) ) / &
-                                    ( rr(2,iend *2+1) - rr(2,ista*2) )
+                                    ( rr(2, iend*2+1) - rr(2,ista*2) )
 
       if ( iSpan .ne. ista ) then ! else = 0.0_wp
         normalised_coord_e(1,iSpan) = normalised_coord_e(2,iSpan-1)
