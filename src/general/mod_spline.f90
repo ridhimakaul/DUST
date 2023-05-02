@@ -47,7 +47,8 @@ module mod_spline
 
 use mod_param, only: &
   wp, max_char_len, pi
-
+use mod_math, only: & 
+  trisol
 use mod_handling, only: &
   error, warning, info, printout, new_file_unit, check_file_exists
   
@@ -365,8 +366,8 @@ end function hermite_d2
 !
 !===================================================================70
 subroutine scalc(x, y, s, n)
-  real(wp), intent(in)  :: x(n), y(n)
   integer,  intent(in)  :: n
+  real(wp), intent(in)  :: x(n), y(n)
   real(wp), intent(out) :: s(n)
   integer :: i
 
@@ -399,8 +400,8 @@ end subroutine
 !===================================================================70
 
 subroutine splind(x, xs, s, n, xs1, xs2)
-  real(wp), intent(in)               :: x(:), s(:)
   integer,  intent(in)               :: n
+  real(wp), intent(in)               :: x(n), s(n)
   real(wp), intent(out)              :: xs(n)
   real(wp), optional, intent(in)     :: xs1, xs2
 
@@ -446,7 +447,7 @@ subroutine splind(x, xs, s, n, xs1, xs2)
   end if
 
   ! Solve for the second derivatives
-  call trisol(l, u, h, z, xs, n)
+  !call trisol(l, u, h, z, xs, n)
 
   deallocate(h, l, u, z)
 
@@ -462,9 +463,10 @@ end subroutine
 !
 !===================================================================70
 subroutine segspl(x, xs, s, n)
+  integer, intent(in)   :: n
   real(wp), intent(in)  :: x(n), s(n)
   real(wp), intent(out) :: xs(n)
-  integer, intent(in)   :: n
+  
 
   integer               :: iseg0, iseg, nseg
   real(wp), parameter    :: undefined = -999.0_wp
@@ -488,9 +490,10 @@ subroutine segspl(x, xs, s, n)
 end subroutine
 
 function seval(ss, x, xs, s, n) 
-  real(wp), intent(in) :: ss, x(n), xs(n), s(n)
   integer, intent(in) :: n
-  real(wp) :: f, ds, t, cx1, cx2, seval
+  real(wp), intent(in) :: ss, x(n), xs(n), s(n)
+  
+  real(wp) :: ds, t, cx1, cx2, seval
   integer :: ilow, i, imid
 
   ilow = 1
@@ -537,7 +540,7 @@ function d2val(ss, x, xs, s, n)
   t = (ss - s(i-1)) / ds
   cx1 = ds * xs(i-1) - x(i) + x(i-1)
   cx2 = ds * xs(i) - x(i) + x(i-1)
-  d2val = (6.0 * t - 4.0) * cx1 + (6.0 * t - 2.0) * cx2
+  d2val = (6.0_wp * t - 4.0_wp) * cx1 + (6.0_wp * t - 2.0_wp) * cx2
   d2val = d2val / ds**2
   
 end function
@@ -573,7 +576,7 @@ function deval(ss, x, xs, s, n)
   t = (ss - s(i-1)) / ds
   cx1 = ds * xs(i-1) - x(i) + x(i-1)
   cx2 = ds * xs(i) - x(i) + x(i-1)
-  deval = x(i) - x(i-1) + (1.0 - 4.0*t + 3.0*t**2) * cx1 + t * (3.0*t - 2.0) * cx2
+  deval = x(i) - x(i-1) + (1.0_wp - 4.0_wp*t + 3.0_wp*t**2.0_wp) * cx1 + t * (3.0_wp*t - 2.0_wp) * cx2
   deval = deval / ds
   
 end function
@@ -613,7 +616,7 @@ subroutine lefind(x, xp, y, yp, s, n, sle, silent_mode)
   
   do i = 3, n-2
     dotp = (x(i) - xte)*(x(i+1) - x(i)) + (y(i) - yte)*(y(i+1) - y(i))
-    if (dotp < 0.0) exit
+    if (dotp < 0.0_wp) exit
   end do
   
   sle = s(i)
@@ -680,16 +683,16 @@ function curv(ss, x, xs, y, ys, s, n)
 
   cx1 = ds*xs(i-1) - x(i) + x(i-1)
   cx2 = ds*xs(i)   - x(i) + x(i-1)
-  xd = x(i) - x(i-1) + (1.0-4.0*t+3.0*t*t)*cx1 + t*(3.0*t-2.0)*cx2
-  xdd = (6.0*t-4.0)*cx1 + (6.0*t-2.0)*cx2
+  xd = x(i) - x(i-1) + (1.0_wp-4.0_wp*t+3.0_wp*t*t)*cx1 + t*(3.0_wp*t-2.0_wp)*cx2
+  xdd = (6.0_wp*t-4.0_wp)*cx1 + (6.0_wp*t-2.0_wp)*cx2
 
   cy1 = ds*ys(i-1) - y(i) + y(i-1)
   cy2 = ds*ys(i)   - y(i) + y(i-1)
-  yd = y(i) - y(i-1) + (1.0-4.0*t+3.0*t*t)*cy1 + t*(3.0*t-2.0)*cy2
-  ydd = (6.0*t-4.0)*cy1 + (6.0*t-2.0)*cy2
+  yd = y(i) - y(i-1) + (1.0_wp-4.0_wp*t+3.0_wp*t*t)*cy1 + t*(3.0_wp*t-2.0_wp)*cy2
+  ydd = (6.0_wp*t-4.0_wp)*cy1 + (6.0_wp*t-2.0_wp)*cy2
 
   sd = sqrt(xd*xd + yd*yd)
-  sd = max(sd,0.001*ds)
+  sd = max(sd,0.001_wp*ds)
 
   curv = (xd*ydd - yd*xdd) / sd**3
 
@@ -704,37 +707,37 @@ end function
 !===================================================================70
 subroutine tecalc(x, y, xp, yp, gam, gam_a, chord, sigte, gamte, sigte_a, gamte_a)
   
-  real, intent(in) :: x(:), y(:), xp(:), yp(:), gam(:), gam_a(:), chord
-  real, intent(out) :: sigte, gamte, sigte_a, gamte_a
+  real(wp), intent(in) :: x(:), y(:), xp(:), yp(:), gam(:), gam_a(:), chord
+  real(wp), intent(out) :: sigte, gamte, sigte_a, gamte_a
   
-  real :: dxte, dyte, dxs, dys, ante, aste, dste, scs, sds
+  real(wp) :: dxte, dyte, dxs, dys, ante, aste, dste, scs, sds
   logical :: sharp
   
   dxte = x(1) - x(size(x))
   dyte = y(1) - y(size(y))
-  dxs = 0.5*(-xp(1) + xp(size(xp)))
-  dys = 0.5*(-yp(1) + yp(size(yp)))
+  dxs = 0.5_wp*(-xp(1) + xp(size(xp)))
+  dys = 0.5_wp*(-yp(1) + yp(size(yp)))
 
   ante = dxs*dyte - dys*dxte
   aste = dxs*dxte + dys*dyte
   
   dste = sqrt(dxte**2 + dyte**2)
 
-  sharp = dste < 0.0001*chord
+  sharp = dste < 0.0001_wp*chord
 
   if(sharp) then
-    scs = 1.0
-    sds = 0.0
+    scs = 1.0_wp
+    sds = 0.0_wp
   else
     scs = ante/dste
     sds = aste/dste
   endif
 
-  sigte = 0.5*(gam(1) - gam(size(gam)))*scs
-  gamte = -0.5*(gam(1) - gam(size(gam)))*sds
+  sigte = 0.5_wp*(gam(1) - gam(size(gam)))*scs
+  gamte = -0.5_wp*(gam(1) - gam(size(gam)))*sds
 
-  sigte_a = 0.5*(gam_a(1) - gam_a(size(gam_a)))*scs
-  gamte_a = -0.5*(gam_a(1) - gam_a(size(gam_a)))*sds
+  sigte_a = 0.5_wp*(gam_a(1) - gam_a(size(gam_a)))*scs
+  gamte_a = -0.5_wp*(gam_a(1) - gam_a(size(gam_a)))*sds
 
 end subroutine tecalc
 
@@ -762,8 +765,8 @@ subroutine ncalc(x,y,s,n,xn,yn)
 !---- average normal vectors at corner points
   do i=1, n-1
     if(s(i) .eq. s(i+1)) then
-      sx = 0.5*(xn(i) + xn(i+1))
-      sy = 0.5*(yn(i) + yn(i+1))
+      sx = 0.5_wp*(xn(i) + xn(i+1))
+      sy = 0.5_wp*(yn(i) + yn(i+1))
       smod = sqrt(sx*sx + sy*sy)
       xn(i)   = sx/smod
       yn(i)   = sy/smod
@@ -786,7 +789,7 @@ subroutine apcalc(x, y, nx, ny, n, sharp, apanel)
   do i = 1, n-1
     sx = x(i+1) - x(i)
     sy = y(i+1) - y(i)
-    if (sx .eq. 0.0 .and. sy .eq. 0.0) then
+    if (sx .eq. 0.0_wp .and. sy .eq. 0.0_wp) then
       apanel(i) = atan2(-ny(i), -nx(i))
     else
       apanel(i) = atan2(-sy, sx)

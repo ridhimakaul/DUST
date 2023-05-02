@@ -839,7 +839,7 @@ subroutine baksub(nsiz,n,a,indx,b)
   integer, allocatable,  intent(inout) :: indx(:)
   
   integer                              :: i, ii, ll, j             
-  real(wp)                             :: aamax, sum, dum
+  real(wp)                             :: sum
 
   allocate(a(nsiz,nsiz))
   allocate(b(nsiz))
@@ -889,10 +889,10 @@ end subroutine! baksub
 !
 !===================================================================70
 subroutine trisol(a, b, c, d, kk)
-
-  real(wp), intent(inout) :: a(:), b(:), c(:)
-  real(wp), intent(inout) :: d(:)
   integer,  intent(in)    :: kk 
+  real(wp), intent(inout) :: a(kk), b(kk), c(kk)
+  real(wp), intent(inout) :: d(kk)
+  
 
   integer :: k, km  
 
@@ -952,7 +952,7 @@ subroutine atanc(y,x,thold, atan_c)
   dthet = thnew - thold
 
   !> angle change cannot exceed +/- pi, so get rid of any multiples of 2 pi 
-  dtcorr = dthet - tpi*int( (dthet + sign(pi,dthet))/tpi )
+  dtcorr = dthet - tpi*int((dthet + sign(pi, dthet))/tpi)
 
   !> set correct new angle
   atan_c = thold + dtcorr
@@ -979,7 +979,7 @@ subroutine gauss(nsiz, nn, z, r, nrhs)
   integer, intent(in)    :: nsiz, nn, nrhs
   real(wp), intent(inout) :: z(nsiz, nsiz), r(nsiz, nrhs)
 
-  integer                 :: np, np1, nx, l, k, n
+  integer                 :: np, nx, l, k, n
   real(wp)                :: pivot, temp, ztmp
 
   do np = 1, nn - 1
