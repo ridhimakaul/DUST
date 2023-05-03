@@ -378,6 +378,44 @@ subroutine scalc(x, y, s, n)
 end subroutine
 
 
+
+
+
+!===================================================================70
+!
+!     splines x(s) array just like spline,      |
+!     but allows derivative discontinuities     |
+!     at segment joints.  segment joints are    |
+!     defined by identical successive s values. |
+!
+!===================================================================70
+subroutine segspl(x, xs, s, n)
+  integer, intent(in)   :: n
+  real(wp), intent(in)  :: x(n), s(n)
+  real(wp), intent(out) :: xs(n)
+  
+
+  integer               :: iseg0, iseg, nseg
+  real(wp), parameter    :: undefined = -999.0_wp
+
+  ! Check for duplicated input points
+  if (any(s(1:n-1) .eq. s(2:n))) then
+    error stop 'segspl: input points must be unique'
+  endif
+
+  iseg0 = 1
+  do iseg = 2, n
+    ! Check for a segment break
+    if (iseg == n .or. s(iseg) /= s(iseg+1)) then
+      nseg = iseg - iseg0 + 1
+      ! Call spline interpolation subroutine for current segment
+      call splind(x(iseg0:iseg), xs(iseg0:iseg), s(iseg0:iseg), nseg, undefined, undefined)
+      iseg0 = iseg + 1
+    endif
+  enddo
+
+end subroutine
+
 !===================================================================70
 !
 !     calculates spline coefficients for x(s).          |
@@ -428,8 +466,8 @@ subroutine splind(x, xs, s, n, xs1, xs2)
     u(i) = beta
     z(i) = 6.0_wp * ((x(i+1)-x(i)) / h(i) - (x(i)-x(i-1)) / h(i-1)) / (h(i-1) + h(i))
   end do
-  l(n-1) = 0.0_wp
-  u(n-1) = 1.0_wp
+  l(n - 1) = 0.0_wp
+  u(n - 1) = 1.0_wp
   z(n) = 0.0_wp
 
   ! Apply boundary conditions
@@ -441,51 +479,15 @@ subroutine splind(x, xs, s, n, xs1, xs2)
   end if
   if (present(xs2)) then
     xs(n) = xs2
-    l(n-1) = 1.0_wp
-    u(n-1) = 0.0_wp
+    l(n - 1) = 1.0_wp
+    u(n - 1) = 0.0_wp
     z(n) = xs2
   end if
 
   ! Solve for the second derivatives
-  !call trisol(l, u, h, z, xs, n)
+  call trisol(l, u, h, z, n)
 
   deallocate(h, l, u, z)
-
-end subroutine
-
-
-!===================================================================70
-!
-!     splines x(s) array just like spline,      |
-!     but allows derivative discontinuities     |
-!     at segment joints.  segment joints are    |
-!     defined by identical successive s values. |
-!
-!===================================================================70
-subroutine segspl(x, xs, s, n)
-  integer, intent(in)   :: n
-  real(wp), intent(in)  :: x(n), s(n)
-  real(wp), intent(out) :: xs(n)
-  
-
-  integer               :: iseg0, iseg, nseg
-  real(wp), parameter    :: undefined = -999.0_wp
-
-  ! Check for duplicated input points
-  if (any(s(1:n-1) .eq. s(2:n))) then
-    error stop 'segspl: input points must be unique'
-  endif
-
-  iseg0 = 1
-  do iseg = 2, n
-    ! Check for a segment break
-    if (iseg == n .or. s(iseg) /= s(iseg+1)) then
-      nseg = iseg - iseg0 + 1
-      ! Call spline interpolation subroutine for current segment
-      call splind(x(iseg0:iseg), xs(iseg0:iseg), s(iseg0:iseg), nseg, undefined, undefined)
-      iseg0 = iseg + 1
-    endif
-  enddo
 
 end subroutine
 
@@ -510,9 +512,9 @@ function seval(ss, x, xs, s, n)
 
   ds = s(i) - s(i-1)
   t = (ss - s(i-1)) / ds
-  cx1 = ds * xs(i-1) - x(i) + x(i-1)
-  cx2 = ds * xs(i) - x(i) + x(i-1)
-  seval = t * x(i) + (1.0_wp - t) * x(i-1) + (t - t**2) * ((1.0_wp - t) * cx1 - t * cx2)
+  cx1 = ds*xs(i-1) - x(i) + x(i-1)
+  cx2 = ds*xs(i) - x(i) + x(i-1)
+  seval = t*x(i) + (1.0_wp-t)*x(i-1) + (t-t**2.0_wp)*((1.0_wp-t)*cx1 - t*cx2)
 end function
 
 function d2val(ss, x, xs, s, n)
