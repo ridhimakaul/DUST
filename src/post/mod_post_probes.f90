@@ -120,7 +120,7 @@ contains
 
 subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
                       out_frmt , components_names , all_comp , &
-                      an_start , an_end , an_step )
+                      an_start , an_end , an_step, average)
   type(t_parse), pointer                                   :: sbprms
   character(len=*) , intent(in)                            :: basename
   character(len=*) , intent(in)                            :: data_basename
@@ -130,10 +130,11 @@ subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
   character(len=max_char_len), allocatable , intent(inout) :: components_names(:)
   logical , intent(inout)                                  :: all_comp
   integer , intent(in)                                     :: an_start , an_end , an_step
-
+  logical , intent(in)                                     :: average
   type(t_geo_component), allocatable                       :: comps(:), comps_old(:)
   integer                                                  :: nstep
   real(wp), allocatable                                    :: probe_vars(:,:,:)
+  real(wp), allocatable                                    :: probe_ave(:,:,:)
   real(wp), allocatable                                    :: time(:)
   character(len=max_char_len), allocatable                 :: probe_var_names(:)
   character(len=max_char_len), allocatable                 :: probe_loc_names(:)
@@ -514,35 +515,62 @@ subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
     
     ! TODO check if wake needs to be destroyed/deallocated between iterations
   end do
+  if (average) then
+    select case (trim(out_frmt))
 
-  !Output the results in the correct format
-  select case (trim(out_frmt))
+      case ('dat')
+        call new_file_unit(fid_out, ierr)
+        write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'_ave.dat'
+        open(unit=fid_out,file=trim(filename))
+        call dat_out_probes_header( fid_out , rr_probes , vars_str, nstep )
+        allocate(probe_ave(size(probe_vars,1),1,n_probes)); probe_ave = 0.0_wp 
 
-    case ('dat')
-      call new_file_unit(fid_out, ierr)
-      write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'.dat'
-      open(unit=fid_out,file=trim(filename))
-      call dat_out_probes_header( fid_out , rr_probes , vars_str, nstep )
-
-      do ires = 1, size(time)
-        write(fid_out,'('//ascii_real//')',advance='no') time(ires)
+        probe_ave(:,1,:) = sum(probe_vars,2)/nstep ! average over time
         do ip = 1, n_probes
           do ivar = 1, size(probe_vars,1)
-            write(fid_out,'('//ascii_real//')',advance='no') probe_vars(ivar,ires,ip)
+            write(fid_out,'('//ascii_real//')',advance='no') probe_ave(ivar,1,ip)
             write(fid_out,'(A)',advance='no') ' '
           enddo
-        enddo
-        write(fid_out,*) ' '
-      enddo
-      close(fid_out)
-
-    case ('tecplot')
-      write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'.plt'
-      call tec_out_probes(filename, time, probe_vars, probe_var_names, probe_loc_names)
-    case default
-      call error('dust_post','','Unknown format '//trim(out_frmt)//&
+        enddo 
+        close(fid_out)
+        
+      case ('tecplot')
+        write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'_ave.plt'
+        call tec_out_probes(filename, time, probe_vars, probe_var_names, probe_loc_names)
+      case default
+        call error('dust_post','','Unknown format '//trim(out_frmt)//&
                 ' for probe output')
     end select
+  else 
+    !Output the results in the correct format
+    select case (trim(out_frmt))
+
+      case ('dat')
+        call new_file_unit(fid_out, ierr)
+        write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'.dat'
+        open(unit=fid_out,file=trim(filename))
+        call dat_out_probes_header( fid_out , rr_probes , vars_str, nstep )
+
+        do ires = 1, size(time)
+          write(fid_out,'('//ascii_real//')',advance='no') time(ires)
+          do ip = 1, n_probes
+            do ivar = 1, size(probe_vars,1)
+              write(fid_out,'('//ascii_real//')',advance='no') probe_vars(ivar,ires,ip)
+              write(fid_out,'(A)',advance='no') ' '
+            enddo
+          enddo
+          write(fid_out,*) ' '
+        enddo
+        close(fid_out)
+
+      case ('tecplot')
+        write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'.plt'
+        call tec_out_probes(filename, time, probe_vars, probe_var_names, probe_loc_names)
+      case default
+        call error('dust_post','','Unknown format '//trim(out_frmt)//&
+                  ' for probe output')
+      end select
+  end if
 
   do ic = 1 , size(comps)
     do ie = 1 , size(comps(ic)%el)

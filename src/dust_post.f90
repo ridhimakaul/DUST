@@ -302,7 +302,7 @@ do ia = 1, n_analyses
     case('probes')
       call post_probes( sbprms , basename , data_basename , an_name , ia , &
                       out_frmt , components_names , all_comp , &
-                      an_start , an_end , an_step )
+                      an_start , an_end , an_step, average )
 
     !> Flow Field
     case('flow_field')
