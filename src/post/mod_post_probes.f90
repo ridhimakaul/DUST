@@ -134,7 +134,7 @@ subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
   type(t_geo_component), allocatable                       :: comps(:), comps_old(:)
   integer                                                  :: nstep
   real(wp), allocatable                                    :: probe_vars(:,:,:)
-  real(wp), allocatable                                    :: probe_ave(:,:,:)
+  real(wp), allocatable                                    :: probe_ave(:,:)
   real(wp), allocatable                                    :: time(:)
   character(len=max_char_len), allocatable                 :: probe_var_names(:)
   character(len=max_char_len), allocatable                 :: probe_loc_names(:)
@@ -523,14 +523,17 @@ subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
         write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'_ave.dat'
         open(unit=fid_out,file=trim(filename))
         call dat_out_probes_header( fid_out , rr_probes , vars_str, nstep )
-        allocate(probe_ave(size(probe_vars,1),1,n_probes)); probe_ave = 0.0_wp 
 
-        probe_ave(:,1,:) = sum(probe_vars,2)/nstep ! average over time
+        allocate(probe_ave(n_probes,size(probe_vars,1))); probe_ave = 0.0_wp 
+
+        probe_ave = transpose(sum(probe_vars,2)/nstep) ! average over time
+        
         do ip = 1, n_probes
           do ivar = 1, size(probe_vars,1)
-            write(fid_out,'('//ascii_real//')',advance='no') probe_ave(ivar,1,ip)
+            write(fid_out,'('//ascii_real//')',advance='no') probe_ave(ip, ivar)
             write(fid_out,'(A)',advance='no') ' '
           enddo
+            write(fid_out,*) ' '
         enddo 
         close(fid_out)
         
@@ -544,13 +547,11 @@ subroutine post_probes( sbprms , basename , data_basename , an_name , ia , &
   else 
     !Output the results in the correct format
     select case (trim(out_frmt))
-
       case ('dat')
         call new_file_unit(fid_out, ierr)
         write(filename,'(A)') trim(basename)//'_'//trim(an_name)//'.dat'
         open(unit=fid_out,file=trim(filename))
         call dat_out_probes_header( fid_out , rr_probes , vars_str, nstep )
-
         do ires = 1, size(time)
           write(fid_out,'('//ascii_real//')',advance='no') time(ires)
           do ip = 1, n_probes
