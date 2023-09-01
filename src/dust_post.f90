@@ -153,6 +153,9 @@ use mod_post_chordwise, only: &
 use mod_post_aa, only: &
   post_aeroacoustics
 
+use mod_info, only: &
+  parse_command_line_arguments
+
 implicit none
 
 !Input
@@ -176,6 +179,9 @@ character(len=max_char_len)               :: out_frmt
 logical                                   :: all_comp
 logical                                   :: all_hinge
 logical                                   :: average
+
+!> Print version info or help
+call parse_command_line_arguments('dust_post')
 
 call printout(nl//'>>>>>> DUST POSTPROCESSOR beginning >>>>>>'//nl)
 call initialize_hdf5()

@@ -76,6 +76,9 @@ use mod_build_geo, only: &
 use mod_hdf5_io, only: &
 initialize_hdf5, destroy_hdf5
 
+use mod_info, only: &
+  parse_command_line_arguments
+
 implicit none
 
 !> Input
@@ -97,6 +100,8 @@ real(wp)                                  :: tol_sew
 real(wp)                                  :: inner_prod_thr
 integer                                   :: n_geo, n_tag, n_name, i
 
+!> Print version info or help
+call parse_command_line_arguments('dust_pre')
 
 call printout(nl//'>>>>>> DUST PREPROCESSOR beginning >>>>>>')
 call initialize_hdf5()
