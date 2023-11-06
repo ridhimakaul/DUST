@@ -288,17 +288,17 @@ Enable the possibility to impose a non-uniform \param{u\_inf} along the cardinal
 selected in \param{non\_uniform\_u\_inf\_dir}, through a .dat file. 
 Cannot be used together with \param{time\_varying\_u\_inf}.
 
-\item \param{non\_uniform\_u\_inf_dir}: \textit{required:} yes if \param{non\_uniform\_u\_inf} is True. 
+\item \param{non\_uniform\_u\_inf_dir}: \textit{required:} yes if \param{non\_uniform\_u\_inf} is \opt{T} 
 \textit{multiple:} no. \textit{type:} integer.
 
 Choose the direction of variation of \param{non\_uniform\_u\_inf}. Insert 1 for a variation along x,
 2 for a variation along y or 3 for a variation along z.
 
-\item \param{u_inf_file}: \textit{required:} yes if \param{non\_uniform\_u\_inf} or \param{time\_varying\_u\_inf} is True. 
+\item \param{u_inf_file}: \textit{required:} yes if \param{non\_uniform\_u\_inf} or \param{time\_varying\_u\_inf} is \opt{T}. 
 \textit{multiple:} no. \textit{type:} string.
 
 File .dat containing 4 columns. The first one must contain either a series of time or coordinate values according to 
-\param{time\_varying\_u\_inf} or \param{non\_uniform\_u\_inf} being True. The given time vector range should be equal to
+\param{time\_varying\_u\_inf} or \param{non\_uniform\_u\_inf} being \opt{T}. The given time vector range should be equal to
 that of the simulation (or should fully enclose it), while the coordinate array should be consistent with the particles box
 in the chosen direction. The other 3 columns must contain the three components of \param{u\_inf}.
 
@@ -319,11 +319,11 @@ to set a non zero reference velocity (e.g. the blade tip velocity)
     
     Select the gust type: \opt{ACM} or \opt{linear}.
     \begin{equation}
-        \vec{s} = -\sum \big[\vec{x} - \big(\vec{O} + U_{des}\vec{v}(t-\tau)\big)\vec]\vec{v}
+        \vec{s} = -\big[\vec{x} - \big(\vec{O} + U_\mathrm{des}\vec{v}(t-\tau)\big)\vec]\cdot\vec{v}
     \end{equation}
         
     \begin{equation}
-        \vec{U} = \vec{U}  + \dfrac{U_{des}}{2}\bigg(1-\cos{\frac{\pi s}{H}}\bigg)    
+        \vec{U} = \vec{U} _\infty + \dfrac{U_\mathrm{des}}{2}\bigg(1-\cos{\frac{\pi s}{H}}\bigg)    
     \end{equation}
     
     \item \param{gust_origin}: \textit{required:} yes. \textit{multiple:} no. 
