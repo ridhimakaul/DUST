@@ -1431,6 +1431,7 @@ subroutine complete_wake(wake, geo, elems, elems_virtual, te)
 ! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
           if(alpha_p_n .ne. 0.0_wp) &
               wake%part_p(ip)%p%dir = alpha_p/alpha_p_n
+              wake%part_p(ip)%p%mag = alpha_p_n
         endif
       else
         wake%part_p(ip)%p%free = .true.
