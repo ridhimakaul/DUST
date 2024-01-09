@@ -88,10 +88,11 @@ type, extends(c_vort_elem) :: t_vortpart
   real(wp) :: vel(3)
   real(wp) :: cen_prev(3)
   real(wp) :: dir_prev(3)
-  real(wp) :: mag_prev(3)
+  real(wp) :: mag_prev
   real(wp) :: vel_prev(3) 
   real(wp) :: vel_old(3)
   real(wp) :: stretch(3)
+  real(wp) :: diff_alone(3)
   real(wp) :: stretch_old(3)
   real(wp) :: stretch_prev(3) 
   logical  :: free=.true.
@@ -100,6 +101,7 @@ type, extends(c_vort_elem) :: t_vortpart
   real(wp) :: r_Vortex
   real(wp) :: r_cutoff
   real(wp) :: vol
+  real(wp) :: mag0
   
 contains
 

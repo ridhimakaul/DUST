@@ -136,6 +136,12 @@ type t_sim_param
   logical :: use_vs
   !> use the divergence filtering
   logical :: use_divfilt
+  !> use the particle splitting
+  logical :: use_splitting
+  !> magnitude threshold factor for particles splitting
+  real(wp):: splitting_threshold
+  !> splitted particle positioning factor
+  real(wp):: splitting_shift_factor
   !> Pedrizzetti relaxation coefficient for divergence filtering
   real(wp):: alpha_divfilt
   !> time scale of the divergence filter
@@ -270,6 +276,9 @@ subroutine create_param_test_particle(prms)
   call prms%CreateLogicalOption('vortstretch','Employ vortex stretching','T')
   call prms%CreateLogicalOption('vortstretch_from_elems','Employ vortex stretching&
                                 & from geometry elements','F')
+  call prms%CreateLogicalOption('part_splitting','Employ particle splitting','F')
+  call prms%CreateRealOption('splitting_threshold','Magnitude threshold factor for splitting','2')
+  call prms%CreateRealOption('splitting_shift_factor','Factor acting on splitted particles pos','1')
   call prms%CreateLogicalOption('divergence_filtering','Employ divergence filtering','T')
   call prms%CreateRealOption('alpha_divfilt','Pedrizzetti relaxation coefficient','0.3')
   call prms%CreateLogicalOption('diffusion','Employ vorticity diffusion','T')
@@ -314,6 +323,9 @@ subroutine save_sim_param(this, loc)
     call write_hdf5_attr(this%use_divfilt, 'DivergenceFiltering', loc)
     call write_hdf5_attr(this%alpha_divfilt, 'AlphaDivFilt', loc)
   endif
+  call write_hdf5_attr(this%use_splitting, 'PartSplitting', loc)
+  call write_hdf5_attr(this%splitting_threshold, 'SplittingThreshold', loc)
+  call write_hdf5_attr(this%splitting_shift_factor, 'SplittingShift', loc)
   call write_hdf5_attr(this%use_vd, 'vortdiff', loc)
   call write_hdf5_attr(this%use_tv, 'turbvort', loc)
 
@@ -426,14 +438,17 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
   endif
 
   !> Method parameters
-  sim_param%RankineRad            = getreal(prms,    'rankine_rad')
-  sim_param%VortexRad             = getreal(prms,    'vortex_rad')
-  sim_param%CutoffRad             = getreal(prms,    'cutoff_rad')
-  sim_param%use_vs                = getlogical(prms, 'vortstretch')
-  sim_param%use_vd                = getlogical(prms, 'diffusion')
-  sim_param%use_divfilt           = getlogical(prms, 'divergence_filtering')
-  sim_param%use_tv                = getlogical(prms, 'turbulent_viscosity')
-  sim_param%alpha_divfilt         = getreal(prms,    'alpha_divfilt')
+  sim_param%RankineRad               = getreal(prms,    'rankine_rad')
+  sim_param%VortexRad                = getreal(prms,    'vortex_rad')
+  sim_param%CutoffRad                = getreal(prms,    'cutoff_rad')
+  sim_param%use_vs                   = getlogical(prms, 'vortstretch')
+  sim_param%use_splitting            = getlogical(prms, 'part_splitting')
+  sim_param%splitting_threshold      = getreal(prms,    'splitting_threshold')
+  sim_param%splitting_shift_factor   = getreal(prms,    'splitting_shift_factor')
+  sim_param%use_vd                   = getlogical(prms, 'diffusion')
+  sim_param%use_divfilt              = getlogical(prms, 'divergence_filtering')
+  sim_param%use_tv                   = getlogical(prms, 'turbulent_viscosity')
+  sim_param%alpha_divfilt            = getreal(prms,    'alpha_divfilt')
   !> Octree and FMM parameters
   sim_param%use_fmm                       = getlogical(prms, 'fmm')
 

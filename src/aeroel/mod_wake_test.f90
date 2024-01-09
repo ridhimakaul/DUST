@@ -165,19 +165,23 @@ allocate(t_free_wake::wake_movement)
 
 !Particles
 
-wake%nmax_prt = sim_param%part_n0
+wake%nmax_prt = sim_param%n_wake_particles
 allocate(wake%wake_parts(wake%nmax_prt))
 allocate(wake%prt_ivort(wake%nmax_prt))
 
-wake%n_prt = wake%nmax_prt
+wake%n_prt = sim_param%part_n0
 allocate(wake%part_p(wake%n_prt))
 
+do ip = 1,wake%nmax_prt
+  wake%wake_parts(ip)%mag      => wake%prt_ivort(ip)
+
+enddo
 
 do ip = 1,wake%n_prt
-   wake%wake_parts(ip)%mag      => wake%prt_ivort(ip)
    wake%wake_parts(ip)%cen      = sim_param%part_pos0(ip,:)
    wake%wake_parts(ip)%dir      = sim_param%part_vort0_dir(ip,:)
    wake%wake_parts(ip)%mag      = sim_param%part_vort0_mag(ip)
+   wake%wake_parts(ip)%mag0     = sim_param%part_vort0_mag(ip)
    wake%wake_parts(ip)%vol      = sim_param%part_vol(ip)
    wake%wake_parts(ip)%r_Vortex = sim_param%VortexRad
    wake%wake_parts(ip)%free     = .false.
@@ -216,10 +220,11 @@ subroutine prepare_wake(wake, octree)
     if(allocated(wake%part_p)) then 
       deallocate(wake%part_p)
     endif
-
     allocate(wake%part_p(wake%n_prt))
 
-    
+    deallocate(wake%vort_p)
+    allocate(wake%vort_p(wake%n_prt))
+
     k = 1
     do ip = 1, wake%n_prt
       do ir=k,wake%nmax_prt
@@ -269,7 +274,9 @@ subroutine update_wake(wake, octree)
     wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
     wake%part_p(ip)%p%stretch = 0.0_wp
     wake%part_p(ip)%p%rotu = 0.0_wp
-
+    if (sim_param%use_splitting) then
+      wake%part_p(ip)%p%diff_alone = 0.0_wp ! used only if splitting=T to isolate diff effect
+    end if
     !If not using the fast multipole, update particles position now
     if (.not.sim_param%use_fmm) then
       pos_p = wake%part_p(ip)%p%cen
@@ -322,7 +329,12 @@ subroutine update_wake(wake, octree)
           endif
 
         enddo !iq
+
         wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + diff
+        if (sim_param%use_splitting) then
+         wake%part_p(ip)%p%diff_alone = wake%part_p(ip)%p%diff_alone + diff
+        end if 
+
 !        if (ip .eq. 1) then
 !          write(*,*) 'diff = ', diff
 !        endif
@@ -356,7 +368,7 @@ subroutine complete_wake(wake, octree)
   type(t_wake), target, intent(inout)   :: wake
   type(t_octree), intent(inout)         :: octree
   integer                               :: p1, p2
-  integer                               :: ip, iw, id, is, nprev
+  integer                               :: ip, iw, id, is, nprev, k, split_fill
   real(wp)                              :: dist(3) , vel_te(3), pos_p(3)
   real(wp)                              :: dir(3), partvec(3), ave, alpha_p(3), alpha_p_n
   real(wp)                              :: q_1(3), q_2(3), q_3(3)
@@ -366,6 +378,10 @@ subroutine complete_wake(wake, octree)
   real(wp)                              :: alpha_p_1_dir(3), alpha_p_2_dir(3), alpha_p_3_dir(3)
   integer                               :: n_part
   real(wp)                              :: vel_in(3), vel_out(3), wind(3), filt_eta
+  real(wp)                              :: split_mag, split_dir(3), split_vol, split_rad
+  real(wp)                              :: split_shift, split_pos1(3), split_pos2(3)
+  real(wp)                              :: alpha_p_diff_alone(3)
+
   
   character(len=max_char_len)           :: msg
   character(len=*), parameter           :: this_sub_name='complete_wake'
@@ -376,7 +392,11 @@ n_part = wake%n_prt
 filt_eta = sim_param%alpha_divfilt/sim_param%dt
 select case (sim_param%integrator)
   case('Euler') ! Explicit Euler
-!$omp parallel do schedule(dynamic,4) private(ip,pos_p,alpha_p,alpha_p_n,vel_in,vel_out)
+!$omp parallel do schedule(dynamic,4) private(ip,pos_p,alpha_p,alpha_p_n,vel_in,vel_out, &
+!$omp&                                        split_mag, split_rad, split_vol, split_dir, &
+!$omp&                                        split_shift, split_pos1, split_pos2, &
+!$omp&                                        split_fill, k, is, alpha_p_diff_alone)
+
   do ip = 1, n_part
 
     if(.not. wake%part_p(ip)%p%free) then 
@@ -399,18 +419,86 @@ select case (sim_param%integrator)
           endif
 
           !Explicit Euler
-          alpha_p = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag + &
-                          wake%part_p(ip)%p%stretch* &
-                          sim_param%dt*real(sim_param%ndt_update_wake,wp)
+          alpha_p            = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag + &
+                               wake%part_p(ip)%p%stretch*sim_param%dt*real(sim_param%ndt_update_wake,wp)
+          if (sim_param%use_splitting) then
+            alpha_p_diff_alone = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag0 + &                  ! used for splitting only
+                                wake%part_p(ip)%p%diff_alone*sim_param%dt*real(sim_param%ndt_update_wake,wp)
+          end if
+
           alpha_p_n = norm2(alpha_p)
 
 ! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-          if(alpha_p_n .ne. 0.0_wp) &
-            wake%part_p(ip)%p%dir = alpha_p/alpha_p_n
-            wake%part_p(ip)%p%mag = alpha_p_n 
+          
+          ! === PARTICLES SPLITTING ===
+          if(.not. sim_param%use_splitting) then                                                 ! part_splitting F
+            if(alpha_p_n .ne. 0.0_wp) &
+              wake%part_p(ip)%p%dir  = alpha_p/alpha_p_n
+              wake%part_p(ip)%p%mag  = alpha_p_n
+          else                                                                                   ! part_splitting T
+            if(alpha_p_n .ne. 0.0_wp .and. alpha_p_n .lt. sim_param%splitting_threshold*wake%part_p(ip)%p%mag0) then ! split required NO
+              wake%part_p(ip)%p%dir = alpha_p/alpha_p_n
+              wake%part_p(ip)%p%mag = alpha_p_n
+              !wake%part_p(ip)%p%mag0 = norm2(alpha_p_diff_alone)
+            elseif(alpha_p_n .ge. sim_param%splitting_threshold*wake%part_p(ip)%p%mag0) then                       ! split required YES
+              wake%part_p(ip)%p%free = .true.                                                    ! free previous particle
+              wake%n_prt   = wake%n_prt+1                                                        ! now 2 particles instead of 1
+              split_mag    = 0.5_wp*wake%part_p(ip)%p%mag
+              split_dir    = wake%part_p(ip)%p%dir
+              split_rad    = wake%part_p(ip)%p%r_Vortex                                          ! r_Vortex is kept the same
+              split_vol    = 0.5_wp*wake%part_p(ip)%p%vol
+              split_shift  = sim_param%splitting_shift_factor*(3.0_wp/(4.0_wp*pi)*wake%part_p(ip)%p%vol)**(1.0_wp/3.0_wp) 
+              ! split_shift is estimated basing on particle volume (radius of the equivalent volume sphere * split_pos_factor)  
+              ! split_pos_factor=1 puts the particles at the margin of the equivalent volume sphere (seems reasonable)
+              ! split_pos_factor=1/2 approximately puts the particles at 1/4 r_Vortex if overlap=1 (as done by Winckelmans) 
+              split_pos1   = wake%part_p(ip)%p%cen + split_shift*wake%part_p(ip)%p%dir
+              split_pos2   = wake%part_p(ip)%p%cen - split_shift*wake%part_p(ip)%p%dir
+              ! create the 2 new particles, filling the first 2 empty slots in the wake (same alpha, dir, rad, vol, different pos)
+              k = 1
+              split_fill = 0
+              do is = k, size(wake%wake_parts)
+                if (wake%wake_parts(is)%free) then
+                  wake%wake_parts(is)%free = .false.
+                  k = is+1
+                  split_fill = split_fill + 1
+                  wake%wake_parts(is)%mag      = split_mag
+                  wake%wake_parts(is)%mag0     = split_mag
+                  wake%wake_parts(is)%dir      = split_dir
+                  wake%wake_parts(is)%r_Vortex = split_rad
+                  wake%wake_parts(is)%vol      = split_vol
+                  if (split_fill .eq. 1) then
+                    wake%wake_parts(is)%cen    = split_pos1
+                    if(all(split_pos1 .le. wake%part_box_min) .or. &
+                    all(split_pos1 .ge. wake%part_box_max)) then
+                     wake%wake_parts(is)%free = .true. ! in case the new particle is out of the box, free it already
+                    end if
+                  elseif (split_fill .eq. 2) then
+                    wake%wake_parts(is)%cen    = split_pos2
+                    if(all(split_pos2 .le. wake%part_box_min) .or. &
+                    all(split_pos2 .ge. wake%part_box_max)) then
+                     wake%wake_parts(is)%free = .true. ! in case the new particle is out of the box, free it already
+                    end if
+                  end if      
+                  if(split_fill .eq. 2) exit
+                endif
+              enddo
+        
+!              if (is .gt. wake%nmax_prt) then
+!                write(msg,'(A,I0,A)') 'Exceeding the maximum number of ', &
+!                  wake%nmax_prt, ' wake particles introduced due to the', &
+!                  ' performed splitting operation. Stopping. Consider', &
+!                  ' restarting with a higher number of maximum wake particles'
+!        
+!                call error(this_sub_name, this_mod_name, trim(msg))
+!              endif !max number of particles
+
+            end if
+          end if    ! end if SPLITTING
+
         endif
       else
         wake%part_p(ip)%p%free = .true.
+
 !$omp atomic update
         wake%n_prt = wake%n_prt -1
 !$omp end atomic
@@ -418,6 +506,7 @@ select case (sim_param%integrator)
     endif
   enddo
 !$omp end parallel do
+  write(*,*) 'n_part = ',wake%n_prt
 
   case('low_storage') ! Low storage Runge-Kutta 
   

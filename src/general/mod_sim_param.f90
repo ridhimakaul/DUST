@@ -175,6 +175,12 @@ type t_sim_param
   logical :: use_divfilt
   !> Pedrizzetti relaxation coefficient for divergence filtering
   real(wp):: alpha_divfilt
+  !> use the particle splitting
+  logical :: use_splitting
+  !> magnitude threshold factor for particles splitting
+  real(wp):: splitting_threshold
+  !> splitted particle positioning factor
+  real(wp):: splitting_shift_factor
   !> use the vorticity diffusion or not
   logical :: use_vd
   !> use turbulent viscosity or not
@@ -494,6 +500,9 @@ subroutine create_param_main(prms)
   call prms%CreateLogicalOption('vortstretch','Employ vortex stretching','T')
   call prms%CreateLogicalOption('vortstretch_from_elems','Employ vortex stretching&
                                 & from geometry elements','F')
+  call prms%CreateLogicalOption('part_splitting','Employ particle splitting','F')
+  call prms%CreateRealOption('splitting_threshold','Magnitude threshold factor for splitting','2')
+  call prms%CreateRealOption('splitting_shift_factor','Factor acting on splitted particles pos','1')
   call prms%CreateLogicalOption('divergence_filtering','Employ divergence filtering','T')
   call prms%CreateRealOption('alpha_divfilt','Pedrizzetti relaxation coefficient','0.3')
   call prms%CreateLogicalOption('diffusion','Employ vorticity diffusion','T')
@@ -737,24 +746,27 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
   sim_param%ReferenceFile         = getstr(prms, 'reference_file')
 
   !> Method parameters
-  sim_param%FarFieldRatioDoublet  = getreal(prms,    'far_field_ratio_doublet')
-  sim_param%FarFieldRatioSource   = getreal(prms,    'far_field_ratio_source')
-  sim_param%DoubletThreshold      = getreal(prms,    'doublet_threshold')
-  sim_param%RankineRad            = getreal(prms,    'rankine_rad')
-  sim_param%VortexRad             = getreal(prms,    'vortex_rad')
-  sim_param%KVortexRad            = getreal(prms,    'k_vortex_rad')
-  sim_param%KVol                  = getreal(prms,    'k_vol')
-  sim_param%CutoffRad             = getreal(prms,    'cutoff_rad')
-  sim_param%first_panel_scaling   = getreal(prms,    'implicit_panel_scale')
-  sim_param%min_vel_at_te         = getreal(prms,    'implicit_panel_min_vel')
-  sim_param%alpha_divfilt         = getreal(prms,    'alpha_divfilt')
-  sim_param%use_vs                = getlogical(prms, 'vortstretch')
-  sim_param%vs_elems              = getlogical(prms, 'vortstretch_from_elems')
-  sim_param%use_vd                = getlogical(prms, 'diffusion')
-  sim_param%use_divfilt           = getlogical(prms, 'divergence_filtering')
-  sim_param%use_tv                = getlogical(prms, 'turbulent_viscosity')
-  sim_param%use_ve                = getlogical(prms, 'viscosity_effects')
-  sim_param%use_pa                = getlogical(prms, 'penetration_avoidance')
+  sim_param%FarFieldRatioDoublet   = getreal(prms,    'far_field_ratio_doublet')
+  sim_param%FarFieldRatioSource    = getreal(prms,    'far_field_ratio_source')
+  sim_param%DoubletThreshold       = getreal(prms,    'doublet_threshold')
+  sim_param%RankineRad             = getreal(prms,    'rankine_rad')
+  sim_param%VortexRad              = getreal(prms,    'vortex_rad')
+  sim_param%KVortexRad             = getreal(prms,    'k_vortex_rad')
+  sim_param%KVol                   = getreal(prms,    'k_vol')
+  sim_param%CutoffRad              = getreal(prms,    'cutoff_rad')
+  sim_param%first_panel_scaling    = getreal(prms,    'implicit_panel_scale')
+  sim_param%min_vel_at_te          = getreal(prms,    'implicit_panel_min_vel')
+  sim_param%alpha_divfilt          = getreal(prms,    'alpha_divfilt')
+  sim_param%use_vs                 = getlogical(prms, 'vortstretch')
+  sim_param%vs_elems               = getlogical(prms, 'vortstretch_from_elems')
+  sim_param%use_splitting          = getlogical(prms, 'part_splitting')
+  sim_param%splitting_threshold    = getreal(prms,    'splitting_threshold')
+  sim_param%splitting_shift_factor = getreal(prms,    'splitting_shift_factor')
+  sim_param%use_vd                 = getlogical(prms, 'diffusion')
+  sim_param%use_divfilt            = getlogical(prms, 'divergence_filtering')
+  sim_param%use_tv                 = getlogical(prms, 'turbulent_viscosity')
+  sim_param%use_ve                 = getlogical(prms, 'viscosity_effects')
+  sim_param%use_pa                 = getlogical(prms, 'penetration_avoidance')
   !> Check on penetration avoidance 
   if(sim_param%use_pa) then
     sim_param%pa_rad_mult = getreal(prms, 'penetration_avoidance_check_radius')
@@ -1066,6 +1078,9 @@ subroutine save_sim_param(this, loc)
     call write_hdf5_attr(this%use_divfilt, 'DivergenceFiltering', loc)
     call write_hdf5_attr(this%alpha_divfilt, 'AlphaDivFilt', loc)
   endif
+  call write_hdf5_attr(this%use_splitting, 'PartSplitting', loc)
+  call write_hdf5_attr(this%splitting_threshold, 'SplittingThreshold', loc)
+  call write_hdf5_attr(this%splitting_shift_factor, 'SplittingShift', loc)
   call write_hdf5_attr(this%use_vd, 'vortdiff', loc)
   call write_hdf5_attr(this%use_tv, 'turbvort', loc)
   call write_hdf5_attr(this%use_pa, 'PenetrationAvoidance', loc)
