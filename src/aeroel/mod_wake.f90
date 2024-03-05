@@ -2092,7 +2092,7 @@ end select
               rVol = sim_param%KVol * 0.5_wp*sqrt(area)
               wake%wake_parts(ip)%vol = 4.0_wp/3.0_wp * pi * rVol**3.0_wp  
               else ! revert to sim_param vortex rad
-                wake%wake_parts(ip)%r_Vortex = sim_param%VortexRad
+                  wake%wake_parts(ip)%r_Vortex = sim_param%VortexRad
               end if
               wake%wake_parts(ip)%r_cutoff  = sim_param%CutoffRad
               wake%wake_parts(ip)%vel = vel_part
@@ -2148,7 +2148,13 @@ end select
               endif
 
               wake%wake_parts(ip)%cen = pos_p
-
+              
+              ! fixed vortex rad for actuator disk
+              wake%wake_parts(ip)%r_Vortex = sim_param%VortexRad
+              
+              wake%wake_parts(ip)%r_cutoff  = sim_param%CutoffRad
+              wake%wake_parts(ip)%vel = vel_part
+              
               exit
             endif
           enddo  !ip
