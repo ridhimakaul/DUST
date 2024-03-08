@@ -338,9 +338,9 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
   real(wp)                      :: xQ, yQ, zQ
   real(wp)                      :: R1 , R2, Q, v, theta
   real(wp), dimension(3)        :: e3, Qp
-  real(wp)                      :: den, sum_x, sum_y, sum_xy
-  real(wp)                      :: phi, phi_x, phi_y, phi_xy
-  real(wp), allocatable         :: verp(:,:) 
+  real(wp)                      :: den, sum_xy
+  real(wp)                      :: phi, phi_xy
+  real(wp), allocatable         :: verp(:,:), cosTi(:), sinTi(:)
   integer                       :: indm1 , indp1, i1, is
   character(len=max_char_len)   :: msg(3)  
   character(len=*), parameter   :: this_sub_name='linear_potential_calc_doublet'
@@ -350,21 +350,24 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
   ! Control point (Q): distance (normal proj) of the point <pos> from the panel <this>
   xQ = dot_product(pos-this%cen, this%tang(:,1))
   yQ = dot_product(pos-this%cen, this%tang(:,2))
-  zQ = dot_product(pos-this%cen, this%nor) 
-
   ! Control point (Q)
   zQ = dot_product((pos-this%cen) , this%nor)
+
   Qp = pos - zQ * this%nor 
 
   ! projection of the vertices on the mean plane 
-  allocate(verp(3,this%n_ver)) 
+  allocate(verp(3,this%n_ver)); verp = 0.0_wp 
+  allocate(cosTi(this%n_ver), sinTi(this%n_ver)); cosTi = 0.0_wp; sinTi = 0.0_wp 
+
   do is = 1 , this%n_ver
+    cosTi(is) = dot_product( this%edge_uni(:,is), this%tang(:,1))
+    sinTi(is) = dot_product( this%edge_uni(:,is), this%tang(:,2))
     verp(:,is) = this%ver(:,is) - this%nor * &
-                    dot_product( (this%ver(:,is) - this%cen ), this%nor )
+                dot_product( (this%ver(:,is) - this%cen ), this%nor )
   enddo 
 
   call potential_calc_doublet(this, phi, pos)  
-  sum_x = 0.0_wp; sum_y = 0.0_wp; sum_xy = 0.0_wp;  
+  sum_xy = 0.0_wp;  
 
   do i1 = 1 , this%n_ver
 
@@ -376,8 +379,8 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
       indp1 = next_qua(i1)
     end if
 
-    R1 = norm2( pos - verp(:,i1) )
-    R2 = norm2( pos - verp(:,indp1) )
+    R1 = norm2(pos - verp(:,i1))
+    R2 = norm2(pos - verp(:,indp1))
     den = R1+R2-this%edge_len(i1)
 
     if(den .lt. 1e-6_wp .and. sim_param%debug_level .ge. 5) then
@@ -393,22 +396,15 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
     endif
 
     Q = log((R1+R2+this%edge_len(i1)) / (den))
-
     v = dot_product(cross(Qp - verp(:,i1), this%edge_vec(:,i1)), this%nor) / this%edge_len(i1)
-    theta = atan2(verp(2, indp1) - verp(2,i1), verp(1, indp1) - verp(1,i1)) 
-    sum_x = sum_x + Q*sin(theta)
-    sum_y = sum_y + Q*cos(theta) 
-    sum_xy = sum_xy + cos(theta)*(v*Q*sin(theta) - (R2 - R1)*cos(theta)) 
+    sum_xy = sum_xy + cosTi(i1)*(v*Q*sinTi(i1) - (R2 - R1)*cosTi(i1)) 
 
   end do
   
-  phi_x = xq*phi + zq*sum_x 
-  phi_y = yq*phi - zq*sum_y 
-  TR = xq*phi_x + yq*phi_y - xq*yq*phi + zq*sum_xy ! phi_xy 
-  TL = phi - TR 
+  TR = -(phi*xq*yq + zq*sum_xy)
+  TL = -phi + TR 
 
-  !> clean up
-  deallocate(verp) 
+  deallocate(verp, cosTi, sinTi)
 
 end subroutine linear_potential_calc_doublet
 
