@@ -336,12 +336,11 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
   real(wp), intent(out)         :: TL, TR  
 
   real(wp)                      :: xQ, yQ, zQ
-  real(wp)                      :: R1 , R2, Q, v, theta
-  real(wp), dimension(3)        :: e3, Qp
-  real(wp)                      :: den, sum_xy
-  real(wp)                      :: phi, phi_xy
+  real(wp)                      :: R1 , R2, Q, v
+  real(wp), dimension(3)        :: Qp
+  real(wp)                      :: den, sum_xy, phi 
   real(wp), allocatable         :: verp(:,:), cosTi(:), sinTi(:)
-  integer                       :: indm1 , indp1, i1, is
+  integer                       :: indp1, i1
   character(len=max_char_len)   :: msg(3)  
   character(len=*), parameter   :: this_sub_name='linear_potential_calc_doublet'
   
@@ -359,11 +358,11 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
   allocate(verp(3,this%n_ver)); verp = 0.0_wp 
   allocate(cosTi(this%n_ver), sinTi(this%n_ver)); cosTi = 0.0_wp; sinTi = 0.0_wp 
 
-  do is = 1 , this%n_ver
-    cosTi(is) = dot_product( this%edge_uni(:,is), this%tang(:,1))
-    sinTi(is) = dot_product( this%edge_uni(:,is), this%tang(:,2))
-    verp(:,is) = this%ver(:,is) - this%nor * &
-                dot_product( (this%ver(:,is) - this%cen ), this%nor )
+  do i1 = 1 , this%n_ver
+    cosTi(i1) = dot_product( this%edge_uni(:,i1), this%tang(:,1))
+    sinTi(i1) = dot_product( this%edge_uni(:,i1), this%tang(:,2))
+    verp(:,i1) = this%ver(:,i1) - this%nor * &
+                dot_product( (this%ver(:,i1) - this%cen ), this%nor )
   enddo 
 
   call potential_calc_doublet(this, phi, pos)  
@@ -372,10 +371,8 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
   do i1 = 1 , this%n_ver
 
     if ( this%n_ver .eq. 3 ) then
-      indm1 = prev_tri(i1)
       indp1 = next_tri(i1)
     else if ( this%n_ver .eq. 4 ) then
-      indm1 = prev_qua(i1)
       indp1 = next_qua(i1)
     end if
 
@@ -395,7 +392,7 @@ subroutine linear_potential_calc_doublet(this, TL, TR, pos)
       call warning(this_sub_name, this_mod_name, msg)
     endif
 
-    Q = log((R1+R2+this%edge_len(i1)) / (den))
+    Q = log((R1+R2+this%edge_len(i1))/(den))
     v = dot_product(cross(Qp - verp(:,i1), this%edge_vec(:,i1)), this%nor) / this%edge_len(i1)
     sum_xy = sum_xy + cosTi(i1)*(v*Q*sinTi(i1) - (R2 - R1)*cosTi(i1)) 
 

@@ -138,7 +138,7 @@ end subroutine load_refs
 
 !----------------------------------------------------------------------
 
-subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
+subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfvel)
   integer(h5loc), intent(in)                   :: floc
   type(t_geo_component), intent(inout)         :: comps(:)
   real(wp), allocatable, intent(out)           :: vort(:)
@@ -146,6 +146,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
   real(wp), intent(out)                        :: t
   real(wp), allocatable, intent(out), optional :: force(:,:)
   real(wp), allocatable, intent(out), optional :: moment(:,:)
+  real(wp), allocatable, intent(out), optional :: sec_force(:,:)
   real(wp), allocatable, intent(out), optional :: surfvel(:,:)
 
   integer                                      :: ncomps, icomp, ie, i1, is, ic, ie_comp, ie_chord
@@ -159,7 +160,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
   integer                                      :: ncomps_sol
   logical                                      :: got_surfvel
   logical                                      :: saved_dmom
-
+  character(len=max_char_len)                  :: type_comp
   character(len=*), parameter                  :: this_sub_name = 'load_res'
 
   got_surfvel = present(surfvel)
@@ -176,8 +177,10 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
 
   call read_hdf5(t,'time',floc)
   allocate(vort(nelems), press(nelems))
+  
   if (present(force)) allocate(force(3,nelems)) 
   if (present(moment)) allocate(moment(3,nelems))
+  if (present(sec_force)) allocate(sec_force(3,nelems)) 
 
   if(got_surfvel) allocate(surfvel(3,nelems))
   call open_hdf5_group(floc,'Components',gloc1)
@@ -188,7 +191,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
   offset = 0
   ie_comp = 0 
   do icomp = 1, ncomps
-
+    type_comp = trim(comps(icomp)%comp_input)
     nelems_comp = comps(icomp)%nelems
     write(cname,'(A,I3.3)') 'Comp',comps(icomp)%comp_id
     call open_hdf5_group(gloc1,trim(cname),gloc2)
@@ -220,47 +223,11 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
 
 !   TODO: check if it is general enough *******
 !   TODO: check if something is broken after changing intent(in to inout) for comps
-    select case (trim(comps(icomp)%comp_input)) 
-      case('parametric', 'pointwise') 
-        nelem_span = comps(icomp)%parametric_nelems_span 
-        nelems_chord = comps(icomp)%parametric_nelems_chor
-        do i1 = 1, size(comps(icomp)%loc_points, 2) 
-          comps(icomp)%loc_points(:, i1) = matmul(comps(icomp)%coupling_node_rot,comps(icomp)%loc_points(:,i1))
-        end do
-        allocate(y_span(nelem_span)); y_span = 0.0_wp 
-        
-        ie = 0
-        do is = 1 , nelem_span
-          ie = ie + 1
-          y_span(is) = &
-                abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
-                    comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 
-        enddo
-        ie_comp = ie_comp + size(comps(icomp)%loc_points, 2) 
-        ie = 0
-        ie_chord = 0 
-        do is = 1 , nelem_span
-          F_bas = 0.0_wp
-          do ic = 1, nelems_chord
-            ie = ie + 1 
-            F_bas = F_bas + dforce_read(:,ie) 
-          enddo
-          do ic = 1, nelems_chord
-            ie_chord = ie_chord + 1 
-            comps(icomp)%el(ie_chord)%dforce = F_bas/y_span(is)
-          enddo 
-        enddo
-
-        deallocate(y_span)
-      case( 'cgns' )
-        do ie = 1 , nelems_comp
-          comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
-        enddo 
-      case default
-    endselect
 
     do ie = 1 , nelems_comp
+      
       comps(icomp)%el(ie)%pres = pres_read(ie)
+      comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
       if(got_surfvel) then
         select type(el =>comps(icomp)%el(ie))
           type is(t_surfpan)
@@ -273,8 +240,6 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
         comps(icomp)%el(ie)%dmom = (/0.0_wp, 0.0_wp, 0.0_wp/)
       endif
     end do
-    call close_hdf5_group(gloc3)
-    call close_hdf5_group(gloc2)
 
     select type(el =>comps(icomp)%el)
       class default
@@ -292,7 +257,40 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, surfvel)
             moment(:,offset+1:offset+nelems_comp) = 0.0_wp
           endif 
         endif 
-      if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read
+        if (present(sec_force)) then 
+          select case (type_comp) 
+            case('parametric', 'pointwise')
+              nelem_span = comps(icomp)%parametric_nelems_span 
+              nelems_chord = comps(icomp)%parametric_nelems_chor
+              do i1 = 1, size(comps(icomp)%loc_points, 2) 
+                comps(icomp)%loc_points(:, i1) = matmul(comps(icomp)%coupling_node_rot, comps(icomp)%loc_points(:,i1))
+              end do
+              allocate(y_span(nelem_span)); y_span = 0.0_wp 
+              ie = 0
+              do is = 1 , nelem_span
+                ie = ie + 1
+                y_span(is) = &
+                      abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
+                          comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 
+              enddo
+              ie_comp = ie_comp + size(comps(icomp)%loc_points, 2) 
+              ie = 0
+              ie_chord = 0 
+              do is = 1 , nelem_span
+                F_bas = 0.0_wp
+                do ic = 1, nelems_chord
+                  ie = ie + 1 
+                  F_bas = F_bas + dforce_read(:,ie) 
+                enddo
+                do ic = 1, nelems_chord
+                  ie_chord = ie_chord + 1 
+                  sec_force(:, offset + ie_chord)  = F_bas/y_span(is)
+                enddo 
+              enddo
+            deallocate(y_span)
+          endselect
+        endif 
+        if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read
 
         offset = offset + nelems_comp
         do ie = 1, nelems_comp
