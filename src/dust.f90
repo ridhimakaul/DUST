@@ -1204,13 +1204,14 @@ end if
         endif
 
         !> relaxation factor with  
-        residual_vl_delta = residual_vl - residual_vl_old          
+        residual_vl_delta = residual_vl - residual_vl_old 
+
         if (sim_param%rel_aitken .and. it_vl .gt. 2) then !> aitken acceleration
           rel_aitken = -rel_aitken* dot(residual_vl_old, residual_vl_delta) / &
                                     dot(residual_vl_delta, residual_vl_delta)
-          linsys%b = linsys%b + rel_aitken*residual_vl 
+          linsys%b = linsys%b + rel_aitken*residual_vl*sign(1.0_wp, residual_vl)
         else !> constant relaxation 
-          linsys%b = linsys%b + sim_param%vl_relax*residual_vl 
+          linsys%b = linsys%b + sim_param%vl_relax*residual_vl*sign(1.0_wp, residual_vl)
           rel_aitken = -sim_param%vl_relax* dot(residual_vl_old, residual_vl_delta) / & 
                                             dot(residual_vl_delta, residual_vl_delta)
         endif 
@@ -1254,7 +1255,7 @@ end if
             class is(t_vortlatt)   
               !> compute dforce using AVL formula without prandtl glauert correction since it is 
               !  already contained in the .c81 table 
-              call el%compute_dforce_jukowski(.false.) 
+              call el%compute_dforce_jukowski( .false. ) 
           end select
         end do 
 
