@@ -125,7 +125,7 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   integer(h5loc)                                            :: floc , ploc
   logical                                                   :: out_vort, out_vort_vec, out_vel, out_cp, out_press
   logical                                                   :: out_wake, out_surfvel, out_vrad, out_pid
-  logical                                                   :: out_dforce, out_dmom
+  logical                                                   :: out_dforce, out_dmom, out_sectional
   logical                                                   :: out_turbvisc
   logical                                                   :: separate_wake
   integer                                                   :: n_var , i_var
@@ -143,7 +143,7 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
 
   real(wp), allocatable                                     :: refs_R(:,:,:), refs_off(:,:)
   real(wp), allocatable                                     :: vort(:), cp(:), vel(:), press(:), surfvel(:,:)
-  real(wp), allocatable                                     :: force(:,:), moment(:,:)
+  real(wp), allocatable                                     :: force(:,:), moment(:,:), sectional(:,:)
   real(wp), allocatable                                     :: wvort(:)
 
   type(t_output_var), allocatable                           :: out_vars(:), ave_out_vars(:)
@@ -161,8 +161,19 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   out_wake = getlogical(sbprms,'wake')
   separate_wake = getlogical(sbprms,'separate_wake')
 
-  !Check which variables to analyse
-  out_vort = .false.; out_vel = .false.; out_press =.false.; out_cp = .false.; out_pid = .false.
+  !Check which variables to analyse 
+  out_vort      = .false.
+  out_vort_vec  = .false.
+  out_vel       = .false. 
+  out_surfvel   = .false.
+  out_press     = .false. 
+  out_cp        = .false.
+  out_turbvisc  = .false.
+  out_vrad      = .false.
+  out_dforce    = .false.
+  out_sectional = .false. 
+  out_dmom      = .false.  
+  out_pid       = .false.
   n_var = countoption(sbprms, 'variable')
   
   allocate(var_names(n_var))
@@ -177,7 +188,8 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   out_cp       = isInList('cp'       ,          var_names)
   out_turbvisc = isInList('turbulent_viscosity',var_names)
   out_vrad     = isInList('vortex_rad',         var_names)
-  out_dforce   = isInList('force',              var_names)  
+  out_dforce   = isInList('force',              var_names) 
+  out_sectional= IsInList('sectional',          var_names)  
   out_dmom     = isInList('moment',             var_names)
   out_pid      = isInList('parent_id',          var_names)
 
@@ -191,8 +203,9 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   if(out_turbvisc)  nprint = nprint+1
   if(out_vrad)      nprint = nprint+1
   if(out_dforce)    nprint = nprint+1
+  if(out_sectional) nprint = nprint+1
   if(out_dmom)      nprint = nprint+1 
-  if(out_pid) nprint = nprint+1
+  if(out_pid)       nprint = nprint+1
   
   allocate(out_vars(nprint))
   
@@ -252,9 +265,9 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
 
     ! Load the results 
     if(out_surfvel) then
-      call load_res(floc, comps, vort, press, t, force, moment, surfvel)
+      call load_res(floc, comps, vort, press, t, force, moment, sectional, surfvel)
     else
-      call load_res(floc, comps, vort, press, t, force, moment)
+      call load_res(floc, comps, vort, press, t, force, moment, sectional)
     endif
 
     !Prepare the variable for output
@@ -294,6 +307,10 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
     endif
     if(out_dforce) then 
       call add_output_var(out_vars(i_var), force, 'Force',.false.)
+      i_var = i_var +1
+    endif
+    if(out_sectional) then 
+      call add_output_var(out_vars(i_var), sectional, 'Sectional',.false.)
       i_var = i_var +1
     endif
     if(out_dmom) then 
@@ -379,8 +396,6 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
                   'Vorticity',.false.)
           call add_output_var(out_vars_w(i_var), vpvort_v, &
                   'Vorticity',.true.)
-          call add_output_var(out_vars(i_var), vpvort_v, &
-                  ' Vorticity',.true.)
           i_var = i_var +1
         endif
         if(out_vrad) then
@@ -406,6 +421,13 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
                               'Moment',.true.)
           i_var = i_var +1
         endif 
+        if (out_sectional) then 
+          call add_output_var(out_vars_w(i_var), sectional, &
+                              'Sectional', .true.)
+          call add_output_var(out_vars_vp(i_var), sectional, &
+                              'Sectional',.true.)
+          i_var = i_var +1
+        endif
         if(out_pid) then
           call add_output_var(out_vars_vp(i_var), vp_parentid, &
                   'ParentId',.false.)

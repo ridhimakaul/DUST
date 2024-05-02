@@ -538,7 +538,6 @@ subroutine compute_dforce_jukowski_vortlatt(this, correction)
       this%dforce = sim_param%rho_inf * gam * this%mag / sqrt(1 - mach**2)
     end if
   else 
-    !> apply the prantdl glauert correction (for non corrected vl)
     if ( i_stripe .gt. 1 ) then
       this%dforce = sim_param%rho_inf * gam &
                   * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )
