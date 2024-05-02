@@ -277,11 +277,10 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
         comps(icomp)%el(ie)%dmom = (/0.0_wp, 0.0_wp, 0.0_wp/)
       endif
     end do
-<<<<<<< HEAD
-=======
+    
     call close_hdf5_group(gloc3)
     call close_hdf5_group(gloc2)
->>>>>>> parent of c75d9cc (Revert "Merge branch 'reformulated' into 'develop'")
+
 
     select type(el =>comps(icomp)%el)
       class default
