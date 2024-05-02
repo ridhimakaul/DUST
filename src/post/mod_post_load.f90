@@ -9,7 +9,7 @@
 !........\///////////........\////////......\/////////..........\///.......
 !!=========================================================================
 !!
-!! Copyright (C) 2018-2023 Politecnico di Milano,
+!! Copyright (C) 2018-2024 Politecnico di Milano,
 !!                           with support from A^3 from Airbus
 !!                    and  Davide   Montagnani,
 !!                         Matteo   Tugnoli,
@@ -149,13 +149,14 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
   real(wp), allocatable, intent(out), optional :: sec_force(:,:)
   real(wp), allocatable, intent(out), optional :: surfvel(:,:)
 
-  integer                                      :: ncomps, icomp, ie
-  integer                                      :: nelems, offset, nelems_comp
+  integer                                      :: ncomps, icomp, ie, i1, is, ic, ie_comp, ie_chord
+  integer                                      :: nelems, offset, nelems_comp, nelem_span, nelems_chord 
   integer(h5loc)                               :: gloc1, gloc2, gloc3
   character(len=max_char_len)                  :: cname
   real(wp), allocatable                        :: vort_read(:)!, cp_read(:)
   real(wp), allocatable                        :: pres_read(:), dforce_read(:,:), surfvel_read(:,:)
-  real(wp), allocatable                        :: dmom_read(:,:)
+  real(wp), allocatable                        :: dmom_read(:,:), y_span(:)
+  real(wp)                                     :: F_bas(3)
   integer                                      :: ncomps_sol
   logical                                      :: got_surfvel
   logical                                      :: saved_dmom
@@ -188,6 +189,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
   'Different number of components between solution and geometry')
 
   offset = 0
+  ie_comp = 0 
   do icomp = 1, ncomps
     type_comp = trim(comps(icomp)%comp_input)
     nelems_comp = comps(icomp)%nelems
@@ -195,9 +197,9 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
     call open_hdf5_group(gloc1,trim(cname),gloc2)
     call open_hdf5_group(gloc2,'Solution',gloc3)
 
-    call read_hdf5_al(vort_read,'Vort',gloc3)
-    call read_hdf5_al(pres_read,'Pres',gloc3)
-    call read_hdf5_al(dforce_read,'dF',gloc3)
+    call read_hdf5_al(vort_read,   'Vort',gloc3)
+    call read_hdf5_al(pres_read,   'Pres',gloc3)
+    call read_hdf5_al(dforce_read, 'dF',gloc3)
     if(got_surfvel) then
       select type(el =>comps(icomp)%el)
         type is(t_surfpan)
@@ -221,11 +223,48 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
 
 !   TODO: check if it is general enough *******
 !   TODO: check if something is broken after changing intent(in to inout) for comps
+    select case (trim(comps(icomp)%comp_input)) 
+      case('parametric', 'pointwise') 
+        nelem_span = comps(icomp)%parametric_nelems_span 
+        nelems_chord = comps(icomp)%parametric_nelems_chor
+        do i1 = 1, size(comps(icomp)%loc_points, 2) 
+          comps(icomp)%loc_points(:, i1) = matmul(comps(icomp)%coupling_node_rot,comps(icomp)%loc_points(:,i1))
+        end do
+        allocate(y_span(nelem_span)); y_span = 0.0_wp 
+        
+        ie = 0
+        do is = 1 , nelem_span
+          ie = ie + 1
+          y_span(is) = &
+                abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
+                    comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 
+        enddo
+        ie_comp = ie_comp + size(comps(icomp)%loc_points, 2) 
+        ie = 0
+        ie_chord = 0 
+        do is = 1 , nelem_span
+          F_bas = 0.0_wp
+          do ic = 1, nelems_chord
+            ie = ie + 1 
+            F_bas = F_bas + dforce_read(:,ie) 
+          enddo
+          do ic = 1, nelems_chord
+            ie_chord = ie_chord + 1 
+            comps(icomp)%el(ie_chord)%dforce = F_bas/y_span(is)
+          enddo 
+        enddo
+
+        deallocate(y_span)
+      case( 'cgns' )
+        do ie = 1 , nelems_comp
+          comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
+        enddo 
+      case default
+    endselect
 
     do ie = 1 , nelems_comp
       
       comps(icomp)%el(ie)%pres = pres_read(ie)
-      comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
       if(got_surfvel) then
         select type(el =>comps(icomp)%el(ie))
           type is(t_surfpan)
@@ -238,13 +277,20 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
         comps(icomp)%el(ie)%dmom = (/0.0_wp, 0.0_wp, 0.0_wp/)
       endif
     end do
+<<<<<<< HEAD
+=======
+    call close_hdf5_group(gloc3)
+    call close_hdf5_group(gloc2)
+>>>>>>> parent of c75d9cc (Revert "Merge branch 'reformulated' into 'develop'")
 
     select type(el =>comps(icomp)%el)
       class default
         vort(offset+1:offset+nelems_comp) = vort_read
         press(offset+1:offset+nelems_comp) = pres_read
         if (present(force)) then 
-          force(:,offset+1:offset+nelems_comp) = dforce_read
+          do ie = 1, nelems_comp
+            force(:,offset + ie) = comps(icomp)%el(ie)%dforce
+          enddo 
         endif
         if (present(moment)) then
           if (saved_dmom) then 
@@ -613,7 +659,7 @@ subroutine load_wake_viz(floc, wpoints, welems, wvort, vppoints,  vpvort, &
     allocate(vpvort_v(3,size(wvort_read,2))) !vorticity vector 
     do ip = 1,size(vpvort)
       vpvort(ip) = norm2(wvort_read(:,ip))
-      vpvort_v(:,ip) = wvort_read(:,ip)/vpvort(ip)
+      vpvort_v(:,ip) = wvort_read(:,ip)/max(vpvort(ip),1e-10_wp) 
       !write(*,*) 'vorticity vector', vpvort_v(:,ip) !, vpvort(ip)
     enddo
     
