@@ -37,7 +37,7 @@ class MBDynAdapter:
               }
     field_dict = { 'name':'field_name', 'id':[], 'data':[],
                 'type':'scalar/vector', 'io':'read/write' }
-  
+
     #> Use MBDyn interface, containing info about MBDyn-mbc_py
     self.mbd = mbdInterface
 
@@ -52,27 +52,28 @@ class MBDynAdapter:
     #> === PreCICE interface ====================================
     comm_rank = 0; comm_size = 1   
     
-    self.interface = precice.Interface( self.p['name'], \
+    try:
+      self.interface = precice.Participant( self.p['name'], \
                                         config_file_name, \
                                         comm_rank, comm_size )
-
+    except:
+      print("Error in precice constructor")
+      return
+    print("OK")  
     self.dim = self.interface.get_dimensions()
 
-    self.p['mesh']['id'] = \
-              self.interface.get_mesh_id( self.p['mesh']['name'] )
+    #self.p['mesh']['id'] = \
+    #          self.interface.get_mesh_id( self.p['mesh']['name'] )
 
     #> === Fields ===============================================
     # get_data_id
     for i in np.arange( len(fieldlist) ):
       fieldn = fieldlist[i]
-      if ( self.interface.has_data( fieldn, self.p['mesh']['id'] ) ):
-        field = field_dict.copy()
-        field['name'] = fieldn
-        field['id']   = self.interface.get_data_id( field['name'], \
-                                            self.p['mesh']['id'] )
-        field['type'] = self.mbd.data[fieldn]['type']
-        field['io']   = self.mbd.data[fieldn]['io']
-        self.p['fields'][field['name']] = field
+      field = field_dict.copy()
+      field['name'] = fieldn
+      field['type'] = self.mbd.data[fieldn]['type']
+      field['io']   = self.mbd.data[fieldn]['io']
+      self.p['fields'][field['name']] = field
     
     #> === Mesh =================================================
     #> Nodes: set_mesh_vertices
@@ -92,30 +93,27 @@ class MBDynAdapter:
     
     #> === Initialize ===========================================
     
-    self.dt_precice = self.interface.initialize()
+    self.dt_precice = self.interface.getMaxTimeWindowSize()
     
     self.is_ongoing = self.interface.is_coupling_ongoing()
     if ( self.debug ): 
       print(' interface.is_coupling_ongoing: \033[0;32m ▶ %s' % self.is_ongoing )
 
     #> === Initialize data ======================================
-    cowid = precice.action_write_initial_data()
-    if ( self.interface.is_action_required( cowid ) ):
+    if ( self.interface.requiresInitialData( ) ):
       if ( self.p['fields'][fie]['io'] == 'write' ):
         if ( self.p['fields'][fie]['type'] == 'scalar' ):
-          self.interface.write_block_scalar_data( \
+          self.interface.write_data(self.p['mesh']['name'], \
                                   self.p['fields'][fie]['id'], \
                                   self.p['mesh']['node_id'],   \
                                   self.mbd.data[fie]['data'] )
         if ( self.p['fields'][fie]['type'] == 'vector' ):
-          self.interface.write_block_vector_data( \
+          self.interface.write_data(self.p['mesh']['name'], \
                                   self.p['fields'][fie]['id'], \
                                   self.p['mesh']['node_id'],   \
                                   self.mbd.data[fie]['data'] )
-      
-      self.interface.mark_action_fulfilled( cowic )
-
-    self.interface.initialize_data()
+    print("OK")
+    self.interface.initialize()
 
 
   def runPreCICE(self, dt_set):

@@ -176,17 +176,17 @@ subroutine initialize(this)
                         this%comm_size )
 
   this%mesh%mesh_name = this%mesh_name
-  call precicef_get_dims( this%mesh%ndim )
-  call precicef_get_mesh_id( this%mesh%mesh_name, this%mesh%mesh_id )
+  call precicef_get_mesh_dimensions( this%mesh%ndim )
+  !call precicef_get_mesh_id( this%mesh%mesh_name, this%mesh%mesh_id ) meshid deprecated
 
   !> Initialize some preCICE variables
   this%write_initial_data(1:precice_mcl)='                                                  '
   this%read_it_checkp(    1:precice_mcl)='                                                  '
   this%write_it_checkp(   1:precice_mcl)='                                                  '
 
-  call precicef_action_write_initial_data(this%write_initial_data)
-  call precicef_action_read_iter_checkp(this%read_it_checkp)
-  call precicef_action_write_iter_checkp(this%write_it_checkp)
+  call precicef_write_data(this%write_initial_data)
+  !call precicef_action_read_iter_checkp(this%read_it_checkp) useless?
+  !call precicef_action_write_iter_checkp(this%write_it_checkp) useless?
 
 end subroutine initialize
 
@@ -312,23 +312,24 @@ subroutine initialize_fields( this )
   field_list(6) = 'Moment'         ; type_list(6) = 'vector'; io_list(6) = 'write'
 
   !> Count n. of exchanged fields
-  nf = 0
-  do i = 1, n_max_fields
-    call precicef_has_data( trim(field_list(i)), this%mesh%mesh_id, hasdata )
-    if ( hasdata .eq. 1 ) nf = nf + 1
-  end do
+  ! has_data is deprecated
+  !nf = 0
+  !do i = 1, n_max_fields
+  !  call precicef_has_data( trim(field_list(i)), this%mesh%mesh_id, hasdata )
+   ! if ( hasdata .eq. 1 ) nf = nf + 1
+  !end do
 
-  allocate( this%fields( nf ) )
+  allocate( this%fields( 6 ) )
   nf = 0
   do i = 1, n_max_fields
-    call precicef_has_data( trim(field_list(i)), this%mesh%mesh_id, hasdata )
-    if ( hasdata .eq. 1 ) then
+    !call precicef_has_data( trim(field_list(i)), this%mesh%mesh_id, hasdata )
+    !if ( hasdata .eq. 1 ) then
       nf = nf + 1
       this%fields(nf)%fname = trim(field_list(i))
       this%fields(nf)%fio   = trim(   io_list(i))
       this%fields(nf)%ftype = trim( type_list(i))
-      call precicef_get_data_id( trim(this%fields(nf)%fname), &
-                                this%mesh%mesh_id, this%fields(nf)%fid )
+      !call precicef_get_data_id( trim(this%fields(nf)%fname), &
+      !                          this%mesh%mesh_id, this%fields(nf)%fid )
       !> Allocate and initialize fields to zero *** to do *** where to write initial data?
       if ( trim(this%fields(nf)%ftype) .eq. 'scalar' ) then
         allocate( this%fields(nf)%fdata(1, this%mesh%nnodes) )
@@ -338,7 +339,7 @@ subroutine initialize_fields( this )
                                         this%mesh%nnodes))
         this%fields(nf)%fdata = 0.0_wp
       end if
-    end if
+    !end if
   end do
 
   !> Allocate cdata for storing/reloading data in implicit coupling

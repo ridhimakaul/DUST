@@ -456,11 +456,9 @@ end if
 
 !> Initialize coupling 
 #if USE_PRECICE
-  call precicef_ongoing(precice%is_ongoing)  
+  call precicef_is_coupling_ongoing(precice%is_ongoing)  
   write(*,*) ' is coupling ongoing: ', precice%is_ongoing
-  call precicef_ongoing(precice%is_ongoing)
   precice_convergence = .true.
-  write(*,*) ' is coupling ongoing: ', precice%is_ongoing
   write(*,*) ' dt_precice         : ', precice%dt_precice
   
   !> Before entering the time cycle we need to actually initialize the
@@ -469,12 +467,12 @@ end if
   do i = 1, size(precice%fields)
     if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
       if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-        call precicef_read_bsdata( precice%fields(i)%fid, &
+        call precicef_read_data( precice%fields(i)%fid, &
                                   precice%mesh%nnodes  , &
                                   precice%mesh%node_ids, &
                                   precice%fields(i)%fdata(1,:) )
       elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-          call precicef_read_bvdata( precice%fields(i)%fid, &
+          call precicef_read_data( precice%fields(i)%fid, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
                                     precice%fields(i)%fdata )
@@ -606,7 +604,7 @@ it = 1
 
 #if USE_PRECICE
 
-    call precicef_action_required( precice%write_it_checkp , bool )
+    call precicef_requires_writing_checkpoint(bool )
     if ( bool .eq. 1 ) then ! Save old state
       !> Save old state: forces and moments
       do j = 1, size(precice%fields)
@@ -614,20 +612,18 @@ it = 1
           precice%fields(j)%cdata = precice%fields(j)%fdata
         end if
       end do
-      !> PreCICE action fulfilled
-      call precicef_mark_action_fulfilled( precice%write_it_checkp )
     end if
 
     !> Read data from structural solver
     do i = 1, size(precice%fields)
       if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
         if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-          call precicef_read_bsdata( precice%fields(i)%fid, &
+          call precicef_read_data( precice%fields(i)%fid, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
                                     precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-            call precicef_read_bvdata( precice%fields(i)%fid, &
+            call precicef_read_data( precice%fields(i)%fid, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata )
@@ -1334,7 +1330,7 @@ end if
     !> Update force and moments to be passed to the structural solver
     call precice%update_force(geo, elems_tot)
 
-    call precicef_ongoing(precice%is_ongoing)
+    call precicef_is_coupling_ongoing(precice%is_ongoing)
     if (precice%is_ongoing .eq. 1) then
       call precicef_advance( precice%dt_precice )
     end if
@@ -1343,12 +1339,12 @@ end if
     do i = 1, size(precice%fields)
       if (trim(precice%fields(i)%fio) .eq. 'write') then
         if (trim(precice%fields(i)%ftype) .eq. 'scalar') then
-          call precicef_write_bsdata( precice%fields(i)%fid, &
+          call precicef_write_data( precice%fields(i)%fid, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-          call precicef_write_bvdata( precice%fields(i)%fid, &
+          call precicef_write_data( precice%fields(i)%fid, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata )
@@ -1359,7 +1355,7 @@ end if
     !===========> precice convergence check
     ! if not converging skip everything and goto end of time cycle to repeat step
     ! if converged continue to the update section
-    call precicef_action_required( precice%read_it_checkp, bool )
+    call precicef_requires_reading_checkpoint(bool)
     if ( bool .eq. 1 ) then 
       !> timestep not converged
       !> Reload checkpoint state
@@ -1368,7 +1364,6 @@ end if
           precice%fields(j)%fdata = precice%fields(j)%cdata
         end if
       end do
-      call precicef_mark_action_fulfilled( precice%read_it_checkp )
       it_precice = it_precice + 1
     else ! else contains everything down to the end of the time cycle (l. 1310)
       !> timestep converged
@@ -1403,12 +1398,12 @@ end if
     do i = 1, size(precice%fields)
       if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
         if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-          call precicef_read_bsdata( precice%fields(i)%fid, &
+          call precicef_read_data( precice%fields(i)%fid, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
                                     precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-            call precicef_read_bvdata( precice%fields(i)%fid, &
+            call precicef_read_data( precice%fields(i)%fid, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata )
