@@ -216,27 +216,6 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
     call call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps)
 
-    !> Applying the references to p_comps and BC velocity
-    !if (it .eq. an_start) then ! only in the first time step
-      !do i_geo = 1,n_geo
-      !  associate(p_comp => p_comps(i_geo))
-      !    do ie = 1,size(p_comp%el)
-      !      p_points(:,p_comp%i_points) = move_points(p_comp%loc_points, &
-      !                                    refs_R(:,:,comps(i_geo)%ref_id), &
-      !                                    refs_off(:,comps(i_geo)%ref_id))
-      !      call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
-      !      !if ( present(refs_G) .and. present(refs_f) ) then
-      !      !  !> Calculate the velocity of the centers to impose the boundary condition
-      !      !  call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(i_geo)%ref_id) , &
-      !      !                                  refs_f(:,comps(i_geo)%ref_id) )
-      !      !end if
-      !    enddo
-      !  end associate
-      !enddo
-    !end if
-
-
-
     !cycle on components
     do i_comp = 1,size(comps)
       associate(comp => comps(i_comp), p_comp => p_comps(i_comp))
@@ -308,6 +287,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   write(msg,'(A,I0,A)') nl//'++++++++++ Aeroacoustics done'//nl
   call printout(trim(msg))
 
+
 end subroutine new_post_aeroacoustics
 
 ! --------------------------------------------------------------------------------------------
@@ -333,7 +313,7 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
   character(len=max_char_len), allocatable  :: ref_tags(:)
   type(t_link), pointer                     :: lnk
   !real(wp),intent(in)          :: global_tol_sew , global_inner_prod_te
-  type(t_geo_component), allocatable, intent(out)  :: p_comps(:)
+  type(t_geo_component), allocatable, intent(out)    :: p_comps(:)
   real(wp), allocatable , intent(inout)              :: p_points(:,:)
   type(t_geo_component), intent(in)                  :: comps(:)
   real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
@@ -363,27 +343,29 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
   allocate(p_comps(n_geo))
   do i_geo = 1,n_geo
     associate(p_comp => p_comps(i_geo))
-
-      p_comp%comp_name = comp_names(i_geo)
-      p_comp%ref_tag = ref_tags(i_geo)
-
-      call build_component_aa(trim(geo_files(i_geo)), &
-                          trim(ref_tags(i_geo)), trim(comp_names(i_geo)), i_geo , &
-                          tol_sew , inner_prod_thr, p_comps, p_points, comps, refs_R, refs_off, &
-                          refs_G, refs_f)
-
-      call prepare_geometry_postpro(p_comps)
-
-      do ie = 1,size(p_comp%el)
-        !> Calculate the centers of the pannels
-        call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
-        print *, 'p-centers: ', p_comp%el(ie)%cen
-        if ( present(refs_G) .and. present(refs_f) ) then
-          !> Calculate the velocity of the centers to impose the boundary condition
-          call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(i_geo)%ref_id) , &
-                                          refs_f(:,comps(i_geo)%ref_id) )
-        end if
-      enddo
+      !if(comp(i_geo)%elType .eq. 'v')
+  
+        p_comp%comp_name = comp_names(i_geo)
+        p_comp%ref_tag = ref_tags(i_geo)
+  
+        call build_component_aa(trim(geo_files(i_geo)), &
+                            trim(ref_tags(i_geo)), trim(comp_names(i_geo)), i_geo , &
+                            tol_sew , inner_prod_thr, p_comps, p_points, comps, refs_R, refs_off, &
+                            refs_G, refs_f)
+  
+        call prepare_geometry_postpro(p_comps)
+  
+        do ie = 1,size(p_comp%el)
+          !> Calculate the centers of the pannels
+          call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
+          print *, 'p-centers: ', p_comp%el(ie)%cen
+          if ( present(refs_G) .and. present(refs_f) ) then
+            !> Calculate the velocity of the centers to impose the boundary condition
+            call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(i_geo)%ref_id) , &
+                                            refs_f(:,comps(i_geo)%ref_id) )
+          end if
+        enddo
+      !end if
     end associate
   enddo
 
@@ -393,6 +375,9 @@ end subroutine call_for_build_component
 
 subroutine new_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up, vel_up, area_up, &
                             cen_low, n_low, vel_low, area_low)
+
+  !> Writing the output file for the acoustic analysis
+
   integer , intent(in) :: fid
   real(wp), intent(in) :: cen(3), n(3), vel(3), area, pres, rho_inf
   real(wp), intent(in) :: cen_up(3), n_up(3), vel_up(3), area_up
@@ -406,6 +391,9 @@ end subroutine new_dat_out_aa
 ! ---------------------------------------------------------------------------------------------
 
 subroutine new_dat_out_aa_header ( fid , num_el, t, p_inf, rho_inf, a_inf, mu_inf, u_inf)
+
+  !> Writing the header for the output file for the acoustic analysis
+
   integer , intent(in) :: fid
   real(wp), intent(in) :: t
   real(wp), intent(in) :: p_inf, rho_inf, a_inf, mu_inf
