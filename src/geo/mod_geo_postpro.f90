@@ -128,7 +128,8 @@ use mod_stringtools, only: &
 implicit none
 
 public :: load_components_postpro, update_points_postpro , &
-          prepare_geometry_postpro, expand_actdisk_postpro
+          prepare_geometry_postpro, expand_actdisk_postpro, calc_geo_data_postpro, &
+          move_points
 
 private
 
@@ -186,6 +187,10 @@ subroutine load_components_postpro(comps, points, nelem, floc, &
   character(len=max_char_len)                       :: comp_coupling_str
 
   character(len=*), parameter                       :: this_sub_name = 'load_components_postpro'
+
+  ! --------------------
+  character(len=max_char_len), allocatable :: airfoil_list(:)
+  integer , allocatable                    :: i_airfoil_e(:,:)
 
   ! Read all the components
   call open_hdf5_group(floc,'Components', gloc)
@@ -322,6 +327,7 @@ subroutine load_components_postpro(comps, points, nelem, floc, &
       call open_hdf5_group(cloc,'Geometry',geo_loc)
       call read_hdf5_al(ee   ,'ee'   ,geo_loc)
       call read_hdf5_al(rr   ,'rr'   ,geo_loc)
+      
       if ( trim(comps(i_comp)%comp_input) .eq. 'parametric' .or. & 
           trim(comps(i_comp)%comp_input) .eq. 'pointwise') then
         call read_hdf5( parametric_nelems_span ,'parametric_nelems_span',geo_loc)
@@ -481,7 +487,6 @@ subroutine prepare_geometry_postpro(comps)
   integer                     :: nsides
   class(c_pot_elem), pointer  :: elem
   character(len=*), parameter :: this_sub_name = 'prepare_geometry_postpro'
-
 
   do i_comp = 1,size(comps)
     do ie = 1,size(comps(i_comp)%el)
@@ -738,6 +743,7 @@ subroutine update_points_postpro(comps, points, refs_R, refs_off, &
   call close_hdf5_file(floc)
     !> Hinges 
     do ie = 1,size(comp%el)
+
       call calc_geo_data_postpro(comp%el(ie),points(:,comp%el(ie)%i_ver))
 
       if ( present(refs_G) .and. present(refs_f) ) then

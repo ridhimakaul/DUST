@@ -52,6 +52,8 @@
 !! files or parametric input
 
 module mod_build_geo
+  use mod_surfpan, only: &
+  t_surfpan
 
 use mod_param, only: &
   wp, max_char_len, nl, prev_tri, next_tri, prev_qua, next_qua
@@ -70,7 +72,7 @@ use mod_cgns_io, only: &
   read_mesh_cgns
 
 use mod_parametric_io, only: &
-  read_mesh_parametric, read_actuatordisk_parametric
+  read_mesh_parametric, read_actuatordisk_parametric, post_aa_read_mesh_parametric
 
 use mod_pointwise_io, only: &
   read_mesh_pointwise , read_mesh_pointwise_ll
@@ -82,7 +84,7 @@ use mod_ll_io, only: &
   read_mesh_ll, read_xac_offset
 
 use mod_hinges, only: &
-  t_hinge, t_hinge_input, build_hinges, hinge_input_parser
+  t_hinge, t_hinge_input, build_hinges, hinge_input_parser, initialize_hinge_config
 
 use mod_hdf5_io, only: &
   h5loc, &
@@ -100,11 +102,16 @@ use mod_hdf5_io, only: &
 use mod_math, only: &
   cross
 
+use mod_geometry, only: &
+  t_geo, t_geo_component, destroy_elements
+
+use mod_geo_postpro, only: &
+  move_points
 !----------------------------------------------------------------------
 
 implicit none
 
-public :: build_geometry
+public :: build_geometry, build_component_aa
 
 private
 
@@ -254,6 +261,9 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
 
   !===== Define the parameters ====
+
+  print *, "Usando build_component"
+  print *, "File geometria: ", geo_file
 
   !> Mesh file
   call geo_prs%CreateStringOption('mesh_file','Mesh file definition')
@@ -645,9 +655,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   case('parametric')
 
+    print *, "Caso parametrico"
+
     mesh_file = geo_file
 
     if ((ElType .eq. 'v')) then
+
+      print *, "Tipo di elemento: vortex latex"
 
       !> TODO : actually it is possible to define the parameters in the GeoFile
       !> directly, find a good way to do this
@@ -681,12 +695,18 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       nelems_span_tot =   nelems_span
         
     elseif (ElType .eq. 'p') then
+      print *, "Tipo di elemento: pannelli"
+      
       call read_mesh_parametric(trim(mesh_file), ee, rr, &
                                 npoints_chord_tot, nelems_span, hinges, n_hinges, mesh_mirror, mesh_symmetry, nelem_span_list)
       !> Nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot =   nelems_span
 
+      print *, 'Printing rr:'
+      print *, rr
+
     elseif(ElType .eq. 'l') then ! LIFTING LINE element
+      print *, "Tipo di elemento: Lifting line"
 
       call read_mesh_ll(trim(mesh_file),ee,rr, &
                         airfoil_list   , nelem_span_list   , &
@@ -1168,7 +1188,7 @@ subroutine symmetry_mesh(ee, rr, cent, norm)
   integer, allocatable                  :: ee_temp(:,:)
   real(wp), allocatable                 :: rr_temp(:,:)
   integer                               :: ip, np, ne
-  integer                               :: ie, iv, nv
+  integer                               :: i2, iv, nv
   character(len=*), parameter           :: this_sub_name = 'symmetry_mesh'
   
   ne = size(ee,2)
@@ -1185,11 +1205,11 @@ subroutine symmetry_mesh(ee, rr, cent, norm)
   !> Second part of the elements: index incremented, need to rearrange the
   !  connectivity to preserve the normal
   ee_temp(:,ne+1:2*ne) = 0
-  do ie = 1,ne
-    nv = count(ee(:,ie).ne.0)
-    ee_temp(1,ne+ie) = np+ee(1,ie)
+  do i2 = 1,ne
+    nv = count(ee(:,i2).ne.0)
+    ee_temp(1,ne+i2) = np+ee(1,i2)
     do iv = 2,nv
-      ee_temp(iv,ne+ie) = np+ee(nv-iv+2,ie)
+      ee_temp(iv,ne+i2) = np+ee(nv-iv+2,i2)
     enddo
   enddo
 
@@ -1229,7 +1249,7 @@ subroutine symmetry_mesh_structured( ee, rr, &
   integer , allocatable                 :: ee_temp(:,:) , ee_sort(:,:)
   real(wp), allocatable                 :: rr_temp(:,:)
   integer                               :: ip, np, ne
-  integer                               :: ie, nv
+  integer                               :: i2, nv
   !> some checks  and warnings 
   real(wp)                              :: mabs  , m
   real(wp)                              :: minmaxPn
@@ -1333,13 +1353,13 @@ subroutine symmetry_mesh_structured( ee, rr, &
   !second part of the elements: index incremented, need to rearrange the
   !connectivity to preserve the normal direction (outward pointing)
   ee_temp(:,ne+1:2*ne) = 0
-  do ie = 1,ne
-    nv = count(ee(:,ie).ne.0)
+  do i2 = 1,ne
+    nv = count(ee(:,i2).ne.0)
     ! Quad elements only for structured meshes
-    ee_temp(1,ne+ie) = np-npoints_chord_tot+ee(2,ie)
-    ee_temp(2,ne+ie) = np-npoints_chord_tot+ee(1,ie)
-    ee_temp(3,ne+ie) = np-npoints_chord_tot+ee(4,ie)
-    ee_temp(4,ne+ie) = np-npoints_chord_tot+ee(3,ie)
+    ee_temp(1,ne+i2) = np-npoints_chord_tot+ee(2,i2)
+    ee_temp(2,ne+i2) = np-npoints_chord_tot+ee(1,i2)
+    ee_temp(3,ne+i2) = np-npoints_chord_tot+ee(4,i2)
+    ee_temp(4,ne+i2) = np-npoints_chord_tot+ee(3,i2)
   enddo
 
   ee_temp(1,ne+(/(i1,i1=1,npoints_chord_tot-1)/)) = (/(i1,i1=1,npoints_chord_tot-1)/)
@@ -1408,7 +1428,7 @@ subroutine mirror_mesh(ee, rr, cent, norm)
   integer, allocatable                  :: ee_temp(:,:)
   real(wp), allocatable                 :: rr_temp(:,:)
   integer                               :: ip, np, ne
-  integer                               :: ie, iv, nv
+  integer                               :: i2, iv, nv
   character(len=*), parameter           :: this_sub_name = 'mirror_mesh'
 
   ne = size(ee,2) 
@@ -1420,11 +1440,11 @@ subroutine mirror_mesh(ee, rr, cent, norm)
 
   !> Second part of the elements: index incremented, need to rearrange the
   !  connectivity to preserve the normal
-  do ie = 1,ne
-    nv = count(ee(:,ie).ne.0)
-    ee_temp(1,ie) = ee(1,ie)
+  do i2 = 1,ne
+    nv = count(ee(:,i2).ne.0)
+    ee_temp(1,i2) = ee(1,i2)
     do iv = 2,nv
-      ee_temp(iv,ie) = ee(nv-iv+2,ie)
+      ee_temp(iv,i2) = ee(nv-iv+2,i2)
     enddo
   enddo
 
@@ -1465,7 +1485,7 @@ subroutine mirror_mesh_structured( ee, rr, &
   integer , allocatable                 :: ee_temp(:,:) , ee_sort(:,:)
   real(wp), allocatable                 :: rr_temp(:,:)
   integer                               :: ip, np, ne
-  integer                               :: ie, nv
+  integer                               :: i2, nv
   !> Some checks and warnings 
   real(wp), parameter                   :: eps = 1e-6_wp ! TODO: move it as an input
   integer                               :: i1
@@ -1487,13 +1507,13 @@ subroutine mirror_mesh_structured( ee, rr, &
 
   !> Second part of the elements: index incremented, need to rearrange the
   !  connectivity to preserve the normal
-  do ie = 1,ne
-    nv = count(ee(:,ie).ne.0)
+  do i2 = 1,ne
+    nv = count(ee(:,i2).ne.0)
     ! Quad elements only for structured meshes
-    ee_temp(1,ie) = ee(2,ie)
-    ee_temp(2,ie) = ee(1,ie)
-    ee_temp(3,ie) = ee(4,ie)
-    ee_temp(4,ie) = ee(3,ie)
+    ee_temp(1,i2) = ee(2,i2)
+    ee_temp(2,i2) = ee(1,i2)
+    ee_temp(3,i2) = ee(4,i2)
+    ee_temp(4,i2) = ee(3,i2)
   enddo
 
   !> Calculate normal unit vector and distance from origin
@@ -2610,4 +2630,792 @@ subroutine meshbyrev ( x, y, nphi, rr, ee )
 
 end subroutine meshbyrev
 
+
+!> Builds a single geometrical component for Post Acoustic
+!!
+!! The subroutine reads the input in the input file for the specific
+!! component, then builds the component by either loading the mesh
+!! from the mesh file or generating a parametric component
+subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
+  global_tol_sew , global_inner_prod_te, p_comps, points, comps, refs_R, refs_off, &
+  refs_G, refs_f)
+
+  character(len=*), intent(in) :: geo_file
+  character(len=*), intent(in) :: ref_tag
+  character(len=*), intent(in) :: comp_tag
+  integer, intent(in)          :: comp_id
+  real(wp),intent(in)          :: global_tol_sew , global_inner_prod_te
+  type(t_parse)                :: geo_prs
+  character(len=max_char_len)  :: mesh_file
+  integer, allocatable         :: ee(:,:)
+  real(wp), allocatable        :: rr(:,:)
+  real(wp), allocatable        :: rr_sym(:,:)
+  real(wp), allocatable        :: theta_e(:), theta_p(:), chord_p(:)
+  character(len=max_char_len)  :: comp_el_type
+  character                    :: ElType
+    character(len=max_char_len)  :: mesh_file_type
+  !> Hinge 
+  integer                      :: n_hinges
+  type(t_parse), pointer       :: hinge_prs
+  type(t_parse), pointer       :: fun_prs, file_prs, coupling_prs
+  type(t_hinge_input), allocatable :: hinges(:)
+  character(len=max_char_len)  :: hinge_str
+  character(len=2)             :: hinge_id
+  integer(h5loc)               :: hinge_loc, hinge_i_loc
+  
+  !> Coupling 
+  logical :: coupled_comp
+  character(len=max_char_len) :: coupled_str  ! there is no hdf_write for logical
+  character(len=max_char_len) :: coupling_type
+  real(wp)                    :: coupling_node(3)
+  real(wp)                    :: coupling_node_rot(3,3)
+#if USE_PRECICE
+  character(len=max_char_len) :: coupling_node_file
+  real(wp), allocatable       :: coupling_nodes(:,:)
+  integer                     :: n_coupling_nodes, io
+#endif
+  
+  !> Symmetry and mirror 
+  logical                     :: mesh_symmetry, mesh_mirror
+  real(wp)                    :: symmetry_point(3), symmetry_normal(3)
+  real(wp)                    :: mirror_point(3),   mirror_normal(3)
+  character(len=max_char_len) :: comp_name
+  integer(h5loc)              :: comp_loc, geo_loc, te_loc
+  
+  !> Span 
+  character(len=max_char_len), allocatable :: airfoil_list(:)
+  integer , allocatable                    :: nelem_span_list(:)
+  integer , allocatable                    :: i_airfoil_e(:,:)
+  real(wp), allocatable                    :: normalised_coord_e(:,:)
+  real(wp)                                 :: trac, radius, length
+  logical                                  :: aero_table
+  real(wp), allocatable                    :: thickness(:,:)
+  !> Section names for CGNS
+  integer                                  :: nSections, iSection
+  character(len=max_char_len), allocatable :: sectionNamesCGNS(:)
+  
+  !> Offset and scaling factor for CGNS
+  real(wp)         :: offset(3)
+  real(wp)         :: scaling
+  integer          :: npoints_chord_tot, nelems_span, nelems_span_tot
+  
+  !> Connectivity and te structures
+  integer , allocatable                    :: neigh(:,:)
+  
+  !> Parameters for gap sewing and te identification
+  real(wp)         :: tol_sewing , inner_product_threshold
+  integer          :: i_count
+  
+  !> Projection of the unit tangent exiting from te
+  logical                     :: te_proj_logical
+  character(len=max_char_len) :: te_proj_dir
+  real(wp) , allocatable      :: te_proj_vec(:)
+  logical                     :: suppress_te
+  real(wp)                    :: scale_te
+  
+  !> Trailing edge 
+  integer , allocatable       :: e_te(:,:), i_te(:,:), ii_te(:,:)
+  integer , allocatable       :: neigh_te(:,:), o_te(:,:)
+  real(wp), allocatable       :: rr_te(:,:), t_te(:,:)
+  integer                     :: n_e_te_panel
+  
+  integer :: i
+  
+#if USE_PRECICE
+  real(wp), allocatable :: c_ref_p(:,:)
+  real(wp), allocatable :: c_ref_c(:,:)
+  integer               :: n_non_zero, j
+#endif
+  !> ll offset
+  character(len=max_char_len) :: xac_offset_filen
+  logical                     :: xac_offset_io
+  real(wp), allocatable       :: xac_p(:)
+  !> Component variable type:
+  type(t_geo_component), allocatable, intent(inout)  :: p_comps(:)
+  integer                                           :: i2, i3
+  real(wp), allocatable, intent(inout)              :: points(:,:)
+  integer                                           :: points_offset, n_vert
+  real(wp), allocatable                             :: points_tmp(:,:)
+  real(wp)                                          :: rotation_amplitude
+  real(wp), allocatable                  :: rr_hinge_contig(:,:)
+  real(wp)                               :: time_todo = 0.0_wp
+  type(t_geo_component), intent(in)                  :: comps(:)
+  real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
+  real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
+  
+  character(len=*), parameter :: this_sub_name = 'build_component_aa'
+  
+  
+  !===== Define the parameters ====
+  
+  !> Mesh file
+  call geo_prs%CreateStringOption('mesh_file','Mesh file definition')
+  call geo_prs%CreateStringOption('mesh_file_type','Mesh file type')
+  
+  !> Element types
+  call geo_prs%CreateStringOption('el_type', &
+  'element type (temporary) p:panel, v:vortex ring, l:lifting line')
+  
+  !> Coupled simulation component
+  call geo_prs%CreateLogicalOption('coupled', &
+  'Component of a coupled simulation, w/ a structural solver?', 'F')
+  call geo_prs%CreateStringOption('coupling_type', &
+  'Type of the coupling: &
+  &ll   : ll/beam coupling, &
+  &rigid: rigid component/node, &
+  &rbf: rigid component/node, &
+  &none', 'none')
+  call geo_prs%CreateRealArrayOption('coupling_node', &
+  'Node for rigid coupling in the reference configuration (x, y, z)', &
+  '(/0.0, 0.0, 0.0/)')
+  call geo_prs%CreateStringOption('coupling_node_file', &
+  'File containing the nodes for FSI (fluid structure interaction)')
+  call geo_prs%CreateRealArrayOption('coupling_node_orientation', &
+  'Orientation of the node for rigid coupling. This array contains the &
+  &local components (in the local reference frame of the geometrical &
+  &component) of the unit vectors of the coupling node ref.frame: &
+  &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
+  '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+  call geo_prs%CreateRealArrayOption('CouplingNodeOrientationMirror', &
+  'Orientation of the node for rigid coupling. This array contains the &
+  &local components (in the local reference frame of the geometrical &
+  &component) of the unit vectors of the coupling node ref.frame: &
+  &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
+  '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+  !> ll xac offset (meant for coupled simulations)
+  call geo_prs%CreateLogicalOption('Offset_xac', 'Offset in the chordwise &
+  &direction of the LL elem w.r.t. the structural nodes', 'F')
+  call geo_prs%CreateStringOption('Offset_xac_file','Filename of the &
+  &chordwise input')
+  !hinges
+  call hinge_input_parser( geo_prs, hinge_prs, fun_prs, file_prs, coupling_prs )
+  
+  !> Symmetry
+  call geo_prs%CreateLogicalOption('mesh_symmetry',&
+  'Reflect and double the geometry?', 'F')
+  call geo_prs%CreateRealArrayOption('symmetry_point', &
+  'Center point of symmetry plane, (x, y, z)', &
+  '(/0.0, 0.0, 0.0/)')
+  call geo_prs%CreateRealArrayOption('symmetry_normal', &
+  'Normal of symmetry plane, (xn, yn, zn)', &
+  '(/0.0, 1.0, 0.0/)')
+  
+  !> Mirroring
+  call geo_prs%CreateLogicalOption('mesh_mirror',&
+  'Reflect and discard the original geometry', 'F')
+  call geo_prs%CreateRealArrayOption('mirror_point', &
+  'Center point of mirror plane, (x, y, z)', &
+  '(/0.0, 0.0, 0.0/)')
+  call geo_prs%CreateRealArrayOption('mirror_normal', &
+  'Normal of mirror plane, (xn, yn, zn)', &
+  '(/1.0, 0.0, 0.0/)')
+  
+  !> Parameters for the actuator disks
+  call geo_prs%CreateRealOption('traction', &
+  'Traction of the rotor')
+  call geo_prs%CreateRealOption('radius', &
+  'Radius of the rotor')
+  
+  !> Parameters for gap sewing and edge identification
+  call geo_prs%CreateRealOption('tol_se_wing', &
+  'Dimension of the gaps that will be filled, to close TE', &
+  '0.001')  ! very rough default value
+  call geo_prs%CreateRealOption('inner_product_te', &
+  'Threshold of the inner product of adiacent elements &
+  &across the TE','-0.5')  ! very rough default value
+  
+  !> Parameters for te unit tangent vector generation
+  call geo_prs%CreateLogicalOption('proj_te','Remove some component &
+  &from te vectors.')
+  call geo_prs%CreateStringOption('proj_te_dir','Parallel or normal to &
+  &ProjTeVector direction.','parallel')
+  call geo_prs%CreateRealArrayOption('proj_te_vector','Vector used for &
+  &the te projection.')
+  call geo_prs%CreateLogicalOption('suppress_te','Suppress the trailing edge &
+  &from the component','F')
+  call geo_prs%CreateRealOption('scale_te','Scale the t.e. individually in &
+  &each component','1.0')
+  
+  !> Section name from CGNS file
+  call geo_prs%CreateStringOption('section_name', &
+  'Section name from CGNS file', multiple=.true.)
+  
+  !> Scaling factor to scale CGNS files
+  call geo_prs%CreateRealArrayOption('offset',&
+  'Offset the points coordinates (before scaling)','(/0.0, 0.0, 0.0/)')
+  call geo_prs%CreateRealOption('scaling_factor', &
+        'Scaling of the points coordinates.', '1.0')
+  
+  !> Body of revolution
+  call geo_prs%CreateRealOption('rev_length',&
+  'Length of the body of revolution measured from nose to nose')
+  call geo_prs%CreateRealOption('rev_radius', &
+  'Radius of the body of revolution section.')
+  call geo_prs%CreateRealOption('rev_nose_radius', &
+  'Radius of the body of revolution nose.')
+  call geo_prs%CreateIntOption('rev_nelem_long', &
+  'Number of elements along the length of the body revolution.')
+  call geo_prs%CreateIntOption('rev_nelem_rev', &
+  'Number of elements around the body of revolution circumference.')
+  
+  !=====
+  !===== Read the parameters ====
+  !=====
+  call check_file_exists(geo_file,this_sub_name,this_mod_name)
+  call geo_prs%read_options(geo_file,printout_val=.false.)
+  
+  mesh_file_type  = getstr(geo_prs,'mesh_file_type')
+  
+  !> Symmetry
+  mesh_symmetry   = getlogical(geo_prs, 'mesh_symmetry')
+  symmetry_point  = getrealarray(geo_prs, 'symmetry_point',3)
+  symmetry_normal = getrealarray(geo_prs, 'symmetry_normal',3)
+  
+  !> Mirror 
+  mesh_mirror   = getlogical(geo_prs, 'mesh_mirror')
+  mirror_point  = getrealarray(geo_prs, 'mirror_point',3)
+  mirror_normal = getrealarray(geo_prs, 'mirror_normal',3)
+  
+  ! Trailing edge options 
+  suppress_te   = getlogical(geo_prs, 'suppress_te')
+  scale_te      = getreal(geo_prs, 'scale_te')
+  
+  comp_el_type  = 'p'
+  ElType        = comp_el_type(1:1)
+  
+  !> Hinges ---------------------------------------------------------------
+  n_hinges = getint(geo_prs, 'n_hinges')
+  
+  if ( n_hinges .gt. 0 ) then ! Read Hinges suboptions
+  call build_hinges( geo_prs, n_hinges, hinges )
+  end if
+  
+  !> Coupling -------------------------------------------------------------
+  coupled_comp = getlogical(geo_prs, 'coupled')
+  coupled_str = 'false'
+#if USE_PRECICE
+  if ( coupled_comp ) then
+
+    coupled_str   = 'true'
+    coupling_type = getstr(geo_prs, 'coupling_type')
+    coupling_node = getrealarray(geo_prs, 'coupling_node', 3)
+    
+    if ( countoption(geo_prs, 'coupling_node_file') .ne. 0 ) &
+        coupling_node_file = getstr(geo_prs, 'coupling_node_file')
+    
+    coupling_node_rot = reshape( &
+                        getrealarray(geo_prs, 'CouplingNodeOrientation', 9), &
+                        (/3,3/) )
+
+    if (  trim(coupling_type) .eq. 'rbf' ) then
+      !> Open coupling_nodes_file and read nodes for FSI
+      n_coupling_nodes = 0 
+      io = 0
+
+      open(unit=21, file=trim(coupling_node_file))
+
+        do while ( io .eq. 0 ) 
+          read(21,*,iostat=io) ; n_coupling_nodes = n_coupling_nodes + 1
+        end do
+        
+        n_coupling_nodes = n_coupling_nodes - 1
+
+      close(21)
+
+      allocate(coupling_nodes(3,n_coupling_nodes)); coupling_nodes = 0.0_wp
+
+      open(unit=21, file=trim(coupling_node_file))
+      write(*,*) ' n_coupling_nodes: ', n_coupling_nodes
+      do i = 1, n_coupling_nodes
+        read(21,*) coupling_nodes(:,i)
+      end do
+      close(21)
+    end if
+
+    if ((trim(coupling_type) .ne. 'rigid' ) .and. &
+        (trim(coupling_type) .ne. 'rbf'   ) ) then
+      
+      call error (this_sub_name, this_mod_name, &
+        ' Coupled = T for component'//trim(comp_tag)// &
+        ', but CouplingType is equal to: '//trim(coupling_type)// &
+        ', it is not assigned, or it is assigned &
+        &as ''none''. Assign a valid CouplingType:'//nl// &
+        '  rigid: rigid component/node'//nl// &
+        '  rbf  : generic component/node'//nl//'Stop'//nl)
+    end if
+  end if
+#else
+  if ( coupled_comp ) then
+      call error (this_sub_name, this_mod_name, &
+          ' Coupled = T for component'//trim(comp_tag)// &
+          ', but no coupled simulation is expected, since dust &
+          &has been compiled without #USE_PRECICE option. Stop'//nl)
+  end if
+#endif
+
+
+  !> Parameters for gap sewing and edge identification
+  !> TolSewing
+  i_count = countoption(geo_prs,'tol_se_wing')
+  
+  if ( i_count .eq. 1 ) then
+    tol_sewing = getreal(geo_prs,'tol_se_wing')
+  else if ( i_count .eq. 0 ) then
+    !> Inherit tol_sewing from general parameter
+    tol_sewing = global_tol_sew
+  else
+    tol_sewing = getreal(geo_prs,'tol_se_wing')
+    call warning(this_sub_name, this_mod_name, 'More than one &
+        &TolSewing parameter defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'.')
+  end if
+
+  !> InnerProductTe
+  i_count = countoption(geo_prs,'inner_product_te')
+
+  if ( i_count .eq. 1 ) then
+    inner_product_threshold = getreal(geo_prs,'inner_product_te')
+  else if ( i_count .eq. 0 ) then
+    !> Inherit inner_product_threshold from general parameter
+    inner_product_threshold = global_inner_prod_te
+  else
+    inner_product_threshold = getreal(geo_prs,'inner_product_te')
+    call warning(this_sub_name, this_mod_name, 'More than one &
+        &InnerProductTe parameter defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'. First value used.')
+  end if
+
+  !> Trailing edge projection
+  i_count = countoption(geo_prs,'proj_te')
+  te_proj_logical = .false.
+  if ( i_count .eq. 1 ) then
+    te_proj_logical = getlogical(geo_prs,'proj_te')
+  end if
+
+  if ( te_proj_logical ) then
+    i_count = countoption(geo_prs,'proj_te_dir' )
+    if ( i_count .eq. 1 ) then
+      te_proj_dir  = getstr(geo_prs, 'proj_te_dir')
+    elseif ( i_count .lt. 1 ) then
+      te_proj_dir = 'parallel'
+      call warning (this_sub_name, this_mod_name, 'ProjTe = T, but &
+        & no ProjTeVDir defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//" Default: 'parallel'.")
+    else
+      te_proj_dir = getstr(geo_prs, 'proj_te_dir')
+      call warning(this_sub_name, this_mod_name, 'ProjTe = T, and &
+        & more than one ProjTeDir defined for component'//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'. First value used.')
+    end if
+    if ( ( trim(te_proj_dir) .ne. 'parallel' ) .and. &
+        ( trim(te_proj_dir) .ne. 'normal'   )         ) then
+      call error (this_sub_name, this_mod_name, "Wrong 'ProjTeDir' &
+        & input for component"//trim(comp_tag)// &
+        ', defined in file: '//trim(geo_file)//'.')
+    end if
+  end if
+
+  if ( te_proj_logical ) then
+    i_count = countoption(geo_prs,'proj_te_vector' )
+    if ( i_count .eq. 1 ) then
+      te_proj_vec  = getrealarray(geo_prs, 'proj_te_vector',3)
+    elseif ( i_count .lt. 1 ) then
+      call error (this_sub_name, this_mod_name, 'ProjTe = T, but &
+          & no ProjTeVector defined for component'//trim(comp_tag)// &
+          ', defined in file: '//trim(geo_file)//'.')
+    else
+      te_proj_vec  = getrealarray(geo_prs, 'proj_te_vector',3)
+      call warning(this_sub_name, this_mod_name, 'ProjTe = T, but &
+          & more than one ProjTeVector defined for component'//trim(comp_tag)// &
+          ', defined in file: '//trim(geo_file)//'. First value used.')
+    end if
+  end if
+  
+  !=====
+  !===== Create the compontent group
+  !=====
+  
+  !=====
+  !===== Read the input files
+  !=====
+  select case (trim(mesh_file_type))
+  
+  case('parametric')
+  
+    mesh_file = geo_file
+  
+    call post_aa_read_mesh_parametric(trim(mesh_file), ee, rr, &
+          npoints_chord_tot, nelems_span, hinges, n_hinges, mesh_mirror, mesh_symmetry, nelem_span_list)
+    !> Nelems_span_tot will be overwritten if symmetry is required (around l.220)
+    nelems_span_tot =   nelems_span
+  case default
+    call error(this_sub_name, this_mod_name, 'Unknown mesh file type')
+  end select
+
+  !> Scaling and offset of the mesh 
+
+  offset   = getrealarray(geo_prs, 'offset',3)
+  scaling  = getreal(geo_prs, 'scaling_factor')
+
+  !> Apply offset 
+  if (any(offset .ne. 0.0_wp)) then
+    do i = 1,size(rr,2)
+      rr(:,i) = rr(:,i) + offset
+    enddo
+  endif
+
+  !> Apply scaling 
+  if (scaling .ne. 1.0_wp) then
+    rr = rr * scaling
+  endif
+
+  !> coupling with preCICE 
+#if USE_PRECICE
+  if ( coupled_comp ) then
+
+    if ( mesh_symmetry .or. mesh_mirror ) then
+      
+      if ( mesh_mirror ) then
+        select case (trim(mesh_file_type))
+          case('parametric','pointwise')
+            call mirror_mesh_structured(ee, rr,  &
+                                        npoints_chord_tot , nelems_span , &
+                                        mirror_point, mirror_normal)
+          case default
+            call error(this_sub_name, this_mod_name,&
+                'Mirror routines implemented for MeshFileType = &
+                "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+                'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
+        end select
+      end if
+      
+      if ( mesh_symmetry ) then
+        select case (trim(mesh_file_type))
+          case('parametric','pointwise')
+            call symmetry_mesh_structured(ee, rr,  &
+                                          npoints_chord_tot , nelems_span , &
+                                          symmetry_point, symmetry_normal, rr_sym)
+            nelems_span_tot = 2*nelems_span
+            ! TODO: fix mesh symmetry-> the rr before symmetry take the normal coupling nod, 
+            ! instead the rr_sym take the coupling nod symmetry  
+          case default
+            call error(this_sub_name, this_mod_name,&
+                      'Symmetry routines implemented for MeshFileType = &
+                      & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+                      'MeshFileType = '//trim(mesh_file_type))
+        end select
+      end if 
+    end if
+
+    if ( trim(coupling_type) .eq. 'rigid' ) then
+      !> Rigid coupling between a rigid component and a "structural" node,
+      ! defined as an input, coupling_node. This node represents the
+      ! reference configuration for data communication between the aerodynamic
+      ! and the structural solvers
+
+      allocate(c_ref_p(3, size(rr,2))); c_ref_p = 0.0_wp
+      do i =1, size(c_ref_p,2)
+        !> Offset
+        c_ref_p(:,i) = rr(:,i) - coupling_node
+        !> Orientation
+        c_ref_p(:,i) = matmul( transpose(coupling_node_rot), &
+                              c_ref_p(:,i) )
+      end do
+
+      allocate(c_ref_c(3, size(ee,2))); c_ref_c = 0.0_wp
+      do i =1, size(c_ref_c,2)
+        n_non_zero = 0
+        do j = 1, 4
+          if ( ee(j,i) .ne. 0 ) then
+            n_non_zero = n_non_zero + 1
+            c_ref_c(:,i) = c_ref_c(:,i) + rr(:,ee(j,i))
+          end if
+        end do
+        !> Offset
+        c_ref_c(:,i) = c_ref_c(:,i)/dble(n_non_zero) - coupling_node
+        !> Orientation
+        c_ref_c(:,i) = matmul( transpose(coupling_node_rot), &
+                              c_ref_c(:,i) )
+      end do
+
+      !> Write to hdf5 geo file
+
+    elseif ( trim(coupling_type) .eq. 'rbf' ) then
+        rr = matmul( transpose(coupling_node_rot), rr )
+    end if
+
+  else 
+    !> non coupled_comp but compiled with preCICE 
+    if ( mesh_symmetry ) then
+      select case (trim(mesh_file_type))
+        
+        case('parametric','pointwise')
+          call symmetry_mesh_structured(ee, rr,  &
+                                          npoints_chord_tot , nelems_span , &
+                                          symmetry_point, symmetry_normal, rr_sym)
+            nelems_span_tot = 2*nelems_span
+        
+        case default
+          call error(this_sub_name, this_mod_name,&
+                'Symmetry routines implemented for MeshFileType = &
+                & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+                'MeshFileType = '//trim(mesh_file_type))
+      end select
+    end if
+
+    if ( mesh_mirror ) then
+
+      select case (trim(mesh_file_type))
+        case('parametric','pointwise')
+          call mirror_mesh_structured(ee, rr,  &
+                                        npoints_chord_tot , nelems_span , &
+                                        mirror_point, mirror_normal)
+        case default
+          call error(this_sub_name, this_mod_name,&
+              'Mirror routines implemented for MeshFileType = &
+              & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+              'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
+      end select
+    end if 
+  endif  
+#else 
+  !> apply symmetry and mirror to the mesh 
+  if ( mesh_symmetry ) then
+    select case (trim(mesh_file_type))
+      case('cgns', 'basic', 'revolution' )  ! TODO: check basic
+        call symmetry_mesh(ee, rr, symmetry_point, symmetry_normal)
+
+      case('parametric','pointwise')
+        call symmetry_mesh_structured(ee, rr,  &
+                                        npoints_chord_tot , nelems_span , &
+                                        symmetry_point, symmetry_normal, rr_sym)
+          nelems_span_tot = 2*nelems_span
+
+      case default
+        call error(this_sub_name, this_mod_name,&
+              'Symmetry routines implemented for MeshFileType = &
+              & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+              'MeshFileType = '//trim(mesh_file_type))
+    end select
+  end if
+
+  if ( mesh_mirror ) then
+
+    select case (trim(mesh_file_type))
+      case('cgns', 'basic', 'revolution' )  ! TODO: check basic
+        call mirror_mesh(ee, rr, mirror_point, mirror_normal)
+      case('parametric','pointwise')
+        call mirror_mesh_structured(ee, rr,  &
+                                      npoints_chord_tot , nelems_span , &
+                                      mirror_point, mirror_normal)
+      case default
+        call error(this_sub_name, this_mod_name,&
+            'Mirror routines implemented for MeshFileType = &
+            & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
+            'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
+    end select
+  end if
+#endif
+  
+  !=====
+  !===== Write the geometry and connectivity
+  !=====
+  !=====
+  !===== Build mesh specific fields:
+  !===== * connectivity
+  !===== * trailing edge
+  !===== * velocity stencil
+  !===== * stripe connectivity
+  !=====
+  selectcase(trim(mesh_file_type))
+  
+  case( 'parametric' , 'pointwise' )
+  if ( ElType .eq. 'l' .or. ElType .eq. 'v' .or. ElType .eq. 'p' ) then
+  call build_connectivity_parametric( ee ,     &
+  npoints_chord_tot , nelems_span_tot , &
+  neigh )
+  if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
+  npoints_chord_tot , nelems_span_tot , &
+  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
+  elseif(ElType .eq. 'a') then
+  allocate(neigh(size(ee,1), size(ee,2)))
+  neigh = 0 !All actuator disk are isolated
+  endif
+
+#if USE_PRECICE
+  if ( coupled_comp ) then
+  ! *** to do *** check if the rotation is required only for 'rigid' coupling
+  if ( ( trim(coupling_type) .eq. 'rigid' ) ) then
+  !> Rotate t_te, if needed
+  do i = 1, size(t_te,2)
+  t_te(:,i) = matmul( transpose(coupling_node_rot), &
+                t_te(:,i) )
+  end do
+  end if
+  end if
+#endif
+  
+  case default
+    call error(this_sub_name, this_mod_name,&
+    'Unknown option for building connectivity.')
+  end select
+  
+  !=====
+  !===== Write neighbours
+  !=====
+  
+  !=====
+  !===== Write trailing edge
+  !=====
+  
+  
+    !> Hinges 
+  do i = 1 , n_hinges
+  
+    !> Rotation
+    if ( coupled_comp) then
+      if ( trim(coupling_type) .eq. 'rbf' ) then
+        hinges(i)%rr      = matmul( transpose(coupling_node_rot), hinges(i)%rr      )
+        hinges(i)%ref_dir = matmul( transpose(coupling_node_rot), hinges(i)%ref_dir )
+      end if
+    end if
+  
+  !> Hinge_Rotation_Input = function:...
+  ! (for other input types, dummy values, not to be used. Not a clean implementation)
+
+  !> Hinge_Rotation_Input = coupling
+
+  end do
+
+  !> Building the component type
+  p_comps(comp_id)%comp_id = comp_id
+  p_comps(comp_id)%ref_tag = trim(ref_tag)
+  p_comps(comp_id)%comp_el_type = trim(comp_el_type)
+  if (trim(coupled_str) .eq. 'true' ) then
+    p_comps(comp_id)%coupling = .true.
+    p_comps(comp_id)%coupling_node_rot = coupling_node_rot
+  else
+    p_comps(comp_id)%coupling = .false.
+    p_comps(comp_id)%coupling_node_rot(1,:) = (/ 1._wp, 0._wp, 0._wp/)
+    p_comps(comp_id)%coupling_node_rot(2,:) = (/ 0._wp, 1._wp, 0._wp/)
+    p_comps(comp_id)%coupling_node_rot(3,:) = (/ 0._wp, 0._wp, 1._wp/)
+  end if
+  p_comps(comp_id)%parametric_nelems_span = nelems_span_tot
+  p_comps(comp_id)%parametric_nelems_chor = npoints_chord_tot-1
+
+  if(allocated(points)) then
+    points_offset = size(points,2)
+  else
+    points_offset = 0
+  endif
+
+  !store the read points into the local points
+  allocate(p_comps(comp_id)%loc_points(3,size(rr,2)))
+  p_comps(comp_id)%loc_points = rr
+  
+  !Now for the moments the points are stored here without moving them,
+  !will be moved later, consider not storing them here at all
+  allocate(points_tmp(3,size(rr,2)+points_offset))
+  if (points_offset .gt. 0) points_tmp(:,1:points_offset) = points
+  points_tmp(:,points_offset+1:points_offset+size(rr,2)) = rr
+  call move_alloc(points_tmp, points)
+  allocate(p_comps(comp_id)%i_points(size(rr,2)))
+  p_comps(comp_id)%i_points = (/((i3),i3=points_offset+1,points_offset+size(rr,2))/)
+
+  !allocate(p_comps(comp_id)%loc_points(3,size(rr,2)))
+  p_comps(comp_id)%loc_points = rr
+  allocate(t_surfpan::p_comps(comp_id)%el(size(ee,2)))
+  do i2=1,size(ee,2)
+
+    !> vertices
+    n_vert = count(ee(:,i2).ne.0)
+    allocate(p_comps(comp_id)%el(i2)%i_ver(n_vert))
+    p_comps(comp_id)%el(i2)%n_ver = n_vert
+    p_comps(comp_id)%el(i2)%i_ver(1:n_vert) = &
+                                          ee(1:n_vert,i2) + points_offset
+  enddo
+
+      !> Hinges ---
+  p_comps(comp_id)%n_hinges = n_hinges
+  allocate( p_comps(comp_id)%hinge(n_hinges) )
+  do i2 = 1, n_hinges
+
+    !> fill component%hinge fields
+    p_comps(comp_id)%hinge(i2)%nodes_input = hinges(i2)%nodes_input
+    p_comps(comp_id)%hinge(i2)%offset = hinges(i2)%offset
+    p_comps(comp_id)%hinge(i2)%span_blending = hinges(i2)%span_blending
+    p_comps(comp_id)%hinge(i2)%ref_dir = hinges(i2)%ref_dir
+    p_comps(comp_id)%hinge(i2)%tag = hinges(i2)%tag
+    p_comps(comp_id)%hinge(i2)%ref%rr = hinges(i2)%rr
+    p_comps(comp_id)%hinge(i2)%n_nodes = size( p_comps(comp_id)%hinge(i2)%ref%rr, 2)
+    
+    p_comps(comp_id)%hinge(i2)%input_type = hinges(i2)%rotation_input
+    allocate( p_comps(comp_id)%hinge(i2)%theta( &
+              p_comps(comp_id)%hinge(i2)%n_nodes ) )
+    allocate( p_comps(comp_id)%hinge(i2)%theta_old( &
+              p_comps(comp_id)%hinge(i2)%n_nodes ) )
+    p_comps(comp_id)%hinge(i2)%theta     = hinges(i2)%rotation_amplitude
+    p_comps(comp_id)%hinge(i2)%theta_old = 0.0_wp
+
+    !> Initialize reference and actual configuration
+    call initialize_hinge_config( p_comps(comp_id)%hinge(i2)%ref , &
+                                  p_comps(comp_id)%hinge(i2) )
+    call initialize_hinge_config( p_comps(comp_id)%hinge(i2)%act , &
+                                  p_comps(comp_id)%hinge(i2) )
+    ! Allocate and initialize hinge node coords in the actual configuration
+    allocate( p_comps(comp_id)%hinge(i2)%act%rr( 3,p_comps(comp_id)%hinge(i2)%n_nodes ) )
+    
+    p_comps(comp_id)%hinge(i2)%act%rr = p_comps(comp_id)%hinge(i2)%ref%rr
+#if USE_PRECICE
+    coupling_node_rot = p_comps(comp_id)%hinge(i2)%coupling_node_rot
+#else
+    coupling_node_rot(1,:) = (/ 1._wp, 0._wp, 0._wp/)
+    coupling_node_rot(2,:) = (/ 0._wp, 1._wp, 0._wp/)
+    coupling_node_rot(3,:) = (/ 0._wp, 0._wp, 1._wp/)
+#endif
+    call p_comps(comp_id)%hinge(i2)%build_connectivity( rr, coupling_node_rot)
+    call p_comps(comp_id)%hinge(i2)%build_connectivity_cen( rr, ee, coupling_node_rot)
+
+  end do
+
+  points(:,p_comps(comp_id)%i_points) = move_points(p_comps(comp_id)%loc_points, &
+                                            refs_R(:,:,comps(comp_id)%ref_id), &
+                                            refs_off(:,comps(comp_id)%ref_id))
+  
+  do i2 = 1, p_comps(comp_id)%n_hinges
+
+    !> Read hinge node position, orientation and theta
+    !write(hinge_id_str,'(I2.2)') i2
+    !call open_hdf5_group( hloc, 'Hinge_'//hinge_id_str, hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%act%rr, 'act_rr', hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%act%v , 'act_v ', hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%act%h , 'act_h ', hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%act%n , 'act_n ', hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%theta    , 'theta'    , hiloc)
+    !call read_hdf5_al( comp%hinge(i2)%theta_old, 'theta_old', hiloc)
+
+    !> Allocating contiguous array
+    allocate(rr_hinge_contig(3,size(p_comps(comp_id)%i_points)))
+    rr_hinge_contig = points(:, p_comps(comp_id)%i_points)
+    call p_comps(comp_id)%hinge(i2)%hinge_deflection( p_comps(comp_id)%i_points, &
+                        rr_hinge_contig, time_todo, postpro=.true. )
+    points(:, p_comps(comp_id)%i_points) = rr_hinge_contig
+    deallocate(rr_hinge_contig)
+  enddo
+
+  !> cleanup
+  deallocate(ee,rr)
+  !> hinges cleanup
+  do i = 1 , n_hinges
+  deallocate( hinges(i)%rr )
+  end do
+  
+  if ( allocated(hinges) ) deallocate(hinges)
+  
+  !> Finalize parser
+  call finalizeparameters(geo_prs)
+  
+end subroutine build_component_aa
+
 end module mod_build_geo
+  

@@ -150,8 +150,8 @@ use mod_post_sectional, only: &
 use mod_post_chordwise, only: & 
   post_chordwise 
 
-use mod_post_aa, only: &
-  post_aeroacoustics
+use mod_new_post_aa, only: &
+  new_post_aeroacoustics
 
 implicit none
 
@@ -324,7 +324,7 @@ do ia = 1, n_analyses
 
     !> Aeroacoustics
     case('aeroacoustics')
-      call post_aeroacoustics( sbprms, basename, data_basename, &
+      call new_post_aeroacoustics( sbprms, basename, data_basename, &
                                 an_name, ia, out_frmt, components_names, &
                                 all_comp, an_start, an_end, an_step, average )
 
