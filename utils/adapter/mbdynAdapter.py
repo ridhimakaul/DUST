@@ -50,17 +50,13 @@ class MBDynAdapter:
                   'read' ]
     
     #> === PreCICE interface ====================================
-    comm_rank = 0; comm_size = 1   
+    comm_rank = 0; comm_size = 1  
     
-    try:
-      self.interface = precice.Participant( self.p['name'], \
+    self.interface = precice.Participant( self.p['name'], \
                                         config_file_name, \
                                         comm_rank, comm_size )
-    except:
-      print("Error in precice constructor")
-      return
-    print("OK")  
-    self.dim = self.interface.get_dimensions()
+      
+    #self.dim = self.interface.get_data_dimensions()
 
     #self.p['mesh']['id'] = \
     #          self.interface.get_mesh_id( self.p['mesh']['name'] )
@@ -83,7 +79,7 @@ class MBDynAdapter:
     self.p['mesh']['nnodes'] = np.size( self.mbd.data['Position']['data'], 0 )
     self.p['mesh']['dim']    = np.size( self.mbd.data['Position']['data'], 1 )
     self.p['mesh']['node_id'] = self.interface.set_mesh_vertices( \
-                    self.p['mesh']['id'], self.p['mesh']['nodes'] )
+                    self.p['mesh']['name'], self.p['mesh']['nodes'] )
     
     print('self.mbd.socket.nnodes',self.mbd.socket.nnodes)
     if ( self.debug ): 
@@ -93,37 +89,24 @@ class MBDynAdapter:
     
     #> === Initialize ===========================================
     
-    self.dt_precice = self.interface.getMaxTimeWindowSize()
-    
-    self.is_ongoing = self.interface.is_coupling_ongoing()
-    if ( self.debug ): 
-      print(' interface.is_coupling_ongoing: \033[0;32m ▶ %s' % self.is_ongoing )
-
-    #> === Initialize data ======================================
-    if ( self.interface.requiresInitialData( ) ):
-      if ( self.p['fields'][fie]['io'] == 'write' ):
-        if ( self.p['fields'][fie]['type'] == 'scalar' ):
-          self.interface.write_data(self.p['mesh']['name'], \
-                                  self.p['fields'][fie]['id'], \
-                                  self.p['mesh']['node_id'],   \
-                                  self.mbd.data[fie]['data'] )
-        if ( self.p['fields'][fie]['type'] == 'vector' ):
-          self.interface.write_data(self.p['mesh']['name'], \
-                                  self.p['fields'][fie]['id'], \
-                                  self.p['mesh']['node_id'],   \
-                                  self.mbd.data[fie]['data'] )
+  
     print("OK")
-    self.interface.initialize()
+
+
+
 
 
   def runPreCICE(self, dt_set):
 
     n = self.mbd.socket.nnodes; nd = 3
+    self.initialize()
     
-    cowic = precice.action_write_iteration_checkpoint()
-    coric = precice.action_read_iteration_checkpoint()
-
-    dt_precice = self.dt_precice
+    cowic = precice.requires_writing_checkpoint()
+    coric = precice.requires_reading_checkpoint()
+    
+    
+    
+    dt_precice = self.get_max_time_step_size
 
     force = np.zeros((n, nd))
 

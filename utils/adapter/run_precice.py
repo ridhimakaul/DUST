@@ -81,10 +81,8 @@ def run_precice(path, dt, path2mbdyn):
         print(' solver     : ', adapter.p["mesh"]["name"] )
         print(' fields     : ', adapter.p["fields"] )
     #> Start coupled simulation with PreCICE
-    try: 
-        adapter.runPreCICE(dt) 
-    except:
-        pass
+    adapter.runPreCICE(dt) 
+
     os.environ.pop("MBSOCK")    
     os.chdir(oldpwd)
     cwd = os.getcwd() 
