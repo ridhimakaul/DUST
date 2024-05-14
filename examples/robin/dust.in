@@ -45,3 +45,11 @@ multipole_degree = 2
 ! lifting lines solver-----------------
 ll_tol = 1.0e-4
 ll_damp = 5.0
+
+! --- Kutta Condition Correction ---
+kutta_beta = 0.01
+kutta_correction = T
+kutta_startstep = 1
+kutta_maxiter = 20
+kutta_tol = 1.0e-6
+kutta_update_jacobian = 1
