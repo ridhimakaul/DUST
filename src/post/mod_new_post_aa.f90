@@ -83,19 +83,6 @@ contains
 
 ! --------------------------------------------------------------------------------------------
 
-!type :: P_profile
-!
-!  real(wp) :: cen_up(3)
-!  real(wp) :: n_up(3)
-!  real(wp) :: vel_up(3)
-!  real(wp) :: area_up
-!  real(wp) :: cen_l(3)
-!  real(wp) :: n_l(3)
-!  real(wp) :: vel_l(3)
-!  real(wp) :: area_l
-!
-!end type p_profile
-
 subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia, &
       out_frmt, components_names, all_comp, an_start, an_end, &
       an_step, average )
@@ -119,7 +106,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   real(wp)                            :: p_inf, a_inf, rho_inf, mu_inf 
   real(wp)                            :: u_inf(3)
   integer                             :: fid_out, fid_time
-  integer                             :: i_comp, ie, ierr, ies
+  integer                             :: i_comp, ie, ierr, ies, pc_ind
   real(wp), allocatable               :: refs_R(:,:,:), refs_off(:,:)
   real(wp), allocatable               :: refs_G(:,:,:), refs_f(:,:)
   real(wp), allocatable               :: vort(:), press(:), surfvel(:,:)
@@ -130,28 +117,15 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   character(len=max_char_len), parameter  :: this_sub_name='new_post_aeroacoustics'
 
   !   -----------
-  !character(len=*), parameter               :: input_file_name_def = 'dust_pre.in'
-  !character(len=max_char_len)               :: input_file_name
-  !type(t_parse)                             :: prms
-  !real(wp)                                  :: tol_sew
-  !real(wp)                                  :: inner_prod_thr
-  !integer                                   :: n_geo, n_tag, n_name, i, i_geo
-  !character(len=max_char_len), allocatable  :: comp_names(:)
-  !character(len=max_char_len), allocatable  :: geo_files(:)
-  !character(len=max_char_len), allocatable  :: ref_tags(:)
-  !type(t_link), pointer                     :: lnk
-  !real(wp),intent(in)          :: global_tol_sew , global_inner_prod_te
+
   type(t_geo_component), allocatable  :: p_comps(:)
   real(wp), allocatable               :: p_points(:,:)
-  real(wp) :: cen_up(3), n_up(3), ub_up(3), area_up
-  real(wp) :: cen_l(3), n_l(3), ub_l(3), area_l
-  integer :: nc, ns, i_v, i_up, i_l
+  integer, allocatable :: vl_ind(:)
   !   -----------
 
   write(msg,'(A,I0,A)') nl//'++++++++++ Analysis: ',ia,' aeroacoustics'//nl
   call printout(trim(msg)) 
 
-  ! Standard post_aeroacoustic ----------------------------------------
   ! Load the components (just once)
   call open_hdf5_file(trim(data_basename)//'_geo.h5', floc)
 
@@ -160,6 +134,9 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
   call close_hdf5_file(floc)
 
+  !building the p_components for profile pannelization for vl commponents
+  ! vl = vortex lattice element type
+  call call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
 
   if( average ) call error(this_sub_name, this_mod_name, &
     'Cannot output an averaged aeroacoustics analysis')
@@ -204,6 +181,9 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
      call update_points_postpro(comps, points, refs_R, refs_off, refs_G, refs_f, &
                                 filen = trim(filename) )
 
+    ! Update points of p_components elements
+    call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
+
     !Load the results
     call load_res(floc, comps, vort, press, t, surfvel)
     ! num_el is the total number of elements (lines of the dat file, useful for parsing)
@@ -212,13 +192,9 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
       num_el = num_el + size(comps(i_comp)%el)
     enddo 
 
-    !building the p_components for profile pannelization 
-
-    call call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps)
-
     !cycle on components
     do i_comp = 1,size(comps)
-      associate(comp => comps(i_comp), p_comp => p_comps(i_comp))
+      associate(comp => comps(i_comp))
        
         ! check if the file unit is still open from a previous file
         last_mult = trim(compname)
@@ -231,43 +207,25 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
           call new_file_unit(fid_out, ierr)
           open(unit=fid_out,file=trim(filename))
           ! write the header here
-          call new_dat_out_aa_header( fid_out, num_el, time, p_inf, rho_inf, a_inf, mu_inf, u_inf)
+          if (pc_ind .eq. 0) then ! No vl element present in the simulation
+            call dat_out_aa_header( fid_out, num_el, time, p_inf, rho_inf, a_inf, mu_inf, u_inf)
+          else ! At least one vl element present in the simulation
+            call long_dat_out_aa_header( fid_out, num_el, time, p_inf, rho_inf, a_inf, mu_inf, u_inf)
+          end if
 
         endif
 
-        ns = comp%parametric_nelems_span
-        nc = comp%parametric_nelems_chor
-        !cycle on elements
-        do ies = 1, ns
-          do ie = 1, nc
-            i_v = nc*(ies - 1) + ie
-            if (comp%comp_el_type .eq. 'v') then
-              i_up = nc*(2*ies - 1) + ie
-              i_l = nc*(2*ies - 1) - ie +1
-              cen_up = p_comp%el(i_up)%cen
-              n_up = p_comp%el(i_up)%nor
-              ub_up = p_comp%el(i_up)%ub
-              area_up = p_comp%el(i_up)%area
-              cen_l = p_comp%el(i_l)%cen
-              n_l = p_comp%el(i_l)%nor
-              ub_l = p_comp%el(i_l)%ub
-              area_l = p_comp%el(i_l)%area
-            else
-              cen_up = (/0._wp, 0._wp, 0._wp/)
-              n_up = (/0._wp, 0._wp, 0._wp/)
-              ub_up = (/0._wp, 0._wp, 0._wp/)
-              area_up = 0._wp
-              cen_l = (/0._wp, 0._wp, 0._wp/)
-              n_l = (/0._wp, 0._wp, 0._wp/)
-              ub_l = (/0._wp, 0._wp, 0._wp/)
-              area_l = 0._wp
-            end if
-
-            call new_dat_out_aa ( fid_out, comp%el(i_v)%cen, comp%el(i_v)%nor, comp%el(i_v)%ub, comp%el(i_v)%area, &
-                                  comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
-                                  area_up, cen_l, n_l, ub_l, area_l)
+        if (pc_ind .eq. 0) then ! No vl element
+          ! writing data output
+          do ie = 1,size(comp%el)
+            call dat_out_aa( fid_out, comp%el(ie)%cen, comp%el(ie)%nor, &
+                    comp%el(ie)%ub, comp%el(ie)%area, comp%el(ie)%pres, rho_inf)
           enddo
-        enddo
+
+        else ! At least one vl element present
+          ! writing data output
+          call write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
+        endif
       end associate
     enddo
 
@@ -300,11 +258,9 @@ end subroutine new_post_aeroacoustics
 
 ! --------------------------------------------------------------------------------------------
 
-subroutine compute_variations()
-
-end subroutine compute_variations
-! --------------------------------------------------------------------------------------------
-subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps)
+subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
+  ! Subroutine that sets up the computation of the pannel component for each
+  ! vortex lattice component
 
   character(len=*), parameter               :: input_file_name_def = 'dust_pre.in'
   character(len=max_char_len)               :: input_file_name
@@ -316,13 +272,11 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
   character(len=max_char_len), allocatable  :: geo_files(:)
   character(len=max_char_len), allocatable  :: ref_tags(:)
   type(t_link), pointer                     :: lnk
-  !real(wp),intent(in)          :: global_tol_sew , global_inner_prod_te
   type(t_geo_component), allocatable, intent(out)    :: p_comps(:)
   real(wp), allocatable , intent(inout)              :: p_points(:,:)
   type(t_geo_component), intent(in)                  :: comps(:)
-  real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
-  real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
-  integer                                            :: ie
+  integer, intent(inout)                             :: pc_ind
+  integer, intent(out), allocatable                  :: vl_ind(:)
 
   input_file_name = input_file_name_def
   call create_param_pre(prms)
@@ -344,49 +298,161 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
     ref_tags(i)   = getstr(prms, 'ref_tag')
   enddo
 
-  allocate(p_comps(n_geo))
+  ! Allocating p_components for each vl component
+  pc_ind = 0
+  do i_geo = 1, n_geo
+    if (comps(i_geo)%comp_el_type .eq. 'v') then
+      pc_ind = pc_ind + 1
+    endif
+  enddo
+  allocate(p_comps(pc_ind))
+  allocate(vl_ind(pc_ind)) ! vl_ind = index that links one vl component to its p_component couterpart
+
+  ! Building a p_component for each vl component and its link
+  pc_ind = 0
   do i_geo = 1,n_geo
-    associate(p_comp => p_comps(i_geo))
+    if (comps(i_geo)%comp_el_type .eq. 'v') then
 
+      pc_ind = pc_ind + 1
+      vl_ind(pc_ind) = i_geo
+      p_comps(pc_ind)%comp_name = comp_names(i_geo)
+      p_comps(pc_ind)%ref_tag = ref_tags(i_geo)
 
-        p_comp%comp_name = comp_names(i_geo)
-        p_comp%ref_tag = ref_tags(i_geo)
-  
-        call build_component_aa(trim(geo_files(i_geo)), &
-                            trim(ref_tags(i_geo)), trim(comp_names(i_geo)), i_geo , &
-                            tol_sew , inner_prod_thr, p_comps, p_points, comps, refs_R, refs_off)
-  
+      call build_component_aa(trim(geo_files(i_geo)), &
+                          trim(ref_tags(i_geo)), trim(comp_names(i_geo)), pc_ind , &
+                          tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
 
-    end associate
+    endif
   enddo
 
+  ! Prepare_geometry_postpro for p_components
   call prepare_geometry_postpro(p_comps)
-  
-  do i_geo = 1,n_geo
-    associate(p_comp => p_comps(i_geo))
-      if (comps(i_geo)%comp_el_type .eq. 'v') then
-        do ie = 1,size(p_comp%el)
-          !> Calculate the centers of the pannels
-          call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
-
-          if ( present(refs_G) .and. present(refs_f) ) then
-            !> Calculate the velocity of the centers to impose the boundary condition
-            call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(i_geo)%ref_id) , &
-                                            refs_f(:,comps(i_geo)%ref_id) )
-          
-          end if
-        enddo
-      end if
-    end associate
-  enddo
-
 
 end subroutine call_for_build_component
-! --------------------------------------------------------------------------------------------
-
 
 ! --------------------------------------------------------------------------------------------
-subroutine new_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up, vel_up, area_up, &
+
+subroutine update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
+  ! Subroutine that updates the p_component geometry for the actual time step by
+  ! updating the positions of the points
+
+  type(t_geo_component), allocatable, intent(inout)    :: p_comps(:)
+  real(wp), allocatable , intent(inout)              :: p_points(:,:)
+  type(t_geo_component), intent(in)                  :: comps(:)
+  real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
+  real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
+  integer                                            :: ie, i_geo, n_geo, i2
+  real(wp), allocatable                  :: rr_hinge_contig(:,:)
+  real(wp)                               :: time_todo = 0.0_wp
+  integer, intent(in), allocatable                   :: vl_ind(:)
+
+  ! Cycle on components
+  n_geo = size(p_comps)
+  do i_geo = 1,n_geo
+
+    ! Move points
+    p_points(:,p_comps(i_geo)%i_points) = move_points(p_comps(i_geo)%loc_points, &
+                                                      refs_R(:,:,comps(vl_ind(i_geo))%ref_id), &
+                                                      refs_off(:,comps(vl_ind(i_geo))%ref_id))
+
+    ! Update hinges                                                
+    do i2 = 1, p_comps(i_geo)%n_hinges
+
+      !> Allocating contiguous array
+      allocate(rr_hinge_contig(3,size(p_comps(i_geo)%i_points)))
+      rr_hinge_contig = p_points(:, p_comps(i_geo)%i_points)
+      call p_comps(i_geo)%hinge(i2)%hinge_deflection( p_comps(i_geo)%i_points, &
+      rr_hinge_contig, time_todo, postpro=.true. )
+      p_points(:, p_comps(i_geo)%i_points) = rr_hinge_contig
+      deallocate(rr_hinge_contig)
+    enddo
+
+    ! Updating all points and velocities
+    associate(p_comp => p_comps(i_geo))
+      do ie = 1,size(p_comp%el)
+        !> Calculate the centers of the pannels
+        call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
+
+        if ( present(refs_G) .and. present(refs_f) ) then
+          !> Calculate the velocity of the centers to impose the boundary condition
+          call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(vl_ind(i_geo))%ref_id) , &
+                                           refs_f(:,comps(vl_ind(i_geo))%ref_id) )
+        
+        end if
+      enddo
+    end associate
+
+  enddo
+
+end subroutine update_post_aa_geo
+! --------------------------------------------------------------------------------------------
+subroutine write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
+  ! Subroutine that sets up the writing of the aa output file for each component
+
+  type(t_geo_component), allocatable, intent(in)    :: p_comps(:)
+  type(t_geo_component), intent(in)                 :: comp
+  real(wp)                                          :: cen_up(3), n_up(3), ub_up(3), area_up
+  real(wp)                                          :: cen_l(3), n_l(3), ub_l(3), area_l
+  integer                                           :: nc, ns, i_v, i_up, i_l, pc_ind
+  integer, allocatable, intent(in)                  :: vl_ind(:)
+  real(wp), intent(in)                              :: rho_inf
+  integer                                           :: ie, ies
+  integer, intent(in)                               :: fid_out, i_comp
+
+  ! Link the vl component to its p_component counterpart
+  if (comp%comp_el_type .eq. 'v') then
+    do ie = 1,size(p_comps)
+      if (vl_ind(ie) .eq. i_comp) then
+        pc_ind = ie
+      endif
+    enddo
+  endif
+
+  ns = comp%parametric_nelems_span
+  nc = comp%parametric_nelems_chor
+
+  ! cycle on elements
+  do ies = 1, ns ! cycle on the span
+    do ie = 1, nc ! cycle on the chord
+
+      i_v = nc*(ies - 1) + ie ! vl element index
+
+      if (comp%comp_el_type .eq. 'v') then
+        ! for vl component load the p_component
+        i_up = nc*(2*ies - 1) + ie ! index for pannel element up
+        i_l = nc*(2*ies - 1) - ie +1 ! index for pannel element low
+        ! Upper elements
+        cen_up = p_comps(pc_ind)%el(i_up)%cen
+        n_up = p_comps(pc_ind)%el(i_up)%nor
+        ub_up = p_comps(pc_ind)%el(i_up)%ub
+        area_up = p_comps(pc_ind)%el(i_up)%area
+        ! Lower elements
+        cen_l = p_comps(pc_ind)%el(i_l)%cen
+        n_l = p_comps(pc_ind)%el(i_l)%nor
+        ub_l = p_comps(pc_ind)%el(i_l)%ub
+        area_l = p_comps(pc_ind)%el(i_l)%area
+
+      else
+        ! for non vl element assign zeros
+        cen_up = (/0._wp, 0._wp, 0._wp/)
+        n_up = (/0._wp, 0._wp, 0._wp/)
+        ub_up = (/0._wp, 0._wp, 0._wp/)
+        area_up = 0._wp
+        cen_l = (/0._wp, 0._wp, 0._wp/)
+        n_l = (/0._wp, 0._wp, 0._wp/)
+        ub_l = (/0._wp, 0._wp, 0._wp/)
+        area_l = 0._wp
+
+      end if
+      ! effective output file writing
+      call long_dat_out_aa ( fid_out, comp%el(i_v)%cen, comp%el(i_v)%nor, comp%el(i_v)%ub, comp%el(i_v)%area, &
+                            comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
+                            area_up, cen_l, n_l, ub_l, area_l)
+    enddo
+  enddo
+end subroutine write_long_aa_output
+! --------------------------------------------------------------------------------------------
+subroutine long_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up, vel_up, area_up, &
                             cen_low, n_low, vel_low, area_low)
 
   !> Writing the output file for the acoustic analysis
@@ -399,11 +465,11 @@ subroutine new_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up
   write(fid,'(35'//ascii_real//')') cen, n, area, rho_inf, pres, vel*rho_inf, vel, &
                                     cen_up, cen_low, n_up, n_low, area_up, area_low, vel_up, vel_low
 
-end subroutine new_dat_out_aa
+end subroutine long_dat_out_aa
 
 ! ---------------------------------------------------------------------------------------------
 
-subroutine new_dat_out_aa_header ( fid , num_el, t, p_inf, rho_inf, a_inf, mu_inf, u_inf)
+subroutine long_dat_out_aa_header ( fid , num_el, t, p_inf, rho_inf, a_inf, mu_inf, u_inf)
 
   !> Writing the header for the output file for the acoustic analysis
 
@@ -422,7 +488,7 @@ subroutine new_dat_out_aa_header ( fid , num_el, t, p_inf, rho_inf, a_inf, mu_in
                     & cx_u, cy_u, cz_u, cx_l, cy_l, cz_l, nx_u, ny_u, nz_u, nx_l, ny_l, nz_l, area_u,&
                     & area_l, svx_u, svy_u, svz_u, svx_l, svy_l, svz_l '
   
-end subroutine new_dat_out_aa_header
+end subroutine long_dat_out_aa_header
 
 ! ---------------------------------------------------------------------------------------------
 

@@ -2625,12 +2625,13 @@ end subroutine meshbyrev
 !! component, then builds the component by either loading the mesh
 !! from the mesh file or generating a parametric component
 subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
-  global_tol_sew , global_inner_prod_te, p_comps, points, comps, refs_R, refs_off)
+  global_tol_sew , global_inner_prod_te, p_comps, points, vl_ind)
+  !, comps, refs_R, refs_off, & refs_G, refs_f)
 
   character(len=*), intent(in) :: geo_file
   character(len=*), intent(in) :: ref_tag
   character(len=*), intent(in) :: comp_tag
-  integer, intent(in)          :: comp_id
+  integer, intent(in)          :: comp_id, vl_ind
   real(wp),intent(in)          :: global_tol_sew , global_inner_prod_te
   type(t_parse)                :: geo_prs
   character(len=max_char_len)  :: mesh_file
@@ -2724,10 +2725,10 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   integer                                           :: points_offset, n_vert
   real(wp), allocatable                             :: points_tmp(:,:)
   real(wp)                                          :: rotation_amplitude
-  real(wp), allocatable                  :: rr_hinge_contig(:,:)
-  real(wp)                               :: time_todo = 0.0_wp
-  type(t_geo_component), intent(in)                  :: comps(:)
-  real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
+  !real(wp), allocatable                  :: rr_hinge_contig(:,:)
+  !real(wp)                               :: time_todo = 0.0_wp
+  !type(t_geo_component), intent(in)                  :: comps(:)
+  !real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
   !real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
   
   character(len=*), parameter :: this_sub_name = 'build_component_aa'
@@ -3266,7 +3267,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   end do
 
   !> Building the component type
-  p_comps(comp_id)%comp_id = comp_id
+  p_comps(comp_id)%comp_id = vl_ind
   p_comps(comp_id)%ref_tag = trim(ref_tag)
   p_comps(comp_id)%comp_el_type = trim(comp_el_type)
   if (trim(coupled_str) .eq. 'true' ) then
@@ -3355,31 +3356,6 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
     call p_comps(comp_id)%hinge(i2)%build_connectivity_cen( rr, ee, coupling_node_rot)
 
   end do
-
-  points(:,p_comps(comp_id)%i_points) = move_points(p_comps(comp_id)%loc_points, &
-                                            refs_R(:,:,comps(comp_id)%ref_id), &
-                                            refs_off(:,comps(comp_id)%ref_id))
-  
-  do i2 = 1, p_comps(comp_id)%n_hinges
-
-    !> Read hinge node position, orientation and theta
-    !write(hinge_id_str,'(I2.2)') i2
-    !call open_hdf5_group( hloc, 'Hinge_'//hinge_id_str, hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%act%rr, 'act_rr', hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%act%v , 'act_v ', hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%act%h , 'act_h ', hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%act%n , 'act_n ', hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%theta    , 'theta'    , hiloc)
-    !call read_hdf5_al( comp%hinge(i2)%theta_old, 'theta_old', hiloc)
-
-    !> Allocating contiguous array
-    allocate(rr_hinge_contig(3,size(p_comps(comp_id)%i_points)))
-    rr_hinge_contig = points(:, p_comps(comp_id)%i_points)
-    call p_comps(comp_id)%hinge(i2)%hinge_deflection( p_comps(comp_id)%i_points, &
-                        rr_hinge_contig, time_todo, postpro=.true. )
-    points(:, p_comps(comp_id)%i_points) = rr_hinge_contig
-    deallocate(rr_hinge_contig)
-  enddo
 
   !> cleanup
   deallocate(ee,rr)
