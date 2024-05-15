@@ -153,6 +153,9 @@ use mod_post_chordwise, only: &
 use mod_new_post_aa, only: &
   new_post_aeroacoustics
 
+use mod_post_aa, only: &
+  post_aeroacoustics
+
 implicit none
 
 !Input
@@ -324,10 +327,14 @@ do ia = 1, n_analyses
 
     !> Aeroacoustics
     case('aeroacoustics')
-      call new_post_aeroacoustics( sbprms, basename, data_basename, &
+      call post_aeroacoustics( sbprms, basename, data_basename, &
                                 an_name, ia, out_frmt, components_names, &
                                 all_comp, an_start, an_end, an_step, average )
 
+    case('new_aeroacoustics')
+      call new_post_aeroacoustics( sbprms, basename, data_basename, &
+                                an_name, ia, out_frmt, components_names, &
+                                all_comp, an_start, an_end, an_step, average )
     case default
 
       call error('dust_post','','Unknown type of analysis: '//trim(an_type))

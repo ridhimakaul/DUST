@@ -262,9 +262,6 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   !===== Define the parameters ====
 
-  print *, "Usando build_component"
-  print *, "File geometria: ", geo_file
-
   !> Mesh file
   call geo_prs%CreateStringOption('mesh_file','Mesh file definition')
   call geo_prs%CreateStringOption('mesh_file_type','Mesh file type')
@@ -655,13 +652,9 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   case('parametric')
 
-    print *, "Caso parametrico"
-
     mesh_file = geo_file
 
     if ((ElType .eq. 'v')) then
-
-      print *, "Tipo di elemento: vortex latex"
 
       !> TODO : actually it is possible to define the parameters in the GeoFile
       !> directly, find a good way to do this
@@ -695,18 +688,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       nelems_span_tot =   nelems_span
         
     elseif (ElType .eq. 'p') then
-      print *, "Tipo di elemento: pannelli"
       
       call read_mesh_parametric(trim(mesh_file), ee, rr, &
                                 npoints_chord_tot, nelems_span, hinges, n_hinges, mesh_mirror, mesh_symmetry, nelem_span_list)
       !> Nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot =   nelems_span
 
-      print *, 'Printing rr:'
-      print *, rr
-
     elseif(ElType .eq. 'l') then ! LIFTING LINE element
-      print *, "Tipo di elemento: Lifting line"
 
       call read_mesh_ll(trim(mesh_file),ee,rr, &
                         airfoil_list   , nelem_span_list   , &
@@ -2637,8 +2625,7 @@ end subroutine meshbyrev
 !! component, then builds the component by either loading the mesh
 !! from the mesh file or generating a parametric component
 subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
-  global_tol_sew , global_inner_prod_te, p_comps, points, comps, refs_R, refs_off, &
-  refs_G, refs_f)
+  global_tol_sew , global_inner_prod_te, p_comps, points, comps, refs_R, refs_off)
 
   character(len=*), intent(in) :: geo_file
   character(len=*), intent(in) :: ref_tag
@@ -2741,7 +2728,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   real(wp)                               :: time_todo = 0.0_wp
   type(t_geo_component), intent(in)                  :: comps(:)
   real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
-  real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
+  !real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
   
   character(len=*), parameter :: this_sub_name = 'build_component_aa'
   
@@ -3259,15 +3246,6 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
     call error(this_sub_name, this_mod_name,&
     'Unknown option for building connectivity.')
   end select
-  
-  !=====
-  !===== Write neighbours
-  !=====
-  
-  !=====
-  !===== Write trailing edge
-  !=====
-  
   
     !> Hinges 
   do i = 1 , n_hinges

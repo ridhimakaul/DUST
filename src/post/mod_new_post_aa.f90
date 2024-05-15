@@ -241,20 +241,28 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
         do ies = 1, ns
           do ie = 1, nc
             i_v = nc*(ies - 1) + ie
-            i_up = nc*(2*ies - 1) + ie
-            i_l = nc*(2*ies - 1) - ie +1
+            if (comp%comp_el_type .eq. 'v') then
+              i_up = nc*(2*ies - 1) + ie
+              i_l = nc*(2*ies - 1) - ie +1
+              cen_up = p_comp%el(i_up)%cen
+              n_up = p_comp%el(i_up)%nor
+              ub_up = p_comp%el(i_up)%ub
+              area_up = p_comp%el(i_up)%area
+              cen_l = p_comp%el(i_l)%cen
+              n_l = p_comp%el(i_l)%nor
+              ub_l = p_comp%el(i_l)%ub
+              area_l = p_comp%el(i_l)%area
+            else
+              cen_up = (/0._wp, 0._wp, 0._wp/)
+              n_up = (/0._wp, 0._wp, 0._wp/)
+              ub_up = (/0._wp, 0._wp, 0._wp/)
+              area_up = 0._wp
+              cen_l = (/0._wp, 0._wp, 0._wp/)
+              n_l = (/0._wp, 0._wp, 0._wp/)
+              ub_l = (/0._wp, 0._wp, 0._wp/)
+              area_l = 0._wp
+            end if
 
-            cen_up = p_comp%el(i_up)%cen
-            n_up = p_comp%el(i_up)%nor
-            ub_up = p_comp%el(i_up)%ub
-            area_up = p_comp%el(i_up)%area
-            cen_l = p_comp%el(i_l)%cen
-            n_l = p_comp%el(i_l)%nor
-            ub_l = p_comp%el(i_l)%ub
-            area_l = p_comp%el(i_l)%area
-
-            !call dat_out_aa( fid_out, comp%el(ie)%cen, comp%el(ie)%nor, &
-            !      comp%el(ie)%ub, comp%el(ie)%area, comp%el(ie)%pres, rho_inf)
             call new_dat_out_aa ( fid_out, comp%el(i_v)%cen, comp%el(i_v)%nor, comp%el(i_v)%ub, comp%el(i_v)%area, &
                                   comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
                                   area_up, cen_l, n_l, ub_l, area_l)
@@ -289,10 +297,6 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
 
 end subroutine new_post_aeroacoustics
-
-! --------------------------------------------------------------------------------------------
-
-! build_component_aa
 
 ! --------------------------------------------------------------------------------------------
 
@@ -343,29 +347,36 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
   allocate(p_comps(n_geo))
   do i_geo = 1,n_geo
     associate(p_comp => p_comps(i_geo))
-      !if(comp(i_geo)%elType .eq. 'v')
-  
+
+
         p_comp%comp_name = comp_names(i_geo)
         p_comp%ref_tag = ref_tags(i_geo)
   
         call build_component_aa(trim(geo_files(i_geo)), &
                             trim(ref_tags(i_geo)), trim(comp_names(i_geo)), i_geo , &
-                            tol_sew , inner_prod_thr, p_comps, p_points, comps, refs_R, refs_off, &
-                            refs_G, refs_f)
+                            tol_sew , inner_prod_thr, p_comps, p_points, comps, refs_R, refs_off)
   
-        call prepare_geometry_postpro(p_comps)
+
+    end associate
+  enddo
+
+  call prepare_geometry_postpro(p_comps)
   
+  do i_geo = 1,n_geo
+    associate(p_comp => p_comps(i_geo))
+      if (comps(i_geo)%comp_el_type .eq. 'v') then
         do ie = 1,size(p_comp%el)
           !> Calculate the centers of the pannels
           call calc_geo_data_postpro(p_comp%el(ie),p_points(:,p_comp%el(ie)%i_ver))
-          print *, 'p-centers: ', p_comp%el(ie)%cen
+
           if ( present(refs_G) .and. present(refs_f) ) then
             !> Calculate the velocity of the centers to impose the boundary condition
             call calc_geo_vel(p_comp%el(ie), refs_G(:,:,comps(i_geo)%ref_id) , &
                                             refs_f(:,comps(i_geo)%ref_id) )
+          
           end if
         enddo
-      !end if
+      end if
     end associate
   enddo
 
@@ -373,6 +384,8 @@ subroutine call_for_build_component(comps, p_points, refs_R, refs_off, refs_G, r
 end subroutine call_for_build_component
 ! --------------------------------------------------------------------------------------------
 
+
+! --------------------------------------------------------------------------------------------
 subroutine new_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up, vel_up, area_up, &
                             cen_low, n_low, vel_low, area_low)
 
