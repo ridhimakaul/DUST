@@ -173,10 +173,6 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   out_turbvisc  = .false.
   out_vrad      = .false.
   out_dforce    = .false.
-<<<<<<< HEAD
-  out_sectional = .false. 
-=======
->>>>>>> parent of c75d9cc (Revert "Merge branch 'reformulated' into 'develop'")
   out_dmom      = .false.  
   out_pid       = .false.
   n_var = countoption(sbprms, 'variable')
@@ -409,11 +405,8 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
                   'Vorticity',.false.)
           call add_output_var(out_vars_w(i_var), vpvort_v, &
                   'Vorticity',.true.)
-<<<<<<< HEAD
-=======
           !call add_output_var(out_vars(i_var), vpvort_v, &
           !        ' Vorticity',.true.)
->>>>>>> parent of c75d9cc (Revert "Merge branch 'reformulated' into 'develop'")
           i_var = i_var +1
         endif
         if(out_vrad) then
