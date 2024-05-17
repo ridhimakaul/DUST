@@ -43,9 +43,10 @@
 !!          Federico Fonte
 !!          Davide Montagnani
 !!          Matteo Tugnoli
+!!          Alessandro Cocco 
 !!=========================================================================
 
-!> Module containing the specific subroutines for a single vortex line
+!> Module containing the specific subroutines for a single vortex particle
 module mod_vortpart
 
 use mod_param, only: &
@@ -304,7 +305,7 @@ subroutine compute_quantities_vortpart (this, pos, alpha, r_Vortex_p, vel, stret
   vel = c * cross(dist, this%dir)*this%mag 
   !> compute stretching 
   vecprod = cross(alpha, this%dir*this%mag) 
-  stretch = -( c * vecprod + d * dist * sum(dist*vecprod) ) 
+  stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
   !> compute rotu 
   rotu = -2.0_wp * c * this%dir*this%mag + d * cross(dist, cross(dist, this%dir*this%mag)) 
 
@@ -336,18 +337,7 @@ subroutine compute_diffusion_vortpart (this, pos, alpha, r_Vortex_p, volp, diff)
   !  diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn,this%r_Vortex) 
   !endif 
   diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn,this%r_Vortex) 
-  !> debug 
-  !write(*,*) 'condition', condition
-  !write(*,*) 'diff', diff
-  !write(*,*) 'volp', volp
-  !write(*,*) 'volq', volq
-  !write(*,*) 'alpha', alpha
-  !write(*,*) 'this%dir*this%mag', this%dir*this%mag
-  !write(*,*) 'etaeps', etaeps(distn,this%r_Vortex) 
-  !write(*,*) 'distn', distn
-  !write(*,*) 'this%r_Vortex', this%r_Vortex
-  !write(*,*) 'dist', dist 
-  !write(*,*) 'pos', pos   
+
 
 end subroutine compute_diffusion_vortpart
 
