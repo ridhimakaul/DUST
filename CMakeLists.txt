@@ -80,6 +80,11 @@ if(USE_OpenMP)
   find_package(OpenMP REQUIRED)
 endif(USE_OpenMP)
 
+find_package(CUDA REQUIRED)
+if (CUDA_FOUND)
+#    # Add CUDA flags to the compilation
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
+endif()
 
 find_package(OpenMP)
 if (OPENMP_FOUND)
