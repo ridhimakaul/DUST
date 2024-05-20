@@ -197,11 +197,10 @@ IF (WITH_PRECICE STREQUAL "YES")
   list(APPEND sources ${sources_precice} )
 ENDIF()
 
-
 #create a library
 add_library(dustlibF90 OBJECT ${sources})
-add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>)
-target_link_libraries(dustlib)
+add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/aeroel/UpdateWake.o)
+target_link_libraries(dustlib PRIVATE cudart)
 
 #add executables to be compiled
 add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
@@ -218,7 +217,7 @@ target_link_libraries(dust_post  dustlib ${linkedlibs})
 
 add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
 add_dependencies(dust_test dustlib)
-target_link_libraries(dust_test dustlib ${linkedlibs})
+target_link_libraries(dust_test dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
 add_dependencies(dust_post_test dustlib)

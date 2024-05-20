@@ -67,8 +67,8 @@ use mod_vortpart, only: &
   initialize_vortpart
 
 use mod_wake_test, only: &
-  t_wake, update_wake, initialize_wake, &
-  prepare_wake, complete_wake
+  t_wake, update_wake_CPU, update_wake_GPU,  &
+  initialize_wake, prepare_wake, complete_wake
 
 use mod_vtk_out, only: &
   vtk_out_bin
@@ -262,11 +262,14 @@ do while ( ( it .lt. nstep ) )
     !  this means that in the following routines the wake points are already
     !  updated to the next step, so we can immediatelt
     !  add the new particles if needed
-    
     t0 = dust_time()
     if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then     
-      call update_wake(wake, octree)   
-    end if
+      if (.not. sim_param%use_gpu) then 
+        call update_wake_CPU(wake, octree)   
+      else
+        call update_wake_GPU(wake, octree)   
+      end if 
+    endif 
     t1 = dust_time()
 
     !> debug message

@@ -56,10 +56,13 @@ extern "C"
                     float rVortex[],
                     float vol[],
                     int size,
-                    float *vels_r[], 
-                    float *stretch_r[], 
-                    float *rotu_r[], 
-                    float *diff_r[]);
+                    float* vels_r, 
+                    float* stretch_r, 
+                    float* rotu_r, 
+                    float* diff_r);
+
+    
+
 }
 
 __device__ void cross(float *cross_v, float &a1, float &a2, float &a3, float &b1, float &b2, float &b3)
@@ -87,8 +90,7 @@ __global__ void ComputeVelGPU(float *cen,
                               float *diff)
 {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-    //float constant = 1 / (4 * M_PI);
-
+    
     if (i < size)
     {
         float pos[3] =          {0.0f, 0.0f, 0.0f};
@@ -96,16 +98,16 @@ __global__ void ComputeVelGPU(float *cen,
         float this_alpha[3] =   {0.0f, 0.0f, 0.0f};
         float cross_v[3] =      {0.0f, 0.0f, 0.0f};
         float dist[3] =         {0.0f, 0.0f, 0.0f};
-        float vecprod[3] = {0.0f, 0.0f, 0.0f};
-        float vecprod_1[3] = {0.0f, 0.0f, 0.0f};
-        float vecprod_2[3] = {0.0f, 0.0f, 0.0f};
-        float dot_prod = {0.0f}; 
-        float distn = {0.0f};
-        float r_squared = {0.0f};
-        float r_vort_squared = {0.0f};
-        float c = {0.0f};
-        float d = {0.0f};
-        float eta[3] = {0.0f, 0.0f, 0.0f};
+        float vecprod[3] =      {0.0f, 0.0f, 0.0f};
+        float vecprod_1[3] =    {0.0f, 0.0f, 0.0f};
+        float vecprod_2[3] =    {0.0f, 0.0f, 0.0f};
+        float dot_prod =        {0.0f}; 
+        float distn =           {0.0f};
+        float r_squared =       {0.0f};
+        float r_vort_squared =  {0.0f};
+        float c =               {0.0f};
+        float d =               {0.0f};
+        float eta[3] =          {0.0f, 0.0f, 0.0f};
 
         // i index is the induced particle 
         // k index is the this%particle 
@@ -129,12 +131,13 @@ __global__ void ComputeVelGPU(float *cen,
             distn = sqrt(r_squared + r_vort_squared); // distance between the two points 
             
             // HOA Kernel 
-            c = -(r_squared + 2.5*r_vort_squared) / pow(distn, 5); 
-            d = 3.0*(r_squared + 3.5*r_vort_squared) / pow(distn, 7); 
+            c =    -(r_squared + 2.5*r_vort_squared)/pow(distn, 5); 
+            d = 3.0*(r_squared + 3.5*r_vort_squared)/pow(distn, 7); 
             
             // ** update velocity **
+            
             cross(cross_v, dist[0], dist[1], dist[2], dir[k * 3], dir[k * 3 + 1], dir[k * 3 + 2]);
-            atomicAdd(&vels[i * 3], (c * cross_v[0] * mag[k]));
+            atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]));
             atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]));
             atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]));
 
@@ -142,29 +145,33 @@ __global__ void ComputeVelGPU(float *cen,
             this_alpha[0] = mag[k] * dir[k * 3];
             this_alpha[1] = mag[k] * dir[k * 3 + 1];
             this_alpha[2] = mag[k] * dir[k * 3 + 2];
+            // dot_prod = dot(dist, alpha_i x alpha_k)
             cross(vecprod, alpha[0], alpha[1], alpha[2], this_alpha[0], this_alpha[1], this_alpha[2]);
-            dot_prod = dot_product(dist[0], dist[1], dist[2], vecprod[0], vecprod[1], vecprod[2]); 
-            atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod)); 
-            atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod));
-            atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod)); 
-            
-            // ** update rotu ** 
-            cross(vecprod_1, dist[0], dist[1], dist[2], this_alpha[0], this_alpha[1], this_alpha[2]); 
-            cross(vecprod_2, dist[0], dist[1], dist[2], vecprod_1[0], vecprod_1[1], vecprod_1[2]);  
-            atomicAdd(&rotu[i * 3],     -2.0*c*this_alpha[0] + d*vecprod_2[0]); 
-            atomicAdd(&rotu[i * 3 + 1], -2.0*c*this_alpha[1] + d*vecprod_2[1]);
-            atomicAdd(&rotu[i * 3 + 2], -2.0*c*this_alpha[2] + d*vecprod_2[2]);
-
-            // diffusion 
-            eta[0] = (105.0/(8.0*M_PI) / pow(pow(dist[0]/rVortex[k], 2) + 1.0, 4.5))/pow(rVortex[k], 3);
-            eta[1] = (105.0/(8.0*M_PI) / pow(pow(dist[1]/rVortex[k], 2) + 1.0, 4.5))/pow(rVortex[k], 3);
-            eta[2] = (105.0/(8.0*M_PI) / pow(pow(dist[2]/rVortex[k], 2) + 1.0, 4.5))/pow(rVortex[k], 3);
-
-            atomicAdd(&diff[i * 3],     1.0 / (r_vort_squared) * (vol[k] * this_alpha[0] - vol[i] * alpha[0]) * eta[0]);
-            atomicAdd(&diff[i * 3 + 1], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[1] - vol[i] * alpha[1]) * eta[1]);
-            atomicAdd(&diff[i * 3 + 2], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[2] - vol[i] * alpha[2]) * eta[2]); 
-
-            // printf(" Breath! my son %f", vels[i * 3 + 1]);
+            dot_prod = dot_product(dist[0], dist[1], dist[2], vecprod[0], vecprod[1], vecprod[2]);
+            if (i != k)
+            {
+                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod));
+                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod));
+                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod));
+            }
+            // ** update rotu **
+            cross(vecprod_1, dist[0], dist[1], dist[2], this_alpha[0], this_alpha[1], this_alpha[2]);
+            cross(vecprod_2, dist[0], dist[1], dist[2], vecprod_1[0], vecprod_1[1], vecprod_1[2]);
+            if (i != k)
+            {
+                atomicAdd(&rotu[i * 3],     -2.0 * c * this_alpha[0] + d * vecprod_2[0]);
+                atomicAdd(&rotu[i * 3 + 1], -2.0 * c * this_alpha[1] + d * vecprod_2[1]);
+                atomicAdd(&rotu[i * 3 + 2], -2.0 * c * this_alpha[2] + d * vecprod_2[2]);
+            } 
+            // ** diffusion (PSE) ** (careful with signularities! if l.306 not implemented yet)  
+            if (i != k){
+                eta[0] = (105.0 / (8.0 * M_PI) / pow(pow(dist[0] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
+                eta[1] = (105.0 / (8.0 * M_PI) / pow(pow(dist[1] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
+                eta[2] = (105.0 / (8.0 * M_PI) / pow(pow(dist[2] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
+                atomicAdd(&diff[i * 3], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[0] - vol[i] * alpha[0]) * eta[0]);
+                atomicAdd(&diff[i * 3 + 1], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[1] - vol[i] * alpha[1]) * eta[1]);
+                atomicAdd(&diff[i * 3 + 2], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[2] - vol[i] * alpha[2]) * eta[2]);
+            }
         }
     }
 }
@@ -193,7 +200,16 @@ void UpdateWake(float cen[],
     cudaMalloc(&d_stretch,  sizeof(float) * 3 * size);
     cudaMalloc(&d_rotu,     sizeof(float) * 3 * size);
     cudaMalloc(&d_diff,     sizeof(float) * 3 * size);
-    
+    // debug print (check the data on the host side transfered from fortran)
+    int i;
+    for (i = 0; i < 1; i++)
+    {
+        std::cout << "cen[" << i << "] = " << cen[i] << std::endl;
+        std::cout << "dir[" << i << "] = " << dir[i] << std::endl;
+        std::cout << "mag[" << i << "] = " << mag[i] << std::endl;
+        std::cout << "rVortex[" << i << "] = " << rVortex[i] << std::endl;
+        std::cout << "vol[" << i << "] = " << vol[i] << std::endl;
+    }
     // copy the data from the host to the device (input)
     cudaMemcpy(d_cen,     cen,      sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
     cudaMemcpy(d_dir,     dir,      sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
@@ -206,7 +222,7 @@ void UpdateWake(float cen[],
     int blocksPerGrid = (size + threadsPerBlock - 1) / threadsPerBlock;
 
     // call the kernel
-    ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>(  d_cen,
+    ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>  (d_cen,
                                                         d_dir,
                                                         d_mag,
                                                         d_rVortex,
@@ -215,8 +231,8 @@ void UpdateWake(float cen[],
                                                         d_vels,
                                                         d_stretch,
                                                         d_rotu,
-                                                        d_diff );
-                                                        
+                                                        d_diff);
+    
     // copy the result back to the host (CPU)
     cudaMemcpy(h_vels,      d_vels,     sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
     cudaMemcpy(h_stretch,   d_stretch,  sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
@@ -233,5 +249,5 @@ void UpdateWake(float cen[],
     cudaFree(d_vels);
     cudaFree(d_diff);
     cudaFree(d_vol);
-
 }
+

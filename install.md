@@ -99,6 +99,18 @@ in most Linux distributions.
   ```
 
 </details>
+## CUDA 
+  ```bash 
+  nvcc -c -O3 -Xcompiler -fPIC UpdateWake.cu -o UpdateWake.o
+  ```
+
+  ```bash 
+  nvcc -shared -Xcompiler -fPIC -o libUpdateWake.so UpdateWake.o -lcudart
+  ```
+  
+  ```bash
+  sudo ln -sf /usr/local/cuda/lib64/libcudart.so /usr/lib/libcudart.so
+  ``` 
 
 ## Apple Silicon
 

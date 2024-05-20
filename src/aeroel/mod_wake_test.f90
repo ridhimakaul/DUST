@@ -88,13 +88,15 @@ use mod_octree_test, only: &
 
 use mod_wind, only: &
   variable_wind
+
+use iso_c_binding, only: c_double, c_int, c_float
 !----------------------------------------------------------------------
 
 implicit none
 
-public :: t_wake, initialize_wake, update_wake, &
+public :: t_wake, initialize_wake, update_wake_CPU, update_wake_GPU, &
           prepare_wake, complete_wake
-private
+private 
 
 
 !> Type containing wake panels information
@@ -140,6 +142,16 @@ abstract interface
   end subroutine
 end interface
 
+interface
+  subroutine UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel, stretch, rotu, diff) & 
+    bind(C, name="UpdateWake")
+    use iso_c_binding
+    real(c_float), dimension(:), intent(in)  :: cen, dir, mag, rVortex, vol
+    integer(c_int), intent(in) :: size_wake
+    real(c_float), dimension(:), intent(out) ::  vel, stretch, rotu, diff
+  end subroutine UpdateWake
+end interface
+
 type, extends(c_wake_mov) :: t_free_wake
 contains
   procedure, pass(this) :: get_vel => get_vel_free
@@ -149,6 +161,7 @@ class(c_wake_mov), allocatable  :: wake_movement
 character(len=max_char_len)     :: msg
 real(t_realtime)                :: t1 , t0
 character(len=*), parameter     :: this_mod_name='mod_wake_test'
+
 
 !----------------------------------------------------------------------
 contains
@@ -234,7 +247,7 @@ end subroutine prepare_wake
 
 !----------------------------------------------------------------------
 
-subroutine update_wake(wake, octree)
+subroutine update_wake_CPU(wake, octree)
   type(t_wake), intent(inout), target :: wake
   type(t_octree), intent(inout)       :: octree
 
@@ -273,7 +286,7 @@ subroutine update_wake(wake, octree)
         stretch = 0.0_wp
         rotu = 0.0_wp
         do iq = 1, wake%n_prt
-          if (ip.ne.iq) then
+          if (ip .ne. iq) then
             call wake%part_p(iq)%p%compute_stretch(wake%part_p(ip)%p%cen, &
                   wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, wake%part_p(ip)%p%r_Vortex, str)
             stretch = stretch + str*one_4pi
@@ -333,35 +346,22 @@ subroutine update_wake(wake, octree)
   endif
 
 
-end subroutine update_wake
+end subroutine update_wake_CPU
 
 !----------------------------------------------------------------------
 subroutine update_wake_GPU(wake, octree)
   
-  use iso_c_binding, only: c_double, c_int, c_float
-    interface
-    subroutine UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel, stretch, rotu, diff) & 
-      bind(C, name="UpdateWake")
-      use iso_c_binding
-      real(c_float), dimension(*),           intent(in)  :: cen, dir, mag, rVortex, vol
-      integer(c_int),                        intent(in)  :: size_wake
-      real(c_float), dimension(3*size_wake), intent(out) ::  vel, stretch, rotu, diff
-    end subroutine UpdateWake
-  end interface
-  
   integer(c_int)             :: size_wake
-  real(c_float), allocatable :: cen(:,:)       ! Declare cen as allocatable array for x, y, z
-  real(c_float), allocatable :: dir(:,:)       ! Declare dir as allocatable array for x, y, z
+  real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
+  real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: rVortex(:)     ! Declare rVortex as allocatable
   real(c_float), allocatable :: mag(:)         ! Declare mag as allocatable
   real(c_float), allocatable :: vol(:)         ! Declare vol as allocatable
-  real(c_float), allocatable :: vel_v(:)     ! Declare vel as allocatable array for x, y, z
-  real(c_float), allocatable :: stretch_v(:) ! Declare stretch as allocatable array for x, y, z
-  real(c_float), allocatable :: rotu_v(:)    ! Declare rotu as allocatable array for x, y, z
-  real(c_float), allocatable :: diff_v(:)    ! Declare diff as allocatable array for x, y, z 
-  real(c_float), dimension(3) :: pos_gpu
-  real(c_float), dimension(3) :: vel
-
+  real(c_float), allocatable :: vel_v(:)       ! Declare vel as allocatable array for x, y, z
+  real(c_float), allocatable :: stretch_v(:)   ! Declare stretch as allocatable array for x, y, z
+  real(c_float), allocatable :: rotu_v(:)      ! Declare rotu as allocatable array for x, y, z
+  real(c_float), allocatable :: diff_v(:)      ! Declare diff as allocatable array for x, y, z 
+  
   real(c_float) :: vx
   real(c_float) :: vy
   real(c_float) :: vz
@@ -384,47 +384,64 @@ subroutine update_wake_GPU(wake, octree)
   size_wake = wake%n_prt
 
   ! Allocate memory 
-  allocate(cen(3, size_wake));      cen = 0.0_wp
-  allocate(dir(3, size_wake));      dir = 0.0_wp
+  allocate(cen(3*size_wake));       cen = 0.0_wp
+  allocate(dir(3*size_wake));       dir = 0.0_wp
   allocate(rVortex(size_wake));     rVortex = 0.0_wp
   allocate(mag(size_wake));         mag = 0.0_wp
   allocate(vol(size_wake));         vol = 0.0_wp
-  allocate(vel_v(size_wake*3));     vel_v = 0.0_wp
-  allocate(stretch_v(size_wake*3)); stretch_v = 0.0_wp
-  allocate(rotu_v(size_wake*3));    rotu_v = 0.0_wp
-  allocate(diff_v(size_wake*3));    diff_v = 0.0_wp
+  allocate(vel_v(3*size_wake));     vel_v = 0.0_wp
+  allocate(stretch_v(3*size_wake)); stretch_v = 0.0_wp
+  allocate(rotu_v(3*size_wake));    rotu_v = 0.0_wp
+  allocate(diff_v(3*size_wake));    diff_v = 0.0_wp
+
   ! Populate cen and dir arrays (maybe it is better use pointers in initialize wake?)
 !$omp parallel do private(ie)
-  do ie = 1, size_wake
-    cen(1, ie)  = wake%part_p(ie)%p%cen(1)
-    cen(2, ie)  = wake%part_p(ie)%p%cen(2)
-    cen(3, ie)  = wake%part_p(ie)%p%cen(3) 
-    dir(1, ie)  = wake%part_p(ie)%p%dir(1)
-    dir(2, ie)  = wake%part_p(ie)%p%dir(2)
-    dir(3, ie)  = wake%part_p(ie)%p%dir(3)    
-    rVortex(ie) = wake%part_p(ie)%p%r_Vortex
-    mag(ie)     = wake%part_p(ie)%p%mag
-    vol(ie)     = wake%part_p(ie)%p%vol      
+  do ip = 1, wake%n_prt
+    cen((ip-1)*3 + 1)  = wake%part_p(ip)%p%cen(1)
+    cen((ip-1)*3 + 2)  = wake%part_p(ip)%p%cen(2)
+    cen((ip-1)*3 + 3)  = wake%part_p(ip)%p%cen(3) 
+    dir((ip-1)*3 + 1)  = wake%part_p(ip)%p%dir(1)
+    dir((ip-1)*3 + 2)  = wake%part_p(ip)%p%dir(2)
+    dir((ip-1)*3 + 3)  = wake%part_p(ip)%p%dir(3)    
+    rVortex(ip)        = wake%part_p(ip)%p%r_Vortex
+    mag(ip)            = wake%part_p(ip)%p%mag
+    vol(ip)            = wake%part_p(ip)%p%vol      
   end do
 !$omp end parallel do 
 
   !> call GPU function 
   call UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel_v, stretch_v, rotu_v, diff_v)
 
-!$omp parallel do private(ie)
-  do ie = 1, size_wake
-    wake%part_p(ie)%p%vel(1) = vel_v((ie-1)*3 + 1) ! X component
-    wake%part_p(ie)%p%vel(2) = vel_v((ie-1)*3 + 2) ! Y component
-    wake%part_p(ie)%p%vel(3) = vel_v((ie-1)*3 + 3) ! Z component
-    wake%part_p(ie)%p%stretch(1) = stretch_v((ie-1)*3 + 1) ! X component
-    wake%part_p(ie)%p%stretch(2) = stretch_v((ie-1)*3 + 2) ! Y component
-    wake%part_p(ie)%p%stretch(3) = stretch_v((ie-1)*3 + 3) ! Z component
-    wake%part_p(ie)%p%rotu(1) = rotu_v((ie-1)*3 + 1) ! X component
-    wake%part_p(ie)%p%rotu(2) = rotu_v((ie-1)*3 + 2) ! Y component
-    wake%part_p(ie)%p%rotu(3) = rotu_v((ie-1)*3 + 3) ! Z component
-    !wake%part_p(ie)%p%diff(1) = diff_v((ie-1)*3 + 1) ! X component
-    !wake%part_p(ie)%p%diff(2) = diff_v((ie-1)*3 + 2) ! Y component
-    !wake%part_p(ie)%p%diff(3) = diff_v((ie-1)*3 + 3) ! Z component
+!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
+  do ip = 1, wake%n_prt
+    wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
+    wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
+    wake%part_p(ip)%p%stretch = 0.0_wp
+    wake%part_p(ip)%p%rotu = 0.0_wp
+    if (.not.sim_param%use_fmm) then
+      wake%part_p(ip)%p%vel(1) = vel_v((ip-1)*3 + 1) ! X component
+      wake%part_p(ip)%p%vel(2) = vel_v((ip-1)*3 + 2) ! Y component
+      wake%part_p(ip)%p%vel(3) = vel_v((ip-1)*3 + 3) ! Z component
+      if (ip .eq. 1) then 
+        write(*,*) 'Velocities: ', vel_v((ip-1)*3 + 1), vel_v((ip-1)*3 + 2), vel_v((ip-1)*3 + 3)
+      endif 
+      if(sim_param%use_vs) then 
+        wake%part_p(ip)%p%stretch(1) = stretch_v((ip-1)*3 + 1)*one_4pi ! X component
+        wake%part_p(ip)%p%stretch(2) = stretch_v((ip-1)*3 + 2)*one_4pi ! Y component
+        wake%part_p(ip)%p%stretch(3) = stretch_v((ip-1)*3 + 3)*one_4pi ! Z component
+        wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated 
+      endif 
+      if (sim_param%use_divfilt) then 
+        wake%part_p(ip)%p%rotu(1) = rotu_v((ip-1)*3 + 1)*one_4pi ! X component
+        wake%part_p(ip)%p%rotu(2) = rotu_v((ip-1)*3 + 2)*one_4pi ! Y component
+        wake%part_p(ip)%p%rotu(3) = rotu_v((ip-1)*3 + 3)*one_4pi ! Z component
+      endif 
+      if(sim_param%use_vd) then 
+        wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + diff_v((ip-1)*3 + 1)*2.0_wp*sim_param%nu_inf ! X component (check!!!!)
+        wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + diff_v((ip-1)*3 + 2)*2.0_wp*sim_param%nu_inf ! Y component
+        wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + diff_v((ip-1)*3 + 3)*2.0_wp*sim_param%nu_inf ! Z component
+      endif 
+    endif
   end do
 !$omp end parallel do
   

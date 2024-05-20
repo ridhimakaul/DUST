@@ -248,7 +248,8 @@ type t_sim_param
   !> Use AVL expression for inviscid load computation ( ~ VL )
   logical  :: llLoadsAVL
 
-  
+  ! GPU parameters
+  logical :: use_gpu 
   !FMM parameters
   !> Employing the FMM method
   logical :: use_fmm
@@ -755,7 +756,8 @@ subroutine create_param_test_particle(prms)
         "Radius coefficient of vortex core, for particles", '1.0') ! default is ON
   call prms%CreateRealOption('cutoff_rad', &
         "Radius of complete cutoff  for vortex induction near core", '0.001')
-
+  !> GPU options 
+  call prms%CreateLogicalOption('gpu','Employ GPU','F')
   !> Octree and multipole data 
   call prms%CreateLogicalOption('fmm','Employ fast multipole method?','T')
   call prms%CreateLogicalOption('fmm_panels','Employ fast multipole method &
@@ -1307,7 +1309,8 @@ subroutine init_sim_param_particle(sim_param, prms, nout, output_start)
     sim_param%f                   = getreal(prms, 'f')
     sim_param%g                   = getreal(prms, 'g')
   endif
-
+  !> GPU
+  sim_param%use_gpu              = getlogical(prms, 'gpu') 
   !> Octree and FMM parameters
   sim_param%use_fmm                       = getlogical(prms, 'fmm')
 
