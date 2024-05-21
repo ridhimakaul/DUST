@@ -205,7 +205,7 @@ target_link_libraries(dustlib PRIVATE cudart)
 #add executables to be compiled
 add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
 add_dependencies(dust dustlib)
-target_link_libraries(dust dustlib ${linkedlibs})
+target_link_libraries(dust dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
 add_dependencies(dust_pre dustlib)

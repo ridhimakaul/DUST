@@ -6,7 +6,7 @@ analysis = {
 type = viz  
 name = viz_classic  
 start_res = 1
-end_res   = 170
+end_res   = 100
 step_res  = 1
 format = vtk
 
