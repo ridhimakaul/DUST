@@ -470,8 +470,7 @@ end do
   deallocate(result_diff)
 
   
-  !> clean up memory 
-  deallocate(cen, dir, rVortex, mag, vol, vel_v, stretch_v, rotu_v, diff_v)
+
 
 end subroutine update_wake_GPU
 
