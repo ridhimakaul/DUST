@@ -142,15 +142,6 @@ abstract interface
   end subroutine
 end interface
 
-interface
-  subroutine UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel, stretch, rotu, diff) & 
-    bind(C, name="UpdateWake")
-    use iso_c_binding
-    real(c_float), dimension(:), intent(in)  :: cen, dir, mag, rVortex, vol
-    integer(c_int), intent(in) :: size_wake
-    real(c_float), dimension(:), intent(out) ::  vel, stretch, rotu, diff
-  end subroutine UpdateWake
-end interface
 
 type, extends(c_wake_mov) :: t_free_wake
 contains
@@ -281,6 +272,9 @@ subroutine update_wake_CPU(wake, octree)
       call wake_movement%get_vel(wake, pos_p, vel_p)
 
       wake%part_p(ip)%p%vel =  vel_p
+      !if (ip .eq. 1) then
+      !  write(*,*) 'Velocities: ', vel_p(1), vel_p(2), vel_p(3)
+      !endif
       !if using vortex stretching, calculate it now
       if(sim_param%use_vs) then
         stretch = 0.0_wp
@@ -350,7 +344,16 @@ end subroutine update_wake_CPU
 
 !----------------------------------------------------------------------
 subroutine update_wake_GPU(wake, octree)
-  
+  interface
+    subroutine UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel, stretch, rotu, diff) & 
+      bind(C, name="UpdateWake")
+      use iso_c_binding
+      real(c_float), dimension(*), intent(in)  :: cen, dir, mag, rVortex, vol
+      integer(c_int), value :: size_wake
+      real(c_float), dimension(size_wake*3), intent(out) ::  vel, stretch, rotu, diff
+    end subroutine UpdateWake
+  end interface
+
   integer(c_int)             :: size_wake
   real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
@@ -395,8 +398,9 @@ subroutine update_wake_GPU(wake, octree)
   allocate(diff_v(3*size_wake));    diff_v = 0.0_wp
 
   ! Populate cen and dir arrays (maybe it is better use pointers in initialize wake?)
-!$omp parallel do private(ie)
+!$omp parallel do private(ip)
   do ip = 1, wake%n_prt
+    
     cen((ip-1)*3 + 1)  = wake%part_p(ip)%p%cen(1)
     cen((ip-1)*3 + 2)  = wake%part_p(ip)%p%cen(2)
     cen((ip-1)*3 + 3)  = wake%part_p(ip)%p%cen(3) 
@@ -405,10 +409,18 @@ subroutine update_wake_GPU(wake, octree)
     dir((ip-1)*3 + 3)  = wake%part_p(ip)%p%dir(3)    
     rVortex(ip)        = wake%part_p(ip)%p%r_Vortex
     mag(ip)            = wake%part_p(ip)%p%mag
-    vol(ip)            = wake%part_p(ip)%p%vol      
+    vol(ip)            = wake%part_p(ip)%p%vol     
+    if (ip .eq. 1) then 
+      write(*,*) 'Cen: ', cen(1), cen(2), cen(3)
+      write(*,*) 'Dir: ', dir(1), dir(2), dir(3)
+      write(*,*) 'rVortex: ', rVortex(1)
+      write(*,*) 'Mag: ', mag(1)
+      write(*,*) 'Vol: ', vol(1)
+      write(*,*) 'Size wake: ', size_wake
+    endif  
   end do
 !$omp end parallel do 
-
+  
   !> call GPU function 
   call UpdateWake(cen, dir, mag, rVortex, vol, size_wake, vel_v, stretch_v, rotu_v, diff_v)
 

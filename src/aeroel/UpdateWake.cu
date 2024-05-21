@@ -47,7 +47,7 @@
 //> Module containing the specific subroutines for a single vortex particle in GPU 
 #include <iostream>
 #include <cuda.h>
-
+ 
 extern "C"
 {
     void UpdateWake(float cen[],
@@ -60,9 +60,6 @@ extern "C"
                     float* stretch_r, 
                     float* rotu_r, 
                     float* diff_r);
-
-    
-
 }
 
 __device__ void cross(float *cross_v, float &a1, float &a2, float &a3, float &b1, float &b2, float &b3)
@@ -78,16 +75,16 @@ __device__ float dot_product(float &a1, float &a2, float &a3, float &b1, float &
     return dot_prod;
 }
 
-__global__ void ComputeVelGPU(float *cen,
-                              float *dir,
-                              float *mag,
-                              float *rVortex,
-                              float *vol,
+__global__ void ComputeVelGPU(float* cen,
+                              float* dir,
+                              float* mag,
+                              float* rVortex,
+                              float* vol,
                                 int size,
-                              float *vels,
-                              float *stretch,
-                              float *rotu,
-                              float *diff)
+                              float* vels,
+                              float* stretch,
+                              float* rotu,
+                              float* diff)
 {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     
@@ -131,8 +128,8 @@ __global__ void ComputeVelGPU(float *cen,
             distn = sqrt(r_squared + r_vort_squared); // distance between the two points 
             
             // HOA Kernel 
-            c =    -(r_squared + 2.5*r_vort_squared)/pow(distn, 5); 
-            d = 3.0*(r_squared + 3.5*r_vort_squared)/pow(distn, 7); 
+            c =    -(r_squared + 2.5*r_vort_squared)/powf(distn, 5.0); 
+            d = 3.0*(r_squared + 3.5*r_vort_squared)/powf(distn, 7.0); 
             
             // ** update velocity **
             
@@ -140,7 +137,7 @@ __global__ void ComputeVelGPU(float *cen,
             atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]));
             atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]));
             atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]));
-
+            
             // ** update stretch **
             this_alpha[0] = mag[k] * dir[k * 3];
             this_alpha[1] = mag[k] * dir[k * 3 + 1];
@@ -154,6 +151,7 @@ __global__ void ComputeVelGPU(float *cen,
                 atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod));
                 atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod));
             }
+
             // ** update rotu **
             cross(vecprod_1, dist[0], dist[1], dist[2], this_alpha[0], this_alpha[1], this_alpha[2]);
             cross(vecprod_2, dist[0], dist[1], dist[2], vecprod_1[0], vecprod_1[1], vecprod_1[2]);
@@ -163,11 +161,11 @@ __global__ void ComputeVelGPU(float *cen,
                 atomicAdd(&rotu[i * 3 + 1], -2.0 * c * this_alpha[1] + d * vecprod_2[1]);
                 atomicAdd(&rotu[i * 3 + 2], -2.0 * c * this_alpha[2] + d * vecprod_2[2]);
             } 
-            // ** diffusion (PSE) ** (careful with signularities! if l.306 not implemented yet)  
+            // ** diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)  
             if (i != k){
-                eta[0] = (105.0 / (8.0 * M_PI) / pow(pow(dist[0] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
-                eta[1] = (105.0 / (8.0 * M_PI) / pow(pow(dist[1] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
-                eta[2] = (105.0 / (8.0 * M_PI) / pow(pow(dist[2] / rVortex[k], 2) + 1.0, 4.5)) / pow(rVortex[k], 3);
+                eta[0] = (105.0 / (8.0 * M_PI) / powf(powf(dist[0] / rVortex[k], 2) + 1.0, 4.5)) / powf(rVortex[k], 3);
+                eta[1] = (105.0 / (8.0 * M_PI) / powf(powf(dist[1] / rVortex[k], 2) + 1.0, 4.5)) / powf(rVortex[k], 3);
+                eta[2] = (105.0 / (8.0 * M_PI) / powf(powf(dist[2] / rVortex[k], 2) + 1.0, 4.5)) / powf(rVortex[k], 3);
                 atomicAdd(&diff[i * 3], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[0] - vol[i] * alpha[0]) * eta[0]);
                 atomicAdd(&diff[i * 3 + 1], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[1] - vol[i] * alpha[1]) * eta[1]);
                 atomicAdd(&diff[i * 3 + 2], 1.0 / (r_vort_squared) * (vol[k] * this_alpha[2] - vol[i] * alpha[2]) * eta[2]);
@@ -189,7 +187,6 @@ void UpdateWake(float cen[],
 {
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol;  
     float *d_rotu, *d_vels, *d_stretch, *d_diff;
-
     //allocate memory on the device (GPU)
     cudaMalloc(&d_cen,      sizeof(float) * 3 * size);
     cudaMalloc(&d_dir,      sizeof(float) * 3 * size);
@@ -200,16 +197,15 @@ void UpdateWake(float cen[],
     cudaMalloc(&d_stretch,  sizeof(float) * 3 * size);
     cudaMalloc(&d_rotu,     sizeof(float) * 3 * size);
     cudaMalloc(&d_diff,     sizeof(float) * 3 * size);
+    
     // debug print (check the data on the host side transfered from fortran)
-    int i;
-    for (i = 0; i < 1; i++)
-    {
-        std::cout << "cen[" << i << "] = " << cen[i] << std::endl;
-        std::cout << "dir[" << i << "] = " << dir[i] << std::endl;
-        std::cout << "mag[" << i << "] = " << mag[i] << std::endl;
-        std::cout << "rVortex[" << i << "] = " << rVortex[i] << std::endl;
-        std::cout << "vol[" << i << "] = " << vol[i] << std::endl;
-    }
+    std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
+    std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
+    std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
+    std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
+    std::cout << "vol[" << 1 << "] = " << vol[0] << std::endl; 
+    std::cout << "size = " << size << std::endl;
+
     // copy the data from the host to the device (input)
     cudaMemcpy(d_cen,     cen,      sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
     cudaMemcpy(d_dir,     dir,      sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
@@ -239,6 +235,12 @@ void UpdateWake(float cen[],
     cudaMemcpy(h_rotu,      d_rotu,     sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
     cudaMemcpy(h_diff,      d_diff,     sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
 
+    // debug print (check the data on the host side transfered from fortran) still not working 
+    std::cout << "h_vels[" << 1 << "] = " << h_vels[0] << h_vels[1] << h_vels[2] << std::endl;
+    std::cout << "h_stretch[" << 1 << "] = " << h_stretch[0] << h_stretch[1] << h_stretch[2] << std::endl;
+    std::cout << "h_rotu[" << 1 << "] = " << h_rotu[0] << h_rotu[1] << h_rotu[2] << std::endl;
+    std::cout << "h_diff[" << 1 << "] = " << h_diff[0] << h_diff[1] << h_diff[2] << std::endl;
+
     // cleanup memory
     cudaFree(d_cen);
     cudaFree(d_dir);
@@ -249,5 +251,6 @@ void UpdateWake(float cen[],
     cudaFree(d_vels);
     cudaFree(d_diff);
     cudaFree(d_vol);
+    
 }
 
