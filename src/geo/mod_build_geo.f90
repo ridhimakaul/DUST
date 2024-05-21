@@ -2725,11 +2725,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   integer                                           :: points_offset, n_vert
   real(wp), allocatable                             :: points_tmp(:,:)
   real(wp)                                          :: rotation_amplitude
-  !real(wp), allocatable                  :: rr_hinge_contig(:,:)
-  !real(wp)                               :: time_todo = 0.0_wp
-  !type(t_geo_component), intent(in)                  :: comps(:)
-  !real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
-  !real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
+
   
   character(len=*), parameter :: this_sub_name = 'build_component_aa'
   
@@ -3018,11 +3014,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
           ', defined in file: '//trim(geo_file)//'. First value used.')
     end if
   end if
-  
-  !=====
-  !===== Create the compontent group
-  !=====
-  
+
   !=====
   !===== Read the input files
   !=====
@@ -3064,34 +3056,18 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
     if ( mesh_symmetry .or. mesh_mirror ) then
       
       if ( mesh_mirror ) then
-        select case (trim(mesh_file_type))
-          case('parametric','pointwise')
-            call mirror_mesh_structured(ee, rr,  &
-                                        npoints_chord_tot , nelems_span , &
-                                        mirror_point, mirror_normal)
-          case default
-            call error(this_sub_name, this_mod_name,&
-                'Mirror routines implemented for MeshFileType = &
-                "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-                'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
-        end select
+        call mirror_mesh_structured(ee, rr,  &
+                                    npoints_chord_tot , nelems_span , &
+                                    mirror_point, mirror_normal)
       end if
       
       if ( mesh_symmetry ) then
-        select case (trim(mesh_file_type))
-          case('parametric','pointwise')
-            call symmetry_mesh_structured(ee, rr,  &
-                                          npoints_chord_tot , nelems_span , &
-                                          symmetry_point, symmetry_normal, rr_sym)
-            nelems_span_tot = 2*nelems_span
-            ! TODO: fix mesh symmetry-> the rr before symmetry take the normal coupling nod, 
-            ! instead the rr_sym take the coupling nod symmetry  
-          case default
-            call error(this_sub_name, this_mod_name,&
-                      'Symmetry routines implemented for MeshFileType = &
-                      & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-                      'MeshFileType = '//trim(mesh_file_type))
-        end select
+        call symmetry_mesh_structured(ee, rr,  &
+                                      npoints_chord_tot , nelems_span , &
+                                      symmetry_point, symmetry_normal, rr_sym)
+        nelems_span_tot = 2*nelems_span
+        ! TODO: fix mesh symmetry-> the rr before symmetry take the normal coupling nod, 
+        ! instead the rr_sym take the coupling nod symmetry  
       end if 
     end if
 
@@ -3126,8 +3102,6 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
                               c_ref_c(:,i) )
       end do
 
-      !> Write to hdf5 geo file
-
     elseif ( trim(coupling_type) .eq. 'rbf' ) then
         rr = matmul( transpose(coupling_node_rot), rr )
     end if
@@ -3135,73 +3109,31 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   else 
     !> non coupled_comp but compiled with preCICE 
     if ( mesh_symmetry ) then
-      select case (trim(mesh_file_type))
-        
-        case('parametric','pointwise')
-          call symmetry_mesh_structured(ee, rr,  &
-                                          npoints_chord_tot , nelems_span , &
-                                          symmetry_point, symmetry_normal, rr_sym)
-            nelems_span_tot = 2*nelems_span
-        
-        case default
-          call error(this_sub_name, this_mod_name,&
-                'Symmetry routines implemented for MeshFileType = &
-                & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-                'MeshFileType = '//trim(mesh_file_type))
-      end select
+      call symmetry_mesh_structured(ee, rr,  &
+                                    npoints_chord_tot , nelems_span , &
+                                    symmetry_point, symmetry_normal, rr_sym)
+      nelems_span_tot = 2*nelems_span
     end if
 
     if ( mesh_mirror ) then
-
-      select case (trim(mesh_file_type))
-        case('parametric','pointwise')
-          call mirror_mesh_structured(ee, rr,  &
-                                        npoints_chord_tot , nelems_span , &
-                                        mirror_point, mirror_normal)
-        case default
-          call error(this_sub_name, this_mod_name,&
-              'Mirror routines implemented for MeshFileType = &
-              & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-              'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
-      end select
+      call mirror_mesh_structured(ee, rr,  &
+                                  npoints_chord_tot , nelems_span , &
+                                  mirror_point, mirror_normal)
     end if 
   endif  
 #else 
   !> apply symmetry and mirror to the mesh 
   if ( mesh_symmetry ) then
-    select case (trim(mesh_file_type))
-      case('cgns', 'basic', 'revolution' )  ! TODO: check basic
-        call symmetry_mesh(ee, rr, symmetry_point, symmetry_normal)
-
-      case('parametric','pointwise')
-        call symmetry_mesh_structured(ee, rr,  &
-                                        npoints_chord_tot , nelems_span , &
-                                        symmetry_point, symmetry_normal, rr_sym)
-          nelems_span_tot = 2*nelems_span
-
-      case default
-        call error(this_sub_name, this_mod_name,&
-              'Symmetry routines implemented for MeshFileType = &
-              & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-              'MeshFileType = '//trim(mesh_file_type))
-    end select
+    call symmetry_mesh_structured(ee, rr,  &
+                                    npoints_chord_tot , nelems_span , &
+                                    symmetry_point, symmetry_normal, rr_sym)
+    nelems_span_tot = 2*nelems_span
   end if
 
   if ( mesh_mirror ) then
-
-    select case (trim(mesh_file_type))
-      case('cgns', 'basic', 'revolution' )  ! TODO: check basic
-        call mirror_mesh(ee, rr, mirror_point, mirror_normal)
-      case('parametric','pointwise')
-        call mirror_mesh_structured(ee, rr,  &
-                                      npoints_chord_tot , nelems_span , &
-                                      mirror_point, mirror_normal)
-      case default
-        call error(this_sub_name, this_mod_name,&
-            'Mirror routines implemented for MeshFileType = &
-            & "cgns", "pointwise", "parametric", "basic", "revolution".'//nl// &
-            'MeshFileType = '//trim(mesh_file_type)//'. Stop.')
-    end select
+    call mirror_mesh_structured(ee, rr,  &
+                                npoints_chord_tot , nelems_span , &
+                                mirror_point, mirror_normal)
   end if
 #endif
   
@@ -3215,40 +3147,27 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   !===== * velocity stencil
   !===== * stripe connectivity
   !=====
-  selectcase(trim(mesh_file_type))
-  
-  case( 'parametric' , 'pointwise' )
-  if ( ElType .eq. 'l' .or. ElType .eq. 'v' .or. ElType .eq. 'p' ) then
-  call build_connectivity_parametric( ee ,     &
-  npoints_chord_tot , nelems_span_tot , &
-  neigh )
+  call build_connectivity_parametric( ee , npoints_chord_tot , &
+                                      nelems_span_tot , neigh )
+
   if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
-  npoints_chord_tot , nelems_span_tot , &
-  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
-  elseif(ElType .eq. 'a') then
-  allocate(neigh(size(ee,1), size(ee,2)))
-  neigh = 0 !All actuator disk are isolated
-  endif
+                                      npoints_chord_tot , nelems_span_tot , &
+                                      e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
 
 #if USE_PRECICE
   if ( coupled_comp ) then
-  ! *** to do *** check if the rotation is required only for 'rigid' coupling
-  if ( ( trim(coupling_type) .eq. 'rigid' ) ) then
-  !> Rotate t_te, if needed
-  do i = 1, size(t_te,2)
-  t_te(:,i) = matmul( transpose(coupling_node_rot), &
-                t_te(:,i) )
-  end do
-  end if
+    ! *** to do *** check if the rotation is required only for 'rigid' coupling
+    if ( ( trim(coupling_type) .eq. 'rigid' ) ) then
+      !> Rotate t_te, if needed
+      do i = 1, size(t_te,2)
+        t_te(:,i) = matmul( transpose(coupling_node_rot), &
+                            t_te(:,i) )
+      end do
+    end if
   end if
 #endif
   
-  case default
-    call error(this_sub_name, this_mod_name,&
-    'Unknown option for building connectivity.')
-  end select
-  
-    !> Hinges 
+  !> Hinges 
   do i = 1 , n_hinges
   
     !> Rotation
@@ -3259,10 +3178,10 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
       end if
     end if
   
-  !> Hinge_Rotation_Input = function:...
-  ! (for other input types, dummy values, not to be used. Not a clean implementation)
+    !> Hinge_Rotation_Input = function:...
+    ! (for other input types, dummy values, not to be used. Not a clean implementation)
 
-  !> Hinge_Rotation_Input = coupling
+    !> Hinge_Rotation_Input = coupling
 
   end do
 

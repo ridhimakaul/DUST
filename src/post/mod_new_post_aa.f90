@@ -62,7 +62,7 @@ module mod_new_post_aa
       t_hinge, t_hinge_input, build_hinges, hinge_input_parser
     
     use mod_math, only: &
-      cross
+      cross, vec2mat, dot
     use mod_geo_postpro, only: &
       load_components_postpro, update_points_postpro, prepare_geometry_postpro, &
       expand_actdisk_postpro, calc_geo_data_postpro, move_points
@@ -121,6 +121,12 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   type(t_geo_component), allocatable  :: p_comps(:)
   real(wp), allocatable               :: p_points(:,:)
   integer, allocatable :: vl_ind(:)
+  real(wp), allocatable               :: dan_up(:,:), dan_l(:,:)
+  real(wp), allocatable               :: dscen_up(:,:), dscen_l(:,:)
+  real(wp), allocatable               :: dacen_up(:,:), dacen_l(:,:)
+  real(wp), allocatable               :: ar_up(:,:), ar_l(:,:) 
+  real(wp)                            :: pi = 3.14159265359
+
   !   -----------
 
   write(msg,'(A,I0,A)') nl//'++++++++++ Analysis: ',ia,' aeroacoustics'//nl
@@ -134,7 +140,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
   call close_hdf5_file(floc)
 
-  !building the p_components for profile pannelization for vl commponents
+  !building the p_components for profile pannelization of vl commponents
   ! vl = vortex lattice element type
   call call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
 
@@ -181,8 +187,15 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
      call update_points_postpro(comps, points, refs_R, refs_off, refs_G, refs_f, &
                                 filen = trim(filename) )
 
-    ! Update points of p_components elements
-    call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
+    if (ires .eq. 1)then
+      ! Update points of p_components elements to first time step
+      call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
+      ! Compute the deltas for application
+      call compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
+                        & dan_l, ar_up, ar_l)
+
+    end if
+
 
     !Load the results
     call load_res(floc, comps, vort, press, t, surfvel)
@@ -224,7 +237,8 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
         else ! At least one vl element present
           ! writing data output
-          call write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
+          call write_long_aa_output (fid_out, comp, vl_ind, rho_inf, i_comp, &
+                        & dscen_up, dacen_up, dscen_l, dacen_l, dan_up, dan_l, ar_up, ar_l)
         endif
       end associate
     enddo
@@ -337,14 +351,14 @@ subroutine update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f,
   ! updating the positions of the points
 
   type(t_geo_component), allocatable, intent(inout)    :: p_comps(:)
-  real(wp), allocatable , intent(inout)              :: p_points(:,:)
-  type(t_geo_component), intent(in)                  :: comps(:)
-  real(wp), allocatable, intent(in)                  :: refs_R(:,:,:), refs_off(:,:)
-  real(wp), allocatable, intent(in), optional        :: refs_G(:,:,:), refs_f(:,:)
-  integer                                            :: ie, i_geo, n_geo, i2
-  real(wp), allocatable                  :: rr_hinge_contig(:,:)
-  real(wp)                               :: time_todo = 0.0_wp
-  integer, intent(in), allocatable                   :: vl_ind(:)
+  real(wp), allocatable , intent(inout)                :: p_points(:,:)
+  type(t_geo_component), intent(in)                    :: comps(:)
+  real(wp), allocatable, intent(in)                    :: refs_R(:,:,:), refs_off(:,:)
+  real(wp), allocatable, intent(in), optional          :: refs_G(:,:,:), refs_f(:,:)
+  integer                                              :: ie, i_geo, n_geo, i2
+  real(wp), allocatable                                :: rr_hinge_contig(:,:)
+  real(wp)                                             :: time_todo = 0.0_wp
+  integer, intent(in), allocatable                     :: vl_ind(:)
 
   ! Cycle on components
   n_geo = size(p_comps)
@@ -385,23 +399,108 @@ subroutine update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f,
   enddo
 
 end subroutine update_post_aa_geo
-! --------------------------------------------------------------------------------------------
-subroutine write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
-  ! Subroutine that sets up the writing of the aa output file for each component
 
-  type(t_geo_component), allocatable, intent(in)    :: p_comps(:)
+! --------------------------------------------------------------------------------------------
+
+subroutine compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
+                        & dan_l, ar_up, ar_l)
+  ! Subroutine that compute the deltas necessary for the reconstruction on the profile
+
+  type(t_geo_component), allocatable, intent(in)                  :: comps(:)
+  type(t_geo_component), allocatable, intent(in)                  :: p_comps(:)
+  integer, intent(in), allocatable                                :: vl_ind(:)
+  integer                                                         :: ie, i_geo, n_geo, ies
+  integer                                                         :: nc, ns, i_v, i_up, i_l
+  real(wp)                                                        :: cen_up(3), cen_l(3)
+  real(wp), allocatable, intent(inout)                            :: dan_up(:,:), dan_l(:,:) ! delta alpha (normal)
+  real(wp), allocatable, intent(inout)                            :: dscen_up(:,:), dscen_l(:,:) ! delta centers (norm)
+  real(wp), allocatable, intent(inout)                            :: dacen_up(:,:), dacen_l(:,:) ! delta centers (angle)
+  real(wp), allocatable, intent(inout)                            :: ar_up(:,:), ar_l(:,:) ! area ratio
+  real(wp)                                                        :: nor(3), dir(3), an
+
+  !allocating deltas:
+  n_geo = 0
+  do i_geo = 1, size(p_comps)
+    n_geo = max(n_geo, size(comps(vl_ind(i_geo))%el))
+  enddo
+  allocate(dan_up(size(p_comps),n_geo))
+  allocate(dan_l(size(p_comps),n_geo))
+  allocate(dscen_up(size(p_comps),n_geo))
+  allocate(dscen_l(size(p_comps),n_geo))  
+  allocate(dacen_up(size(p_comps),n_geo))
+  allocate(dacen_l(size(p_comps),n_geo))
+  allocate(ar_up(size(p_comps),n_geo))
+  allocate(ar_l(size(p_comps),n_geo))
+
+  do i_geo = 1, size(p_comps)
+    associate(p_comp => p_comps(i_geo), comp => comps(vl_ind(i_geo)))
+      ns = comp%parametric_nelems_span
+      nc = comp%parametric_nelems_chor
+
+      do ies = 1, ns ! cycle on the span
+        do ie = 1, nc ! cycle on the chord
+          i_v = nc*(ies - 1) + ie ! vl element index
+          i_up = nc*(2*ies - 1) + ie ! index for pannel element up
+          i_l = nc*(2*ies - 1) - ie +1 ! index for pannel element low
+          dir = comp%el(i_v)%tang(:,2)
+          nor = comp%el(i_v)%nor
+
+          ! delta alphas
+          an = comp_alpha(p_comp%el(i_up)%nor, nor, dir)
+          dan_up(i_geo, i_v) = an
+          an = comp_alpha(p_comp%el(i_l)%nor, nor, dir)
+          dan_l(i_geo, i_v) = an
+
+          ! Centers
+          ! module and angle wrt the normal
+          cen_up = p_comp%el(i_up)%cen - comp%el(i_v)%cen
+          cen_l = p_comp%el(i_l)%cen - comp%el(i_v)%cen
+          dscen_up(i_geo, i_v) = norm2(cen_up)
+          dscen_l(i_geo, i_v) = norm2(cen_l)
+
+          an = comp_alpha(cen_up, nor, dir)
+          dacen_up(i_geo, i_v) = an
+          an = comp_alpha(cen_l, nor, dir)
+          dacen_l(i_geo, i_v) = an
+
+          ! Area Ratio
+          ar_up(i_geo, i_v) = p_comp%el(i_up)%area / comp%el(i_v)%area
+          ar_l(i_geo, i_v) = p_comp%el(i_l)%area / comp%el(i_v)%area
+
+        enddo
+      enddo
+    end associate
+  enddo
+
+end subroutine compute_deltas
+
+! --------------------------------------------------------------------------------------------
+
+subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
+                              & dscen_up, dacen_up, dscen_l, dacen_l, dan_up, dan_l, &
+                              & ar_up, ar_l)
+  ! Subroutine that sets up the writing of the aa output file for each component by
+  ! applying the deltas when necessary
+
   type(t_geo_component), intent(in)                 :: comp
-  real(wp)                                          :: cen_up(3), n_up(3), ub_up(3), area_up
-  real(wp)                                          :: cen_l(3), n_l(3), ub_l(3), area_l
-  integer                                           :: nc, ns, i_v, i_up, i_l, pc_ind
+  integer                                           :: nc, ns, i_v, i_om, pc_ind
   integer, allocatable, intent(in)                  :: vl_ind(:)
   real(wp), intent(in)                              :: rho_inf
   integer                                           :: ie, ies
   integer, intent(in)                               :: fid_out, i_comp
+  real(wp), allocatable, intent(in)                 :: dan_up(:,:), dan_l(:,:)
+  real(wp), allocatable, intent(in)                 :: dscen_up(:,:), dscen_l(:,:)
+  real(wp), allocatable, intent(in)                 :: dacen_up(:,:), dacen_l(:,:)
+  real(wp), allocatable, intent(in)                 :: ar_up(:,:), ar_l(:,:) 
+  real(wp)                                          :: rot_vec(3) ! Rotation vector (normal of section plane)
+  real(wp)                                          :: R(3,3) ! Rotation matrix
+  real(wp)                                          :: cen_up(3), n_up(3), ub_up(3), area_up
+  real(wp)                                          :: cen_l(3), n_l(3), ub_l(3), area_l
+  real(wp)                                          :: phi, k(3), omega(3) ! support angle
 
   ! Link the vl component to its p_component counterpart
   if (comp%comp_el_type .eq. 'v') then
-    do ie = 1,size(p_comps)
+    do ie = 1,size(dan_up,1)
       if (vl_ind(ie) .eq. i_comp) then
         pc_ind = ie
       endif
@@ -413,24 +512,35 @@ subroutine write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
 
   ! cycle on elements
   do ies = 1, ns ! cycle on the span
+    ! for each section:
+    i_om = (ies - 1) * nc
+    omega  = comp_omega(comp%el(i_om + 1)%ub, comp%el(i_om + 1)%cen, comp%el(i_om + nc)%ub, comp%el(i_om + nc)%cen)
     do ie = 1, nc ! cycle on the chord
 
       i_v = nc*(ies - 1) + ie ! vl element index
 
       if (comp%comp_el_type .eq. 'v') then
-        ! for vl component load the p_component
-        i_up = nc*(2*ies - 1) + ie ! index for pannel element up
-        i_l = nc*(2*ies - 1) - ie +1 ! index for pannel element low
-        ! Upper elements
-        cen_up = p_comps(pc_ind)%el(i_up)%cen
-        n_up = p_comps(pc_ind)%el(i_up)%nor
-        ub_up = p_comps(pc_ind)%el(i_up)%ub
-        area_up = p_comps(pc_ind)%el(i_up)%area
-        ! Lower elements
-        cen_l = p_comps(pc_ind)%el(i_l)%cen
-        n_l = p_comps(pc_ind)%el(i_l)%nor
-        ub_l = p_comps(pc_ind)%el(i_l)%ub
-        area_l = p_comps(pc_ind)%el(i_l)%area
+        ! rot_vec = bitanget vector of the section
+        rot_vec = comp%el(i_v)%tang(:,1)
+        rot_vec = rot_vec / norm2(rot_vec)
+
+        ! Upper elements: center
+        call p_center(dacen_up(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, dscen_up(pc_ind, i_v), comp%el(i_v)%cen, cen_up)
+        ! Normals
+        call p_normal(dan_up(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, n_up)
+        ! Areas
+        area_up = ar_up(pc_ind, i_v) * comp%el(i_v)%area
+        ! Velocity
+        ub_up = rigid_vel(comp%el(i_om +1)%ub, comp%el(i_om +1)%cen, cen_up, omega)
+        
+        ! Lower elements: center
+        call p_center(dacen_l(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, dscen_l(pc_ind, i_v), comp%el(i_v)%cen, cen_l)
+        ! Normals
+        call p_normal( dan_l(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, n_l)
+        ! Areas
+        area_l = ar_l(pc_ind, i_v) * comp%el(i_v)%area
+        ! Velocity
+        ub_l = rigid_vel(comp%el(i_om + 1)%ub, comp%el(i_om +1)%cen, cen_l, omega)
 
       else
         ! for non vl element assign zeros
@@ -451,16 +561,99 @@ subroutine write_long_aa_output (fid_out, comp, p_comps, vl_ind, rho_inf,i_comp)
     enddo
   enddo
 end subroutine write_long_aa_output
+
 ! --------------------------------------------------------------------------------------------
+
+pure function matxvec(M, x)
+  ! product matrix * vector
+  real(wp), dimension(3)                :: matxvec
+  real(wp), dimension(3), intent(in)    :: x
+  real(wp), dimension(3,3), intent(in)  :: M
+
+  matxvec(1) = M(1,1) * x(1) + M(1,2) * x(2) + M(1,3) * x(3)
+  matxvec(2) = M(2,1) * x(1) + M(2,2) * x(2) + M(2,3) * x(3)
+  matxvec(3) = M(3,1) * x(1) + M(3,2) * x(2) + M(3,3) * x(3)
+
+end function matxvec
+
+! --------------------------------------------------------------------------------------------
+
+subroutine p_center(phi, k, nor, ds, p1, p_cen)
+  ! Application of the delta center
+  real(wp), intent(inout)         :: p_cen(3)
+  real(wp), intent(in)            :: ds, phi, k(3), nor(3), p1(3)
+  real(wp)                        :: R(3,3) ! Rotation matrix
+
+  p_cen = phi * k
+  call vec2mat(p_cen, R)
+  p_cen = matxvec(R, nor)
+  p_cen = ds * p_cen / norm2(p_cen)
+  p_cen = p1 + p_cen
+
+end subroutine p_center
+
+! --------------------------------------------------------------------------------------------
+
+subroutine p_normal(phi, k, nor, p_nor)
+  ! Application of the delta normal
+  real(wp), intent(inout)         :: p_nor(3)
+  real(wp), intent(in)            :: phi, k(3), nor(3)
+  real(wp)                        :: R(3,3) ! Rotation matrix
+
+  p_nor = phi * k
+  call vec2mat(p_nor, R)
+  p_nor = matxvec(R, nor)
+  p_nor = p_nor / norm2(p_nor)
+
+end subroutine p_normal
+
+! --------------------------------------------------------------------------------------------
+
+pure function comp_omega(v1, p1, v2, p2)
+  ! compute angular velocity of a component section (HP: rigid section)
+  real(wp), dimension(3)                :: comp_omega
+  real(wp), dimension(3), intent(in)    :: v1, p1, v2, p2
+
+  comp_omega = cross(p2 - p1, v2 -v1)
+
+end function comp_omega
+
+! --------------------------------------------------------------------------------------------
+
+pure function comp_alpha(v1, v2, direz)
+  ! compute the angle between 2 vectors
+  real(wp)                              :: comp_alpha
+  real(wp), dimension(3), intent(in)    :: v1, v2, direz
+
+  comp_alpha = acos(dot(v1, v2) / (norm2(v1)*norm2(v2)))
+  if (dot(v1, direz) > dot(v2, direz)) then
+    comp_alpha = - comp_alpha
+  endif
+
+end function comp_alpha
+
+! --------------------------------------------------------------------------------------------
+
+pure function rigid_vel(v1, p1, pp, omega)
+  ! Atto di moto rigido: vp = v0 + omega x(p - p0)
+  ! Velocità del dei pannelli sul profilo
+  real(wp), dimension(3)                :: rigid_vel
+  real(wp), dimension(3), intent(in)    :: v1, p1, pp, omega
+
+  rigid_vel = v1 + cross(omega, pp - p1)
+
+end function rigid_vel
+
+! --------------------------------------------------------------------------------------------
+
 subroutine long_dat_out_aa ( fid , cen, n, vel, area, pres, rho_inf, cen_up, n_up, vel_up, area_up, &
                             cen_low, n_low, vel_low, area_low)
-
   !> Writing the output file for the acoustic analysis
 
-  integer , intent(in) :: fid
-  real(wp), intent(in) :: cen(3), n(3), vel(3), area, pres, rho_inf
-  real(wp), intent(in) :: cen_up(3), n_up(3), vel_up(3), area_up
-  real(wp), intent(in) :: cen_low(3), n_low(3), vel_low(3), area_low
+  integer , intent(in)        :: fid
+  real(wp), intent(in)        :: cen(3), n(3), vel(3), area, pres, rho_inf
+  real(wp), intent(in)        :: cen_up(3), n_up(3), vel_up(3), area_up
+  real(wp), intent(in)        :: cen_low(3), n_low(3), vel_low(3), area_low
 
   write(fid,'(35'//ascii_real//')') cen, n, area, rho_inf, pres, vel*rho_inf, vel, &
                                     cen_up, cen_low, n_up, n_low, area_up, area_low, vel_up, vel_low
@@ -470,14 +663,13 @@ end subroutine long_dat_out_aa
 ! ---------------------------------------------------------------------------------------------
 
 subroutine long_dat_out_aa_header ( fid , num_el, t, p_inf, rho_inf, a_inf, mu_inf, u_inf)
-
   !> Writing the header for the output file for the acoustic analysis
 
-  integer , intent(in) :: fid
-  real(wp), intent(in) :: t
-  real(wp), intent(in) :: p_inf, rho_inf, a_inf, mu_inf
-  real(wp), intent(in) :: u_inf(3)
-  integer,  intent(in) :: num_el
+  integer , intent(in)        :: fid
+  real(wp), intent(in)        :: t
+  real(wp), intent(in)        :: p_inf, rho_inf, a_inf, mu_inf
+  real(wp), intent(in)        :: u_inf(3)
+  integer,  intent(in)        :: num_el
 
   write(fid,'(A)') '# Aeroacoustic Data'
 
