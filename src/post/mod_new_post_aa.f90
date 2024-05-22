@@ -613,10 +613,26 @@ pure function comp_omega(v1, p1, v2, p2)
   ! compute angular velocity of a component section (HP: rigid section)
   real(wp), dimension(3)                :: comp_omega
   real(wp), dimension(3), intent(in)    :: v1, p1, v2, p2
+  real(wp)                              :: D
 
-  comp_omega = cross(p2 - p1, v2 -v1)
+  comp_omega = inv_cross(p2 - p1, v2 -v1)
 
 end function comp_omega
+
+! --------------------------------------------------------------------------------------------
+
+pure function inv_cross(B, C)
+  ! Given vector product C = A x B = cross(A, B)
+  ! inv_cross compute A from known C e B
+  real(wp), dimension(3)                :: inv_cross
+  real(wp), dimension(3), intent(in)    :: B, C
+  real(wp)                              :: D
+
+  inv_cross = cross(B, C)
+  D = norm2(C) / norm2(cross(inv_cross, B))
+  inv_cross = D * inv_cross
+
+end function inv_cross
 
 ! --------------------------------------------------------------------------------------------
 
