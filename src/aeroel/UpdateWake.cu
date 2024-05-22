@@ -70,7 +70,8 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
 
             if (i != k) {
                 // ** update stretch **dot_product+ 1];
-                this_alpha[2] = mag[k] * dir[k * 3 + 2];
+                this_alpha[0] = mag[k] * dir[k * 3];
+                this_alpha[1] = mag[k] * dir[k * 3 + 1];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
                 // dot_prod = dot(dist, alpha_i x alpha_k)
                 cross(alpha, this_alpha, vecprod);
