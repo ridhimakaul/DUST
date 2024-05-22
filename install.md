@@ -101,7 +101,7 @@ in most Linux distributions.
 </details>
 ## CUDA 
   ```bash 
-  nvcc -c -O3 -Xcompiler -fPIC UpdateWake.cu -o UpdateWake.o
+  nvcc -c -O3 -Xcompiler -fPIC -use_fast_math UpdateWake.cu -o UpdateWake.o
   ```
 
   ```bash 

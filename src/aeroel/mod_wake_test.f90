@@ -352,13 +352,13 @@ end subroutine update_wake_CPU
 subroutine update_wake_GPU(wake, octree)
   use iso_c_binding, only: c_double, c_int, c_float
     interface
-    subroutine UpdateWake(cen,  dir, mag, rVortex, vol, stretch, rotu, vels, diff, size_wake, &
-      result_vel,result_rotu,result_streach,result_diff) & 
+    subroutine UpdateWake(cen,  dir, mag, rVortex, vol, size_wake, &
+      result_vel, result_rotu, result_stretch, result_diff) & 
       bind(C, name="UpdateWake")
       use iso_c_binding
-      real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol, stretch, rotu, vels, diff
+      real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol !, stretch, rotu, vels, diff
       integer(c_int), value :: size_wake
-      real(c_float), dimension(size_wake*3), intent(out) :: result_vel,result_rotu,result_streach,result_diff
+      real(c_float), dimension(size_wake*3), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
     end subroutine UpdateWake
   end interface
 
@@ -366,12 +366,12 @@ subroutine update_wake_GPU(wake, octree)
   real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: vol(:)       ! Declare vol
-  real(c_float), allocatable :: stretch_v(:) ! Declare dir as allocatable array for x, y, z
-  real(c_float), allocatable :: rotu_v(:) ! Declare dir as allocatable array for x, y, z
-  real(c_float), allocatable :: vel_v(:) ! Declare dir as allocatable array for x, y, z
-  real(c_float), allocatable :: rVortex(:) ! Declare rVortex as allocatable
-  real(c_float), allocatable :: mag(:)     ! Declare mag as allocatable
-  real(c_float), allocatable :: diff_v(:)     ! Declare diff_v as allocatable
+  !real(c_float), allocatable :: stretch_v(:) ! Declare dir as allocatable array for x, y, z
+  !real(c_float), allocatable :: rotu_v(:)    ! Declare dir as allocatable array for x, y, z
+  !real(c_float), allocatable :: vel_v(:)     ! Declare dir as allocatable array for x, y, z
+  real(c_float), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
+  real(c_float), allocatable :: mag(:)        ! Declare mag as allocatable
+  !real(c_float), allocatable :: diff_v(:)     ! Declare diff_v as allocatable
   real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
@@ -399,18 +399,18 @@ subroutine update_wake_GPU(wake, octree)
   allocate(dir(3*size_wake)); dir = 0.0_wp
   allocate(vol(size_wake));   vol = 0.0_wp
 
-  allocate(diff_v(3*size_wake)); diff_v = 0.0_wp
-  allocate(vel_v(3*size_wake));  vel_v = 0.0_wp
+  !allocate(diff_v(3*size_wake)); diff_v = 0.0_wp
+  !allocate(vel_v(3*size_wake));  vel_v = 0.0_wp
 
-  allocate(stretch_v(size_wake*3)); stretch_v = 0.0_wp
-  allocate(rotu_v(size_wake*3)); rotu_v =0.0_wp
+  !allocate(stretch_v(size_wake*3)); stretch_v = 0.0_wp
+  !allocate(rotu_v(size_wake*3)); rotu_v =0.0_wp
   allocate(rVortex(size_wake)); rVortex = 0.0_wp
   allocate(mag(size_wake)); mag = 0.0_wp
 
-  allocate(result_vel(size_wake*3)); result_vel = 0.0_wp
-  allocate(result_rotu(size_wake*3)); result_rotu = 0.0_wp
+  allocate(result_vel(size_wake*3));     result_vel = 0.0_wp
+  allocate(result_rotu(size_wake*3));    result_rotu = 0.0_wp
   allocate(result_stretch(size_wake*3)); result_stretch = 0.0_wp
-  allocate(result_diff(size_wake*3)); result_diff = 0.0_wp
+  allocate(result_diff(size_wake*3));    result_diff = 0.0_wp
 !!$omp parallel do private(ie, cen, dir, rVortex, mag, vol, vel_v)
   do ie = 1, size_wake
     cen((ie-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1), kind=4)
@@ -420,16 +420,16 @@ subroutine update_wake_GPU(wake, octree)
     dir((ie-1)*3 + 2) = real(wake%part_p(ie)%p%dir(2), kind=4)
     dir((ie-1)*3 + 3) = real(wake%part_p(ie)%p%dir(3), kind=4)
     rVortex(ie)       = real(wake%part_p(ie)%p%r_Vortex, kind=4)
-    mag(ie)           = real(wake%part_p(ie)%p%mag, kind=4)
-    vol(ie)           = real(wake%part_p(ie)%p%vol, kind=4)
+    mag(ie)           = real(wake%part_p(ie)%p%mag,     kind=4)
+    vol(ie)           = real(wake%part_p(ie)%p%vol,     kind=4)
     !vel_v = vel_v + variable_wind(pos, sim_param%time)
   end do
 !!$omp end parallel do
 
-  call UpdateWake(cen, dir, mag, rVortex, vol, stretch_v, rotu_v, vel_v, diff_v, &
+  call UpdateWake(cen, dir, mag, rVortex, vol, &
   size_wake, result_vel, result_rotu, result_stretch, result_diff)
   
-  !!$omp parallel do private(ip, result_vel, result_rotu, result_streach, result_diff)
+!!$omp parallel do private(ip, result_vel, result_rotu, result_stretch, result_diff)
   do ip = 1, wake%n_prt
     if (.not.sim_param%use_fmm) then
           ! AGGIUNGERE LA VELOCITA DEL VENTO !!!
@@ -442,9 +442,9 @@ subroutine update_wake_GPU(wake, octree)
       wake%part_p(ip)%p%vel(2) = result_vel((ip-1)*3 + 2) ! Y component
       wake%part_p(ip)%p%vel(3) = result_vel((ip-1)*3 + 3) ! Z component
       !if (ip .eq. 2) then
-      !write(*,*) 'Velocities: ', ip, wake%part_p(ip)%p%vel(1), & 
-      !                              wake%part_p(ip)%p%vel(2), &
-      !                              wake%part_p(ip)%p%vel(3)
+        !write(*,*) 'Velocities: ', ip, wake%part_p(ip)%p%vel(1), & 
+        !                              wake%part_p(ip)%p%vel(2), &
+        !                              wake%part_p(ip)%p%vel(3)
       !endif
       if(sim_param%use_vs) then 
         wake%part_p(ip)%p%stretch(1) = result_stretch((ip-1)*3 + 1) ! X component
@@ -468,9 +468,9 @@ subroutine update_wake_GPU(wake, octree)
         wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((ip-1)*3 + 2)*2.0_wp*sim_param%nu_inf ! Y component
         wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((ip-1)*3 + 3)*2.0_wp*sim_param%nu_inf ! Z component
       endif 
-      !write(*,*) 'diffusion: ', ip ,  result_diff((ip-1)*3 + 1)*2.0_wp*sim_param%nu_inf, &
-      !                                result_diff((ip-1)*3 + 2)*2.0_wp*sim_param%nu_inf, & 
-      !                                result_diff((ip-1)*3 + 3)*2.0_wp*sim_param%nu_inf
+      !write(*,*) 'diffusion: ', ip ,  result_diff((ip-1)*3 + 1), &
+      !                                result_diff((ip-1)*3 + 2), & 
+      !                                result_diff((ip-1)*3 + 3)
     endif
   end do
 !!$omp end parallel do
@@ -478,14 +478,9 @@ subroutine update_wake_GPU(wake, octree)
 
   deallocate(cen)
   deallocate(dir)
-  deallocate(stretch_v)
-  deallocate(rotu_v)
-  deallocate(vel_v)
   deallocate(rVortex)
-
   deallocate(mag)
   deallocate(vol)
-  deallocate(diff_v)
   deallocate(result_vel)
   deallocate(result_rotu)
   deallocate(result_stretch)

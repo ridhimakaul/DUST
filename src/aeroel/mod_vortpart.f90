@@ -323,7 +323,6 @@ subroutine compute_diffusion_vortpart (this, pos, alpha, r_Vortex_p, volp, diff)
   real(wp)                      :: dist(3), distn
   real(wp), intent(in)          :: volp
   real(wp)                      :: volq
-  logical                       :: condition 
   dist = pos-this%cen
   distn = norm2(dist)
 
@@ -358,7 +357,8 @@ function etaeps(dist, eps) result(eta)
 #endif
 
   eta = eta/(eps**3.0_wp)
-
+  !write(*,*) 'eta', eta
+  !write(*,*) 'eps', eps
 end function etaeps
 !----------------------------------------------------------------------
 subroutine calc_geo_data_vortpart(this, vert)
