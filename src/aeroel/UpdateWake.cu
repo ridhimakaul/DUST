@@ -10,15 +10,14 @@ extern "C" {
 __constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);
 __constant__ float const_105_8pi = 1.0f / (4.0f * M_PI);
 
-__device__ void cross(float* cross_v,  float &a1,  float &a2,  float &a3,  float &b1,  float &b2,  float &b3) {
-    cross_v[0] = a2 * b3 - a3 * b2;
-    cross_v[1] = a3 * b1 - a1 * b3;
-    cross_v[2] = a1 * b2 - a2 * b1;
+__device__ void cross(const float* a, const float* b, float* cross_v) {
+    cross_v[0] = a[1] * b[2] - a[2] * b[1];
+    cross_v[1] = a[2] * b[0] - a[0] * b[2];
+    cross_v[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-
-__device__ float dot_product( float &a1,  float &a2,  float &a3,  float &b1,  float &b2,  float &b3) {
-    return a1 * b1 + a2 * b2 + a3 * b3;
+__device__ void dot_product(const float* a, const float* b, float* prod_v) {
+    prod_v[0] =  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex, float* stretch, float* rotu, float* vels, float* diff, float* vol, int size) {
@@ -36,7 +35,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
         float vecprod_1[3] =  {0.0f, 0.0f, 0.0f};
         float vecprod_2[3] =  {0.0f, 0.0f, 0.0f};
         float eta[3] =        {0.0f, 0.0f, 0.0f};
-        float dot_prod =      0.0f;
+        float dot_prod[1] =      {0.0f};
         float distn =         0.0f;
         float r_squared =     0.0f;
         float r_vort_squared = 0.0f;
@@ -64,27 +63,26 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
             c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
             d = 3.0f*(r_squared + 3.5f*r_vort_squared)/powf(distn, 7.0f); 
             // ** update velocity **
-            cross(cross_v, dist[0], dist[1], dist[2], dir[k * 3], dir[k * 3 + 1], dir[k * 3 + 2]);
+            cross(dist, &dir[k * 3], cross_v);
             atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]) * const_one_4pi);
             atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]) * const_one_4pi);
             atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]) * const_one_4pi);
 
             if (i != k) {
-                // ** update stretch **
-                this_alpha[0] = mag[k] * dir[k * 3];
-                this_alpha[1] = mag[k] * dir[k * 3 + 1];
+                // ** update stretch **dot_product+ 1];
+                this_alpha[2] = mag[k] * dir[k * 3 + 2];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
                 // dot_prod = dot(dist, alpha_i x alpha_k)
-                cross(vecprod, alpha[0], alpha[1], alpha[2], this_alpha[0], this_alpha[1], this_alpha[2]);
-                dot_prod = dot_product(dist[0], dist[1], dist[2], vecprod[0], vecprod[1], vecprod[2]);
+                cross(alpha, this_alpha, vecprod);
+                dot_product(dist, vecprod, dot_prod);
 
-                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod) * const_one_4pi);
-                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod) * const_one_4pi);
-                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod) * const_one_4pi);
+                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod[0]) * const_one_4pi);
+                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi);
+                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi);
 
-                cross(vecprod_1, dist[0], dist[1], dist[2], this_alpha[0], this_alpha[1], this_alpha[2]);
-                cross(vecprod_2, dist[0], dist[1], dist[2], vecprod_1[0], vecprod_1[1], vecprod_1[2]);
                 // ** update rotu **
+                cross(dist, this_alpha, vecprod_1);
+                cross(dist,vecprod_1,vecprod_2);
                 atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * const_one_4pi);
                 atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * const_one_4pi);
                 atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
