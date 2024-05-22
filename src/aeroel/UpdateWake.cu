@@ -7,6 +7,8 @@ extern "C" {
                     float* result_vel, float* result_rotu, float* result_stretch, float* result_diff);
 }
 
+__constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);
+__constant__ float const_105_8pi = 1.0f / (4.0f * M_PI);
 
 __device__ void cross(float* cross_v,  float &a1,  float &a2,  float &a3,  float &b1,  float &b2,  float &b3) {
     cross_v[0] = a2 * b3 - a3 * b2;
@@ -22,7 +24,6 @@ __device__ float dot_product( float &a1,  float &a2,  float &a3,  float &b1,  fl
 __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex, float* stretch, float* rotu, float* vels, float* diff, float* vol, int size) {
     
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-    float constant = 1.0f / (4.0f * M_PI);
 
     if (i < size) {
         float pos[3] = {cen[i * 3], cen[i * 3 + 1], cen[i * 3 + 2]};
@@ -64,9 +65,9 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
             d = 3.0f*(r_squared + 3.5f*r_vort_squared)/powf(distn, 7.0f); 
             // ** update velocity **
             cross(cross_v, dist[0], dist[1], dist[2], dir[k * 3], dir[k * 3 + 1], dir[k * 3 + 2]);
-            atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]) * constant);
-            atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]) * constant);
-            atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]) * constant);
+            atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]) * const_one_4pi);
+            atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]) * const_one_4pi);
+            atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]) * const_one_4pi);
 
             if (i != k) {
                 // ** update stretch **
@@ -77,20 +78,20 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 cross(vecprod, alpha[0], alpha[1], alpha[2], this_alpha[0], this_alpha[1], this_alpha[2]);
                 dot_prod = dot_product(dist[0], dist[1], dist[2], vecprod[0], vecprod[1], vecprod[2]);
 
-                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod) * constant);
-                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod) * constant);
-                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod) * constant);
+                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod) * const_one_4pi);
+                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod) * const_one_4pi);
+                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod) * const_one_4pi);
 
                 cross(vecprod_1, dist[0], dist[1], dist[2], this_alpha[0], this_alpha[1], this_alpha[2]);
                 cross(vecprod_2, dist[0], dist[1], dist[2], vecprod_1[0], vecprod_1[1], vecprod_1[2]);
                 // ** update rotu **
-                atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * constant);
-                atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * constant);
-                atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * constant);
+                atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * const_one_4pi);
+                atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * const_one_4pi);
+                atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
 
-                eta[0] = ((105.0f / (8.0f * M_PI))/(powf(powf((dist[0]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
-                eta[1] = ((105.0f / (8.0f * M_PI))/(powf(powf((dist[1]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
-                eta[2] = ((105.0f / (8.0f * M_PI))/(powf(powf((dist[2]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
+                eta[0] = (const_105_8pi/(powf(powf((dist[0]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
+                eta[1] = (const_105_8pi/(powf(powf((dist[1]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
+                eta[2] = (const_105_8pi/(powf(powf((dist[2]/rVortex[k]), 2) + 1.0f, 4.5f)))/powf(rVortex[k], 3);
                 // ** diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet) 
                 atomicAdd(&diff[i * 3],     1.0f / r_vort_squared * (vol[k] * this_alpha[0] - vol[i] * alpha[0]) * eta[0]);
                 atomicAdd(&diff[i * 3 + 1], 1.0f / r_vort_squared * (vol[k] * this_alpha[1] - vol[i] * alpha[1]) * eta[1]);
