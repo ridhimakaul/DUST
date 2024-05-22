@@ -656,6 +656,7 @@ subroutine create_param_post(prms, sbprms, bxprms)
   call sbprms%CreateStringOption('file','File containing the coordinates of the probes',&
                                 multiple=.true.)
   ! flow field output --------
+  call sbprms%CreateLogicalOption('gpu', 'Use GPU for the computation of the flow field','F') 
   call sbprms%CreateIntArrayOption( 'n_xyz','number of points per coordinate',&
                                 multiple=.true.)
   call sbprms%CreateRealArrayOption('min_xyz','lower bounds of the box',&

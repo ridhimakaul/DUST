@@ -155,6 +155,7 @@ data_basename = getstr(prms,'data_basename')
 sim_param%RankineRad = getreal(prms, 'rankine_rad')
 sim_param%VortexRad = getreal(prms, 'vortex_rad')
 sim_param%CutoffRad  = getreal(prms, 'cutoff_rad')
+sim_param%use_gpu   = getlogical(prms, 'use_gpu') 
 
 
 n_analyses = countoption(prms,'analysis')

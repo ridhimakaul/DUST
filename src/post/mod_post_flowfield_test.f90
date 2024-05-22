@@ -93,12 +93,13 @@ use mod_aeroel, only: &
   c_elem, c_vort_elem,  &
   t_elem_p, t_vort_elem_p 
 
+use iso_c_binding, only: c_double, c_int, c_float
 
 implicit none
 
-public :: post_flowfield
+public  :: post_flowfield
 
-private
+private :: compute_fields_CPU, compute_fields_GPU 
 
 character(len=*), parameter :: this_mod_name = 'mod_post_flowfield_test'
 character(len=max_char_len) :: msg
@@ -192,7 +193,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
       end select
     end do
   end if
- 
+
 
   ! Read box dimensions ...
   nxyz   = getintarray( sbprms,'n_xyz'  ,3)
@@ -297,39 +298,12 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
     call read_hdf5(t,'time',floc)
     call close_hdf5_file(floc)
     
-  !> Compute fields to be plotted +++++++++++++++++++++++++++++
-!$omp parallel do collapse(3) private(iz,iy,ix,vel_probe, pres_probe, vort_probe, &
-                                      !$omp ic, ie, v, ipp, pot_probe, pot_probe_old, phi)
-    ! Loop over the nodes of the box
-    do iz = 1 , size(zbox)  ! z-coord
-      do iy = 1 , size(ybox)  ! y-coord
-        do ix = 1 , size(xbox)  ! x-coord
-
-          ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
-
-          if ( probe_vel .or. probe_p ) then
-
-            ! Compute velocity
-            vel_probe = 0.0_wp ; pres_probe = 0.0_wp ; vort_probe = 0.0_wp ; pot_probe = 0.0_wp; pot_probe_old = 0.0_wp
-           
-            !> wake
-            do ie = 1, size(wake%wake_parts)
-              call wake%wake_parts(ie)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
-              vel_probe = vel_probe + v
-            enddo
-
-            !> + u_inf
-            vel_probe = vel_probe*one_4pi + variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
-          end if
-
-          if ( probe_vel ) then
-            vars(1:3,ipp) = vel_probe
-          end if
-        end do  ! x-coord
-      end do  ! y-coord
-    end do  ! z-coord
-!$omp end parallel do
-
+    !> Compute fields to be plotted +++++++++++++++++++++++++++++
+    if (sim_param%use_gpu) then
+      call compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
+    else
+      call compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
+    endif
     !> Output or average +++++++++++++++++++++++++++++++++++++++++++++++++
     if (average) then
       ave_vars = ave_vars*(real(itave-1,wp)/real(itave,wp)) + &
@@ -428,6 +402,143 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   call printout(trim(msg))
 
 end subroutine post_flowfield
+
+subroutine compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
+  type(t_wake), intent(in) :: wake
+  real(wp), dimension(:), intent(in) :: xbox, ybox, zbox
+  real(wp), intent(in) :: t
+  logical, intent(in) :: probe_vel, probe_p
+  real(wp), dimension(:, :), intent(out) :: vars
+
+  integer :: iz, iy, ix, ipp, ie
+  real(wp) :: vel_probe(3), pres_probe, vort_probe, pot_probe, pot_probe_old, v(3), phi
+  integer :: ic
+
+  !> Compute fields to be plotted +++++++++++++++++++++++++++++
+!$omp parallel do collapse(3) private(iz,iy,ix, vel_probe, pres_probe, vort_probe, &
+                                        !$omp ic, ie, v, ipp, pot_probe, pot_probe_old, phi)
+      ! Loop over the nodes of the box
+      do iz = 1 , size(zbox)  ! z-coord
+        do iy = 1 , size(ybox)  ! y-coord
+          do ix = 1 , size(xbox)  ! x-coord
+
+            ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+
+            if ( probe_vel .or. probe_p ) then
+
+              ! Compute velocity
+              vel_probe = 0.0_wp; 
+              pres_probe = 0.0_wp; 
+              vort_probe = 0.0_wp; 
+              pot_probe = 0.0_wp; 
+              pot_probe_old = 0.0_wp; 
+
+              !> wake
+              do ie = 1, size(wake%wake_parts)
+                call wake%wake_parts(ie)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
+                vel_probe = vel_probe + v
+              enddo
+
+              !> + u_inf
+              vel_probe = vel_probe*one_4pi + variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
+            end if
+
+            if ( probe_vel ) then
+              vars(1:3,ipp) = vel_probe
+            end if
+          end do  ! x-coord
+        end do  ! y-coord
+      end do  ! z-coord
+!$omp end parallel do
+end subroutine compute_fields_CPU
+
+subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars) 
+  use iso_c_binding, only: c_double, c_int, c_float
+    interface
+    subroutine flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) & 
+      bind(C, name="flowfield_test_gpu")
+      use iso_c_binding
+      real(c_float), dimension(*), intent(in)            :: cen, box_pos, dir, mag, rVortex 
+      integer(c_int), value                              :: size_part, size_box
+      real(c_float), dimension(size_box*3), intent(out)  :: result_vel
+    end subroutine flowfield_test_gpu
+  end interface
+
+  integer(c_int) :: size_part, size_box 
+  real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
+  real(c_float), allocatable :: box_pos(:)   ! Declare box_pos as allocatable array for x, y, z
+  real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
+  real(c_float), allocatable :: vol(:)       ! Declare vol
+  real(c_float), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
+  real(c_float), allocatable :: mag(:)        ! Declare mag as allocatable
+  real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array 
+
+  type(t_wake), intent(in)               :: wake
+  real(wp), dimension(:), intent(in)     :: xbox, ybox, zbox
+  real(wp), intent(in)                   :: t
+  logical, intent(in)                    :: probe_vel, probe_p
+  real(wp), dimension(:, :), intent(out) :: vars
+
+  integer  :: iz, iy, ix, ipp, ie
+  real(wp) :: vel_probe(3), v(3), phi
+  integer :: ic  
+
+  size_part = size(wake%wake_parts)
+  size_box = size(xbox)*size(ybox)*size(zbox)  
+  
+  ! Allocate the arrays 
+  allocate(cen(3*size_part));        cen = 0.0_wp
+  allocate(dir(3*size_part));        dir = 0.0_wp
+  allocate(mag(size_part));          mag = 0.0_wp
+  allocate(rVortex(size_part));      rVortex = 0.0_wp 
+  allocate(box_pos(3*size_box));     box_pos = 0.0_wp 
+  allocate(result_vel(3*size_box));  result_vel = 0.0_wp 
+  
+  ! Fill the arrays
+  do ie = 1, size_part
+    cen((ie-1)*3 + 1) = wake%wake_parts(ie)%cen(1)
+    cen((ie-1)*3 + 2) = wake%wake_parts(ie)%cen(2)
+    cen((ie-1)*3 + 3) = wake%wake_parts(ie)%cen(3)
+    dir((ie-1)*3 + 1) = wake%wake_parts(ie)%dir(1)
+    dir((ie-1)*3 + 2) = wake%wake_parts(ie)%dir(2)
+    dir((ie-1)*3 + 3) = wake%wake_parts(ie)%dir(3)
+    mag(ie)           = wake%wake_parts(ie)%mag
+    rVortex(ie)       = wake%wake_parts(ie)%r_Vortex
+  end do 
+
+  ! Fill the box_pos array
+  do iz = 1, size(zbox)  ! z-coord
+    do iy = 1, size(ybox)  ! y-coord
+      do ix = 1, size(xbox)  ! x-coord
+        ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+        box_pos((ipp-1)*3 + 1) = xbox(ix)
+        box_pos((ipp-1)*3 + 2) = ybox(iy)
+        box_pos((ipp-1)*3 + 3) = zbox(iz)
+      end do
+    end do
+  end do
+
+  ! Call the GPU function
+  call flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) 
+
+  ! Fill the vars array
+  do iz = 1, size(zbox)  ! z-coord
+    do iy = 1, size(ybox)  ! y-coord
+      do ix = 1, size(xbox)  ! x-coord
+        ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+        vars(1,ipp) = result_vel((ipp-1)*3 + 1)
+        vars(2,ipp) = result_vel((ipp-1)*3 + 2)
+        vars(3,ipp) = result_vel((ipp-1)*3 + 3)
+        vars(:,ipp) = vars(:, ipp) + variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
+      end do
+    end do
+  end do 
+  
+  ! Deallocate the arrays
+  deallocate(cen, dir, mag, rVortex, box_pos, result_vel) 
+
+end subroutine compute_fields_GPU 
+
 
 ! ----------------------------------------------------------------------
 

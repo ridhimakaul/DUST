@@ -356,7 +356,7 @@ subroutine update_wake_GPU(wake, octree)
       result_vel, result_rotu, result_stretch, result_diff) & 
       bind(C, name="UpdateWake")
       use iso_c_binding
-      real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol !, stretch, rotu, vels, diff
+      real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol
       integer(c_int), value :: size_wake
       real(c_float), dimension(size_wake*3), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
     end subroutine UpdateWake
@@ -366,12 +366,8 @@ subroutine update_wake_GPU(wake, octree)
   real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: vol(:)       ! Declare vol
-  !real(c_float), allocatable :: stretch_v(:) ! Declare dir as allocatable array for x, y, z
-  !real(c_float), allocatable :: rotu_v(:)    ! Declare dir as allocatable array for x, y, z
-  !real(c_float), allocatable :: vel_v(:)     ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
   real(c_float), allocatable :: mag(:)        ! Declare mag as allocatable
-  !real(c_float), allocatable :: diff_v(:)     ! Declare diff_v as allocatable
   real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
@@ -395,22 +391,17 @@ subroutine update_wake_GPU(wake, octree)
   size_wake = wake%n_prt
 
   ! Allocate memory for cen and dir arrays
-  allocate(cen(3*size_wake)); cen = 0.0_wp      
-  allocate(dir(3*size_wake)); dir = 0.0_wp
-  allocate(vol(size_wake));   vol = 0.0_wp
-
-  !allocate(diff_v(3*size_wake)); diff_v = 0.0_wp
-  !allocate(vel_v(3*size_wake));  vel_v = 0.0_wp
-
-  !allocate(stretch_v(size_wake*3)); stretch_v = 0.0_wp
-  !allocate(rotu_v(size_wake*3)); rotu_v =0.0_wp
+  allocate(cen(3*size_wake));   cen = 0.0_wp      
+  allocate(dir(3*size_wake));   dir = 0.0_wp
+  allocate(mag(size_wake));     mag = 0.0_wp
+  allocate(vol(size_wake));     vol = 0.0_wp
   allocate(rVortex(size_wake)); rVortex = 0.0_wp
-  allocate(mag(size_wake)); mag = 0.0_wp
-
+  
   allocate(result_vel(size_wake*3));     result_vel = 0.0_wp
   allocate(result_rotu(size_wake*3));    result_rotu = 0.0_wp
   allocate(result_stretch(size_wake*3)); result_stretch = 0.0_wp
-  allocate(result_diff(size_wake*3));    result_diff = 0.0_wp
+  allocate(result_diff(size_wake*3));    result_diff = 0.0_wp 
+
 !!$omp parallel do private(ie, cen, dir, rVortex, mag, vol, vel_v)
   do ie = 1, size_wake
     cen((ie-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1), kind=4)
@@ -475,7 +466,7 @@ subroutine update_wake_GPU(wake, octree)
   end do
 !!$omp end parallel do
 
-
+  !> Deallocate memory 
   deallocate(cen)
   deallocate(dir)
   deallocate(rVortex)
@@ -485,9 +476,6 @@ subroutine update_wake_GPU(wake, octree)
   deallocate(result_rotu)
   deallocate(result_stretch)
   deallocate(result_diff)
-
-  
-
 
 end subroutine update_wake_GPU
 

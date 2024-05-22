@@ -357,8 +357,7 @@ function etaeps(dist, eps) result(eta)
 #endif
 
   eta = eta/(eps**3.0_wp)
-  !write(*,*) 'eta', eta
-  !write(*,*) 'eps', eps
+
 end function etaeps
 !----------------------------------------------------------------------
 subroutine calc_geo_data_vortpart(this, vert)

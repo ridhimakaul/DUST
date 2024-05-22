@@ -199,7 +199,8 @@ ENDIF()
 
 #create a library
 add_library(dustlibF90 OBJECT ${sources})
-add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/aeroel/UpdateWake.o)
+add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/aeroel/UpdateWake.o
+                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/post/flowfield_test_gpu.o)
 target_link_libraries(dustlib PRIVATE cudart)
 
 #add executables to be compiled
@@ -221,7 +222,7 @@ target_link_libraries(dust_test dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
 add_dependencies(dust_post_test dustlib)
-target_link_libraries(dust_post_test dustlib ${linkedlibs})
+target_link_libraries(dust_post_test dustlib ${linkedlibs} stdc++)
 
 # only for testing pipline! 
 install(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)

@@ -20,12 +20,6 @@ __device__ void dot_product(const float* a, const float* b, float* prod_v) {
     prod_v[0] =  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-__device__ void etaeps(const float* distn, const float* eps, float* eta) {
-
-    
-}
-
-
 __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex, float* stretch, float* rotu, float* vels, float* diff, float* vol, int size) {
     
     int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -79,6 +73,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 this_alpha[0] = mag[k] * dir[k * 3];
                 this_alpha[1] = mag[k] * dir[k * 3 + 1];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
+                
                 // dot_prod = dot(dist, alpha_i x alpha_k)
                 cross(alpha, this_alpha, vecprod);
                 dot_product(dist, vecprod, dot_prod);
@@ -95,12 +90,8 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
 
                 //diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)
-
                 eta = const_105_8pi / (powf(powf((distn / rVortex[k]), 2) + 1.0f, 4.5f));
                 eta = eta / powf(rVortex[k], 3);
-                //printf("i = %d\n", i);
-                //printf("k = %d\n", k);
-                //printf("eta = %f\n", eta);  
                 //check volumes 
                 atomicAdd(&diff[i * 3],     1.0f / r_vort_squared * (vol[i] * this_alpha[0] - vol[k] * alpha[0]) * eta);
                 atomicAdd(&diff[i * 3 + 1], 1.0f / r_vort_squared * (vol[i] * this_alpha[1] - vol[k] * alpha[1]) * eta);
@@ -113,9 +104,9 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
 
 void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
                 float* result_vel,float* result_rotu,float* result_streach,float* result_diff){
-                //float3 *v_r[],float *stretch_r[], float *rotu_r[]) {
-
+                
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
+    
     //allocate memory on the device (GPU)
     cudaMalloc(&d_cen,     sizeof(float) * 3 * size);
     cudaMalloc(&d_dir,     sizeof(float) * 3 * size);
@@ -146,6 +137,7 @@ void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vo
     cudaMemcpy(d_rVortex, rVortex, sizeof(float) * size, cudaMemcpyHostToDevice);
     cudaMemcpy(d_vol, vol,         sizeof(float) * size, cudaMemcpyHostToDevice);
      // define the number of threads and blocks
+    
     int threadsPerBlock = 256;
     int blocksPerGrid = (size + threadsPerBlock - 1) / threadsPerBlock;
     // call the kernel
