@@ -158,7 +158,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
 
   integer                                                  :: ip , ipp, ic , ie , i1 , it, itave, nelems_comp
   
-  logical                                                  :: ex
+  logical                                                  :: ex, use_gpu
   real(wp)                                                 :: dummy 
 
   character(len=max_char_len)                              :: str_a, var_name
@@ -168,11 +168,12 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   write(msg,'(A,I0,A)') nl//'++++++++++ Analysis: ',ia,' flowfield'//nl
   call printout(trim(msg))
 
-
+  use_gpu    = getlogical(sbprms, 'gpu')
+  
   ! Read variables to save : velocity | pressure | vorticity
   probe_vel = .false. ; probe_p = .false. ; probe_vort = .false. ; probe_cp = .false.
   n_vars = countoption(sbprms,'variable')
-
+  
   if ( n_vars .eq. 0 ) then ! default: velocity | pressure | vorticity
     probe_vel = .true. ; probe_p = .true. ; probe_vort = .true.
   else
@@ -199,7 +200,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   nxyz   = getintarray( sbprms,'n_xyz'  ,3)
   minxyz = getrealarray(sbprms,'min_xyz',3)
   maxxyz = getrealarray(sbprms,'max_xyz',3)
-
+    
   ! ... allocate 'box' and deal with inconsistent input
   if ( nxyz(1) .gt. 1 ) then ! x-coord
     allocate( xbox(nxyz(1)) )
@@ -295,13 +296,15 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
 
     ! Load the wake -----------------------------
     call load_wake_post(floc, wake)
-    call read_hdf5(t,'time',floc)
+    call read_hdf5(t, 'time',floc)
     call close_hdf5_file(floc)
     
     !> Compute fields to be plotted +++++++++++++++++++++++++++++
-    if (sim_param%use_gpu) then
+    if (use_gpu) then
+      write(*,*) 'Using GPU'
       call compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     else
+      write(*,*) 'Using CPU'
       call compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     endif
     !> Output or average +++++++++++++++++++++++++++++++++++++++++++++++++
@@ -493,7 +496,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
   allocate(rVortex(size_part));      rVortex = 0.0_wp 
   allocate(box_pos(3*size_box));     box_pos = 0.0_wp 
   allocate(result_vel(3*size_box));  result_vel = 0.0_wp 
-  
+  write(*,*) 'size_part: ', size_part 
   ! Fill the arrays
   do ie = 1, size_part
     cen((ie-1)*3 + 1) = wake%wake_parts(ie)%cen(1)

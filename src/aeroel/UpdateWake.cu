@@ -73,7 +73,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 this_alpha[0] = mag[k] * dir[k * 3];
                 this_alpha[1] = mag[k] * dir[k * 3 + 1];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
-                
+
                 // dot_prod = dot(dist, alpha_i x alpha_k)
                 cross(alpha, this_alpha, vecprod);
                 dot_product(dist, vecprod, dot_prod);
@@ -103,7 +103,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
 
 
 void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
-                float* result_vel,float* result_rotu,float* result_streach,float* result_diff){
+                float* result_vel,float* result_rotu,float* result_stretch,float* result_diff){
                 
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
     
@@ -114,47 +114,31 @@ void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vo
     cudaMalloc(&d_rotu,    sizeof(float) * 3 * size);
     cudaMalloc(&d_vels,    sizeof(float) * 3 * size);
     cudaMalloc(&d_diff,    sizeof(float) * 3 * size);
-    cudaMalloc(&d_mag,     sizeof(float) * size);
-    cudaMalloc(&d_rVortex, sizeof(float) * size);
-    cudaMalloc(&d_vol,     sizeof(float) * size);
-
-    // debug print (check the data on the host side transfered from fortran)
-    /*std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
-    std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
-    std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
-    std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
-    std::cout << "vol[" << 1 << "] = " << vol[0] << std::endl; 
-    std::cout << "size = " << size << std::endl;*/
+    cudaMalloc(&d_mag,     sizeof(float) * 1 * size);
+    cudaMalloc(&d_rVortex, sizeof(float) * 1 * size);
+    cudaMalloc(&d_vol,     sizeof(float) * 1 * size);
 
     // copy the data from the host to the device (input)
-    cudaMemcpy(d_cen, cen,         sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_dir, dir,         sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_stretch, d_stretch, sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_rotu, d_rotu,       sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_vels, d_vels,       sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_diff, d_diff,       sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_mag, mag,         sizeof(float) * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_rVortex, rVortex, sizeof(float) * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_vol, vol,         sizeof(float) * size, cudaMemcpyHostToDevice);
-     // define the number of threads and blocks
+    cudaMemcpy(d_cen, cen,           sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_dir, dir,           sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_mag, mag,           sizeof(float) * 1 * size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_rVortex, rVortex,   sizeof(float) * 1 * size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_vol, vol,           sizeof(float) * 1 * size, cudaMemcpyHostToDevice);
     
+    // define the number of threads and blocks
     int threadsPerBlock = 256;
     int blocksPerGrid = (size + threadsPerBlock - 1) / threadsPerBlock;
+    
     // call the kernel
-    ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>(d_cen, d_dir, d_mag, d_rVortex, d_stretch, d_rotu, d_vels, d_diff, d_vol, size);
+    ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>(d_cen, d_dir, d_mag, d_rVortex, 
+                                                    d_stretch, d_rotu, d_vels, d_diff, d_vol, size);
 
     // copy the result back to the host (CPU)
-    cudaMemcpy(result_vel, d_vels, sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_rotu, d_rotu, sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_streach, d_stretch, sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_diff, d_diff, sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_vel, d_vels,        sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_rotu, d_rotu,       sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_stretch, d_stretch, sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_diff, d_diff,       sizeof(float) * 3 * size, cudaMemcpyDeviceToHost);
 
-    // debug print (check the data on the host side transfered from fortran) still not working 
-    /*std::cout << "h_vels[" << 1 << "] x = " << result_vel[0]         <<" y : " << result_vel[1]    <<" z: " << result_vel[2] << std::endl;
-    std::cout << "h_stretch[" << 1 << "] x = " << result_streach[0]  <<" y : " << result_streach[1]  <<" z: " <<   result_streach[2] << std::endl;
-    std::cout << "h_rotu[" << 1 << "] x = " << result_rotu[0]        <<" y : " << result_rotu[1]   <<" z: " <<  result_rotu[2] << std::endl;
-    std::cout << "h_diff[" << 1 << "] x = " << result_diff[0]        <<" y : " << result_diff[1] <<" z: " <<  result_diff[2] << std::endl;*/
-    
     // cleanup memory
     cudaFree(d_cen);
     cudaFree(d_dir);

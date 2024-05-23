@@ -274,7 +274,7 @@ do while ( ( it .lt. nstep ) )
 
     !> debug message
     if(sim_param%debug_level .ge. 1) then
-      write(message,'(A,F9.3,A)') 'Updated wake in: ' , t1 - t0,' s.'
+      write(message,'(A,F19.8,A)') 'Updated wake in: ' , t1 - t0,' s.'
       call printout(message)
     endif
 

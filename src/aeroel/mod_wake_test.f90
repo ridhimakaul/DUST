@@ -258,7 +258,7 @@ subroutine update_wake_CPU(wake, octree)
   !==>    Particles: evolve the position in time
 
   !calculate the velocities at the points
-!!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
+!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
   do ip = 1, wake%n_prt
     wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
     wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
@@ -319,7 +319,7 @@ subroutine update_wake_CPU(wake, octree)
                 1.05_wp*max( wake%part_p(ip)%p%mag, wake%part_p(iq)%p%mag)) then
                 diff = diff + 2.0_wp*df*sim_param%nu_inf    ! 21/12/2023 Added factor 2 (see Winckelmans)
             else
-                write(*,*) 'Unphysical diffusion'
+               ! write(*,*) 'Unphysical diffusion'
             endif
           endif
 
@@ -329,7 +329,7 @@ subroutine update_wake_CPU(wake, octree)
       endif !use_vd
     end if ! not use_fmm
   enddo
-!!$omp end parallel do
+!$omp end parallel do
 
   if (sim_param%use_fmm) then
     t0 = dust_time()
@@ -380,7 +380,7 @@ subroutine update_wake_GPU(wake, octree)
   real(wp)                            :: pos_p(3), vel_p(3)
   real(wp)                            :: str(3), stretch(3)
   real(wp)                            :: ru(3), rotu(3)
-  real(wp)                            :: df(3), diff(3)
+  real(wp)                            :: df(3), diff(3), two_nu_inf
   real(wp)                            :: hcas_vel(3)
   real(wp), allocatable               :: point_old(:,:,:)
   real(wp), allocatable               :: points(:,:,:)
@@ -389,6 +389,7 @@ subroutine update_wake_GPU(wake, octree)
   character(len=*), parameter         :: this_sub_name='update_wake_GPU'
 
   size_wake = wake%n_prt
+  two_nu_inf = 2.0_wp*sim_param%nu_inf 
 
   ! Allocate memory for cen and dir arrays
   allocate(cen(3*size_wake));   cen = 0.0_wp      
@@ -401,8 +402,8 @@ subroutine update_wake_GPU(wake, octree)
   allocate(result_rotu(size_wake*3));    result_rotu = 0.0_wp
   allocate(result_stretch(size_wake*3)); result_stretch = 0.0_wp
   allocate(result_diff(size_wake*3));    result_diff = 0.0_wp 
-
-!!$omp parallel do private(ie, cen, dir, rVortex, mag, vol, vel_v)
+  
+  !> Unpack the wake data into the arrays
   do ie = 1, size_wake
     cen((ie-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1), kind=4)
     cen((ie-1)*3 + 2) = real(wake%part_p(ie)%p%cen(2), kind=4)
@@ -413,17 +414,16 @@ subroutine update_wake_GPU(wake, octree)
     rVortex(ie)       = real(wake%part_p(ie)%p%r_Vortex, kind=4)
     mag(ie)           = real(wake%part_p(ie)%p%mag,     kind=4)
     vol(ie)           = real(wake%part_p(ie)%p%vol,     kind=4)
-    !vel_v = vel_v + variable_wind(pos, sim_param%time)
   end do
-!!$omp end parallel do
-
-  call UpdateWake(cen, dir, mag, rVortex, vol, &
-  size_wake, result_vel, result_rotu, result_stretch, result_diff)
   
-!!$omp parallel do private(ip, result_vel, result_rotu, result_stretch, result_diff)
-  do ip = 1, wake%n_prt
+  !> Call external function to update the wake (C-CUDA GPU kernel)
+  call UpdateWake(cen, dir, mag, rVortex, vol, size_wake, &
+                  result_vel, result_rotu, result_stretch, result_diff)
+  
+  !> Update the wake data with the results from the GPU kernel
+  do ip = 1, size_wake
     if (.not.sim_param%use_fmm) then
-          ! AGGIUNGERE LA VELOCITA DEL VENTO !!!
+
       wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
       wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
       wake%part_p(ip)%p%stretch = 0.0_wp
@@ -432,50 +432,31 @@ subroutine update_wake_GPU(wake, octree)
       wake%part_p(ip)%p%vel(1) = result_vel((ip-1)*3 + 1) ! X component
       wake%part_p(ip)%p%vel(2) = result_vel((ip-1)*3 + 2) ! Y component
       wake%part_p(ip)%p%vel(3) = result_vel((ip-1)*3 + 3) ! Z component
-      !if (ip .eq. 2) then
-        !write(*,*) 'Velocities: ', ip, wake%part_p(ip)%p%vel(1), & 
-        !                              wake%part_p(ip)%p%vel(2), &
-        !                              wake%part_p(ip)%p%vel(3)
-      !endif
+      
       if(sim_param%use_vs) then 
         wake%part_p(ip)%p%stretch(1) = result_stretch((ip-1)*3 + 1) ! X component
         wake%part_p(ip)%p%stretch(2) = result_stretch((ip-1)*3 + 2) ! Y component
         wake%part_p(ip)%p%stretch(3) = result_stretch((ip-1)*3 + 3) ! Z component
         wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated 
       endif 
-      !write(*,*) 'stretch_alone: ', ip , wake%part_p(ip)%p%stretch_alone(1), &
-      !                                  wake%part_p(ip)%p%stretch_alone(2), & 
-      !                                  wake%part_p(ip)%p%stretch_alone(3)
+      
       if (sim_param%use_divfilt) then 
         wake%part_p(ip)%p%rotu(1) = result_rotu((ip-1)*3 + 1) ! X component
         wake%part_p(ip)%p%rotu(2) = result_rotu((ip-1)*3 + 2) ! Y component
         wake%part_p(ip)%p%rotu(3) = result_rotu((ip-1)*3 + 3) ! Z component
       endif 
-      !write(*,*) 'rotu: ', ip , wake%part_p(ip)%p%rotu(1), &
-      !                          wake%part_p(ip)%p%rotu(2), & 
-      !                          wake%part_p(ip)%p%rotu(3)
+      
       if(sim_param%use_vd) then 
-        wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + result_diff((ip-1)*3 + 1)*2.0_wp*sim_param%nu_inf ! X component (check!!!!)
-        wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((ip-1)*3 + 2)*2.0_wp*sim_param%nu_inf ! Y component
-        wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((ip-1)*3 + 3)*2.0_wp*sim_param%nu_inf ! Z component
+        wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + result_diff((ip-1)*3 + 1)*two_nu_inf 
+        wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((ip-1)*3 + 2)*two_nu_inf 
+        wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((ip-1)*3 + 3)*two_nu_inf 
       endif 
-      !write(*,*) 'diffusion: ', ip ,  result_diff((ip-1)*3 + 1), &
-      !                                result_diff((ip-1)*3 + 2), & 
-      !                                result_diff((ip-1)*3 + 3)
     endif
   end do
-!!$omp end parallel do
 
   !> Deallocate memory 
-  deallocate(cen)
-  deallocate(dir)
-  deallocate(rVortex)
-  deallocate(mag)
-  deallocate(vol)
-  deallocate(result_vel)
-  deallocate(result_rotu)
-  deallocate(result_stretch)
-  deallocate(result_diff)
+  deallocate(cen, dir, mag, rVortex, vol)
+  deallocate(result_vel, result_rotu, result_stretch, result_diff)
 
 end subroutine update_wake_GPU
 
