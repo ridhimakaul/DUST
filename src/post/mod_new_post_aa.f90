@@ -121,11 +121,10 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   type(t_geo_component), allocatable  :: p_comps(:)
   real(wp), allocatable               :: p_points(:,:)
   integer, allocatable :: vl_ind(:)
-  real(wp), allocatable               :: dan_up(:,:), dan_l(:,:)
-  real(wp), allocatable               :: dscen_up(:,:), dscen_l(:,:)
-  real(wp), allocatable               :: dacen_up(:,:), dacen_l(:,:)
   real(wp), allocatable               :: ar_up(:,:), ar_l(:,:) 
   real(wp)                            :: pi = 3.14159265359
+  real(wp), allocatable               :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
+  real(wp), allocatable               :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
 
   !   -----------
 
@@ -191,8 +190,9 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
       ! Update points of p_components elements to first time step
       call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
       ! Compute the deltas for application
-      call compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
-                        & dan_l, ar_up, ar_l)
+      !call compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
+      !                  & dan_l, ar_up, ar_l)
+      call compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
 
     end if
 
@@ -238,7 +238,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
         else ! At least one vl element present
           ! writing data output
           call write_long_aa_output (fid_out, comp, vl_ind, rho_inf, i_comp, &
-                        & dscen_up, dacen_up, dscen_l, dacen_l, dan_up, dan_l, ar_up, ar_l)
+                        & pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
         endif
       end associate
     enddo
@@ -402,35 +402,33 @@ end subroutine update_post_aa_geo
 
 ! --------------------------------------------------------------------------------------------
 
-subroutine compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
-                        & dan_l, ar_up, ar_l)
+!subroutine compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
+!                        & dan_l, ar_up, ar_l)
+subroutine compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
   ! Subroutine that compute the deltas necessary for the reconstruction on the profile
 
-  type(t_geo_component), allocatable, intent(in)                  :: comps(:)
-  type(t_geo_component), allocatable, intent(in)                  :: p_comps(:)
-  integer, intent(in), allocatable                                :: vl_ind(:)
-  integer                                                         :: ie, i_geo, n_geo, ies
-  integer                                                         :: nc, ns, i_v, i_up, i_l
-  real(wp)                                                        :: cen_up(3), cen_l(3)
-  real(wp), allocatable, intent(inout)                            :: dan_up(:,:), dan_l(:,:) ! delta alpha (normal)
-  real(wp), allocatable, intent(inout)                            :: dscen_up(:,:), dscen_l(:,:) ! delta centers (norm)
-  real(wp), allocatable, intent(inout)                            :: dacen_up(:,:), dacen_l(:,:) ! delta centers (angle)
-  real(wp), allocatable, intent(inout)                            :: ar_up(:,:), ar_l(:,:) ! area ratio
-  real(wp)                                                        :: nor(3), dir(3), an
+  type(t_geo_component), allocatable, intent(in)               :: comps(:)
+  type(t_geo_component), allocatable, intent(in)               :: p_comps(:)
+  integer, intent(in), allocatable                             :: vl_ind(:)
+  integer                                                      :: ie, i_geo, n_geo, ies
+  integer                                                      :: nc, ns, i_v, i_up, i_l
+  real(wp)                                                     :: cen_up(3), cen_l(3)
+  real(wp), allocatable, intent(inout)                         :: ar_up(:,:), ar_l(:,:) ! area ratio
+  real(wp), allocatable, intent(inout)                         :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
+  real(wp), allocatable, intent(inout)                         :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
+  real(wp)                                                     :: e1(3), e2(3), e3(3), an(3)
 
   !allocating deltas:
   n_geo = 0
   do i_geo = 1, size(p_comps)
     n_geo = max(n_geo, size(comps(vl_ind(i_geo))%el))
   enddo
-  allocate(dan_up(size(p_comps),n_geo))
-  allocate(dan_l(size(p_comps),n_geo))
-  allocate(dscen_up(size(p_comps),n_geo))
-  allocate(dscen_l(size(p_comps),n_geo))  
-  allocate(dacen_up(size(p_comps),n_geo))
-  allocate(dacen_l(size(p_comps),n_geo))
   allocate(ar_up(size(p_comps),n_geo))
   allocate(ar_l(size(p_comps),n_geo))
+  allocate(pnor_up(size(p_comps),n_geo,3))
+  allocate(pcen_up(size(p_comps),n_geo,3))
+  allocate(pnor_l(size(p_comps),n_geo,3))
+  allocate(pcen_l(size(p_comps),n_geo,3))
 
   do i_geo = 1, size(p_comps)
     associate(p_comp => p_comps(i_geo), comp => comps(vl_ind(i_geo)))
@@ -442,26 +440,25 @@ subroutine compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, d
           i_v = nc*(ies - 1) + ie ! vl element index
           i_up = nc*(2*ies - 1) + ie ! index for pannel element up
           i_l = nc*(2*ies - 1) - ie +1 ! index for pannel element low
-          dir = comp%el(i_v)%tang(:,2)
-          nor = comp%el(i_v)%nor
 
-          ! delta alphas
-          an = comp_alpha(p_comp%el(i_up)%nor, nor, dir)
-          dan_up(i_geo, i_v) = an
-          an = comp_alpha(p_comp%el(i_l)%nor, nor, dir)
-          dan_l(i_geo, i_v) = an
+          e1 = comp%el(i_v)%tang(:,2)
+          e2 = comp%el(i_v)%nor
+          e3 = comp%el(i_v)%tang(:,1)
+
+          ! delta normals
+          an = decompose(p_comp%el(i_up)%nor, e1, e2, e3)
+          pnor_up(i_geo, i_v, :) = an
+          an = decompose(p_comp%el(i_l)%nor, e1, e2, e3)
+          pnor_l(i_geo, i_v, :) = an
 
           ! Centers
           ! module and angle wrt the normal
           cen_up = p_comp%el(i_up)%cen - comp%el(i_v)%cen
           cen_l = p_comp%el(i_l)%cen - comp%el(i_v)%cen
-          dscen_up(i_geo, i_v) = norm2(cen_up)
-          dscen_l(i_geo, i_v) = norm2(cen_l)
-
-          an = comp_alpha(cen_up, nor, dir)
-          dacen_up(i_geo, i_v) = an
-          an = comp_alpha(cen_l, nor, dir)
-          dacen_l(i_geo, i_v) = an
+          an = decompose(cen_up, e1, e2, e3)
+          pcen_up(i_geo, i_v, :) = an
+          an = decompose(cen_l, e1, e2, e3)
+          pcen_l(i_geo, i_v, :) = an
 
           ! Area Ratio
           ar_up(i_geo, i_v) = p_comp%el(i_up)%area / comp%el(i_v)%area
@@ -477,8 +474,7 @@ end subroutine compute_deltas
 ! --------------------------------------------------------------------------------------------
 
 subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
-                              & dscen_up, dacen_up, dscen_l, dacen_l, dan_up, dan_l, &
-                              & ar_up, ar_l)
+                                & pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
   ! Subroutine that sets up the writing of the aa output file for each component by
   ! applying the deltas when necessary
 
@@ -488,19 +484,19 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
   real(wp), intent(in)                              :: rho_inf
   integer                                           :: ie, ies
   integer, intent(in)                               :: fid_out, i_comp
-  real(wp), allocatable, intent(in)                 :: dan_up(:,:), dan_l(:,:)
-  real(wp), allocatable, intent(in)                 :: dscen_up(:,:), dscen_l(:,:)
-  real(wp), allocatable, intent(in)                 :: dacen_up(:,:), dacen_l(:,:)
   real(wp), allocatable, intent(in)                 :: ar_up(:,:), ar_l(:,:) 
   real(wp)                                          :: rot_vec(3) ! Rotation vector (normal of section plane)
   real(wp)                                          :: R(3,3) ! Rotation matrix
   real(wp)                                          :: cen_up(3), n_up(3), ub_up(3), area_up
   real(wp)                                          :: cen_l(3), n_l(3), ub_l(3), area_l
   real(wp)                                          :: phi, k(3), omega(3) ! support angle
+  real(wp), allocatable, intent(inout)              :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
+  real(wp), allocatable, intent(inout)              :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
+  real(wp)                                          :: e1(3), e2(3), e3(3)
 
   ! Link the vl component to its p_component counterpart
   if (comp%comp_el_type .eq. 'v') then
-    do ie = 1,size(dan_up,1)
+    do ie = 1,size(pcen_up,1)
       if (vl_ind(ie) .eq. i_comp) then
         pc_ind = ie
       endif
@@ -520,23 +516,25 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
       i_v = nc*(ies - 1) + ie ! vl element index
 
       if (comp%comp_el_type .eq. 'v') then
-        ! rot_vec = bitanget vector of the section
-        rot_vec = comp%el(i_v)%tang(:,1)
-        rot_vec = rot_vec / norm2(rot_vec)
+        e1 = comp%el(i_v)%tang(:,2)
+        e2 = comp%el(i_v)%nor
+        e3 = comp%el(i_v)%tang(:,1)
 
         ! Upper elements: center
-        call p_center(dacen_up(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, dscen_up(pc_ind, i_v), comp%el(i_v)%cen, cen_up)
+        cen_up = apply_comp(pcen_up(pc_ind, i_v, :), e1, e2, e3)
+        cen_up = comp%el(i_v)%cen + cen_up
         ! Normals
-        call p_normal(dan_up(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, n_up)
+        n_up = apply_comp(pnor_up(pc_ind, i_v, :), e1, e2, e3)
         ! Areas
         area_up = ar_up(pc_ind, i_v) * comp%el(i_v)%area
         ! Velocity
         ub_up = rigid_vel(comp%el(i_om +1)%ub, comp%el(i_om +1)%cen, cen_up, omega)
         
         ! Lower elements: center
-        call p_center(dacen_l(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, dscen_l(pc_ind, i_v), comp%el(i_v)%cen, cen_l)
+        cen_l = apply_comp(pcen_l(pc_ind, i_v, :), e1, e2, e3)
+        cen_l = comp%el(i_v)%cen + cen_l
         ! Normals
-        call p_normal( dan_l(pc_ind, i_v), rot_vec, comp%el(i_v)%nor, n_l)
+        n_l = apply_comp(pnor_l(pc_ind, i_v, :), e1, e2, e3)
         ! Areas
         area_l = ar_l(pc_ind, i_v) * comp%el(i_v)%area
         ! Velocity
@@ -561,51 +559,6 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
     enddo
   enddo
 end subroutine write_long_aa_output
-
-! --------------------------------------------------------------------------------------------
-
-pure function matxvec(M, x)
-  ! product matrix * vector
-  real(wp), dimension(3)                :: matxvec
-  real(wp), dimension(3), intent(in)    :: x
-  real(wp), dimension(3,3), intent(in)  :: M
-
-  matxvec(1) = M(1,1) * x(1) + M(1,2) * x(2) + M(1,3) * x(3)
-  matxvec(2) = M(2,1) * x(1) + M(2,2) * x(2) + M(2,3) * x(3)
-  matxvec(3) = M(3,1) * x(1) + M(3,2) * x(2) + M(3,3) * x(3)
-
-end function matxvec
-
-! --------------------------------------------------------------------------------------------
-
-subroutine p_center(phi, k, nor, ds, p1, p_cen)
-  ! Application of the delta center
-  real(wp), intent(inout)         :: p_cen(3)
-  real(wp), intent(in)            :: ds, phi, k(3), nor(3), p1(3)
-  real(wp)                        :: R(3,3) ! Rotation matrix
-
-  p_cen = phi * k
-  call vec2mat(p_cen, R)
-  p_cen = matxvec(R, nor)
-  p_cen = ds * p_cen / norm2(p_cen)
-  p_cen = p1 + p_cen
-
-end subroutine p_center
-
-! --------------------------------------------------------------------------------------------
-
-subroutine p_normal(phi, k, nor, p_nor)
-  ! Application of the delta normal
-  real(wp), intent(inout)         :: p_nor(3)
-  real(wp), intent(in)            :: phi, k(3), nor(3)
-  real(wp)                        :: R(3,3) ! Rotation matrix
-
-  p_nor = phi * k
-  call vec2mat(p_nor, R)
-  p_nor = matxvec(R, nor)
-  p_nor = p_nor / norm2(p_nor)
-
-end subroutine p_normal
 
 ! --------------------------------------------------------------------------------------------
 
@@ -636,20 +589,6 @@ end function inv_cross
 
 ! --------------------------------------------------------------------------------------------
 
-pure function comp_alpha(v1, v2, direz)
-  ! compute the angle between 2 vectors
-  real(wp)                              :: comp_alpha
-  real(wp), dimension(3), intent(in)    :: v1, v2, direz
-
-  comp_alpha = acos(dot(v1, v2) / (norm2(v1)*norm2(v2)))
-  if (dot(v1, direz) > dot(v2, direz)) then
-    comp_alpha = - comp_alpha
-  endif
-
-end function comp_alpha
-
-! --------------------------------------------------------------------------------------------
-
 pure function rigid_vel(v1, p1, pp, omega)
   ! Atto di moto rigido: vp = v0 + omega x(p - p0)
   ! Velocità del dei pannelli sul profilo
@@ -659,6 +598,32 @@ pure function rigid_vel(v1, p1, pp, omega)
   rigid_vel = v1 + cross(omega, pp - p1)
 
 end function rigid_vel
+
+! --------------------------------------------------------------------------------------------
+
+pure function decompose(v, e1, e2, e3)
+  ! v = v1 * e1 + v2 * e2 + v3 * e3
+  ! Decompose a vector v along the directions e1, e2, e3
+  real(wp), dimension(3)                :: decompose ! decompose = (v1, v2, v3)
+  real(wp), dimension(3), intent(in)    :: v, e1, e2, e3
+
+  decompose(1) = dot(v, e1) / norm2(e1)**2
+  decompose(2) = dot(v, e2) / norm2(e2)**2
+  decompose(3) = dot(v, e3) / norm2(e3)**2
+
+end function decompose
+
+! --------------------------------------------------------------------------------------------
+
+pure function apply_comp(v, e1, e2, e3)
+  ! v = (v1, v2, v3)
+  ! Aplly the decomposition of the vector v along the directions e1, e2, e3
+  real(wp), dimension(3)                :: apply_comp ! apply_comp = v1 * e1 + v2 * e2 + v3 * e3
+  real(wp), dimension(3), intent(in)    :: v, e1, e2, e3
+
+ apply_comp = v(1) * e1 + v(2) * e2 + v(3) * e3
+
+end function apply_comp
 
 ! --------------------------------------------------------------------------------------------
 
