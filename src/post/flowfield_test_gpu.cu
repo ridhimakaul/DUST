@@ -90,15 +90,6 @@ void flowfield_test_gpu(float cen[],
     cudaMalloc(&d_mag,     sizeof(float) * size_part);
     cudaMalloc(&d_rVortex, sizeof(float) * size_part);
     
-    // debug print (check the data on the host side transfered from fortran)
-    /*std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
-    std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
-    std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
-    std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
-    std::cout << "vol[" << 1 << "] = " << vol[0] << std::endl;
-    std::cout << "size_box = " << size_box << std::endl;
-    std::cout << "size_part = " << size_part << std:endl;*/
-
     // copy the data from the host to the device (input)
     cudaMemcpy(d_cen, cen,         sizeof(float) * 3 * size_part, cudaMemcpyHostToDevice);
     cudaMemcpy(d_box_pos, box_pos, sizeof(float) * 3 * size_box, cudaMemcpyHostToDevice); 
@@ -106,10 +97,10 @@ void flowfield_test_gpu(float cen[],
     cudaMemcpy(d_vels, d_vels,     sizeof(float) * 3 * size_box, cudaMemcpyHostToDevice);
     cudaMemcpy(d_mag, mag,         sizeof(float) * size_part, cudaMemcpyHostToDevice);
     cudaMemcpy(d_rVortex, rVortex, sizeof(float) * size_part, cudaMemcpyHostToDevice);
+    
     // define the number of threads and blocks
-
     int threadsPerBlock = 256;
-    int max_size = max(size_part, size_box); // max size of the two arrays
+    int max_size = size_box; 
     int blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock; // number of blocks
     // call the kernel
     compute_vel_GPU<<<blocksPerGrid, threadsPerBlock>>>(d_cen, d_box_pos, d_dir, d_mag, d_rVortex, d_vels, size_part, size_box);
@@ -117,12 +108,6 @@ void flowfield_test_gpu(float cen[],
     // copy the result back to the host (CPU)
     cudaMemcpy(result_vel, d_vels, sizeof(float) * 3 * size_box, cudaMemcpyDeviceToHost);
     
-    // debug print (check the data on the host side transfered from fortran) still not working
-    /*std::cout << "h_vels[" << 1 << "] x = " << result_vel[0]         <<" y : " << result_vel[1]    <<" z: " << result_vel[2] << std::endl;
-    std::cout << "h_stretch[" << 1 << "] x = " << result_streach[0]  <<" y : " << result_streach[1]  <<" z: " <<   result_streach[2] << std::endl;
-    std::cout << "h_rotu[" << 1 << "] x = " << result_rotu[0]        <<" y : " << result_rotu[1]   <<" z: " <<  result_rotu[2] << std::endl;
-    std::cout << "h_diff[" << 1 << "] x = " << result_diff[0]        <<" y : " << result_diff[1] <<" z: " <<  result_diff[2] << std::endl;*/
-
     // cleanup memory
     cudaFree(d_cen);
     cudaFree(d_dir);
@@ -130,5 +115,6 @@ void flowfield_test_gpu(float cen[],
     cudaFree(d_rVortex);
     cudaFree(d_vels);
 }
+
 
 

@@ -56,7 +56,8 @@ use mod_sim_param, only: &
   sim_param
 
 use mod_handling, only: &
-  error, warning, printout
+  error, warning, info, printout, dust_time, t_realtime, check_basename, &
+  check_file_exists
 
 use mod_parse, only: &
   t_parse, &
@@ -144,7 +145,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   type(t_wake)                                             :: wake, wake_old
   type(t_elem_p), allocatable                              :: wake_elems(:), wake_elems_old(:)
 
-  real(wp)                                                 :: t, t_old
+  real(wp)                                                 :: t, t_old, t0, t1
 
   integer                                                  :: nxyz(3)
   real(wp)                                                 :: minxyz(3), maxxyz(3)
@@ -161,7 +162,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   logical                                                  :: ex, use_gpu
   real(wp)                                                 :: dummy 
 
-  character(len=max_char_len)                              :: str_a, var_name
+  character(len=max_char_len)                              :: str_a, var_name, message 
   character(len=max_char_len)                              :: filename
   character(len=*), parameter                              :: this_sub_name = 'post_flowfield'
 
@@ -300,21 +301,21 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
     call close_hdf5_file(floc)
     
     !> Compute fields to be plotted +++++++++++++++++++++++++++++
+    t0 = dust_time()
     if (use_gpu) then
-      write(*,*) 'Using GPU'
       call compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     else
-      write(*,*) 'Using CPU'
       call compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     endif
+    t1 = dust_time() 
+    write(*,*) 'Time to compute fields: ', t1 - t0
+    
     !> Output or average +++++++++++++++++++++++++++++++++++++++++++++++++
     if (average) then
       ave_vars = ave_vars*(real(itave-1,wp)/real(itave,wp)) + &
                       vars/real(itave,wp)
-
     else
       select case (trim(out_frmt))
-
       case ('vtk')
         write(filename,'(A,I4.4,A)') trim(basename)//'_'//&
                                       trim(an_name)//'_',it,'.vtr'
@@ -456,35 +457,30 @@ subroutine compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
 end subroutine compute_fields_CPU
 
 subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars) 
-  use iso_c_binding, only: c_double, c_int, c_float
+  use iso_c_binding, only: c_int, c_float
     interface
     subroutine flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) & 
       bind(C, name="flowfield_test_gpu")
       use iso_c_binding
-      real(c_float), dimension(*), intent(in)            :: cen, box_pos, dir, mag, rVortex 
-      integer(c_int), value                              :: size_part, size_box
-      real(c_float), dimension(size_box*3), intent(out)  :: result_vel
+      integer(c_int), value                               :: size_part, size_box
+      real(c_float),  dimension(*), intent(in)            :: cen, box_pos
+      real(c_float),  dimension(*), intent(in)            :: dir, mag, rVortex 
+      real(c_float),  dimension(size_box*3), intent(out)  :: result_vel
     end subroutine flowfield_test_gpu
   end interface
 
-  integer(c_int) :: size_part, size_box 
-  real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
-  real(c_float), allocatable :: box_pos(:)   ! Declare box_pos as allocatable array for x, y, z
-  real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
-  real(c_float), allocatable :: vol(:)       ! Declare vol
-  real(c_float), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
-  real(c_float), allocatable :: mag(:)        ! Declare mag as allocatable
-  real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array 
+  integer(c_int)             :: size_part, size_box 
+  real(c_float), allocatable :: cen(:), box_pos(:) 
+  real(c_float), allocatable :: dir(:), mag(:), rVortex(:)
+  real(c_float), allocatable :: result_vel(:)
 
-  type(t_wake), intent(in)               :: wake
-  real(wp), dimension(:), intent(in)     :: xbox, ybox, zbox
-  real(wp), intent(in)                   :: t
-  logical, intent(in)                    :: probe_vel, probe_p
-  real(wp), dimension(:, :), intent(out) :: vars
-
+  type(t_wake), intent(in)   :: wake
+  real(wp),     intent(in)   :: xbox(:), ybox(:), zbox(:)
+  real(wp),     intent(in)   :: t
+  logical,      intent(in)   :: probe_vel, probe_p
+  real(wp),     intent(out)  :: vars(:,:)
+  
   integer  :: iz, iy, ix, ipp, ie
-  real(wp) :: vel_probe(3), v(3), phi
-  integer :: ic  
 
   size_part = size(wake%wake_parts)
   size_box = size(xbox)*size(ybox)*size(zbox)  
@@ -496,8 +492,8 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
   allocate(rVortex(size_part));      rVortex = 0.0_wp 
   allocate(box_pos(3*size_box));     box_pos = 0.0_wp 
   allocate(result_vel(3*size_box));  result_vel = 0.0_wp 
-  write(*,*) 'size_part: ', size_part 
-  ! Fill the arrays
+  
+  !> Fill the arrays
   do ie = 1, size_part
     cen((ie-1)*3 + 1) = wake%wake_parts(ie)%cen(1)
     cen((ie-1)*3 + 2) = wake%wake_parts(ie)%cen(2)
@@ -509,7 +505,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
     rVortex(ie)       = wake%wake_parts(ie)%r_Vortex
   end do 
 
-  ! Fill the box_pos array
+  !> Fill the box_pos array
   do iz = 1, size(zbox)  ! z-coord
     do iy = 1, size(ybox)  ! y-coord
       do ix = 1, size(xbox)  ! x-coord
@@ -521,10 +517,10 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
     end do
   end do
 
-  ! Call the GPU function
+  !> Call the GPU function
   call flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) 
 
-  ! Fill the vars array
+  !> Fill the vars array
   do iz = 1, size(zbox)  ! z-coord
     do iy = 1, size(ybox)  ! y-coord
       do ix = 1, size(xbox)  ! x-coord
@@ -537,7 +533,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
     end do
   end do 
   
-  ! Deallocate the arrays
+  !> Deallocate the arrays
   deallocate(cen, dir, mag, rVortex, box_pos, result_vel) 
 
 end subroutine compute_fields_GPU 
