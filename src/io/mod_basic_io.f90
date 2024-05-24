@@ -77,18 +77,17 @@ contains
 !----------------------------------------------------------------------
 
 subroutine read_mesh_basic(mesh_file,ee,rr,ee_virtual,rr_virtual)
+  character(len=*),       intent(in)  :: mesh_file
+  integer  , allocatable, intent(out) :: ee(:,:), ee_virtual(:,:)
+  real(wp) , allocatable, intent(out) :: rr(:,:), rr_virtual(:,:)
 
- character(len=*), intent(in) :: mesh_file
- integer  , allocatable, intent(out) :: ee(:,:), ee_virtual(:,:)
- real(wp) , allocatable, intent(out) :: rr(:,:), rr_virtual(:,:)
-
- character(len=max_char_len) :: filen_ee , filen_rr
- integer :: ee_size , rr_size
- integer :: io_error
- integer :: fid, fid_err
- integer :: i1
- logical :: file_exists
- character(len=*), parameter :: this_sub_name = 'read_mesh_basic'
+  character(len=max_char_len) :: filen_ee , filen_rr
+  integer                     :: ee_size , rr_size
+  integer                     :: io_error
+  integer                     :: fid, fid_err
+  integer                     :: i1
+  logical                     :: file_exists
+  character(len=*), parameter :: this_sub_name = 'read_mesh_basic'
 
   filen_ee = trim(mesh_file//'ee.dat')
   filen_rr = trim(mesh_file//'rr.dat')
@@ -96,7 +95,7 @@ subroutine read_mesh_basic(mesh_file,ee,rr,ee_virtual,rr_virtual)
   ! ee
   inquire(file=trim(adjustl(filen_ee)), exist=file_exists)
   if (.not. file_exists) then
-   call error(this_sub_name, this_mod_name, &
+    call error(this_sub_name, this_mod_name, &
         'File '//trim(filen_ee)//' does not exist')
   endif
 
@@ -124,7 +123,7 @@ subroutine read_mesh_basic(mesh_file,ee,rr,ee_virtual,rr_virtual)
   ! rr
   inquire(file=trim(adjustl(filen_rr)), exist=file_exists)
   if (.not. file_exists) then
-   call error(this_sub_name, this_mod_name, &
+    call error(this_sub_name, this_mod_name, &
         'File '//trim(filen_rr)//' does not exist')
   endif
   ! read # of lines
@@ -159,70 +158,70 @@ end subroutine read_mesh_basic
 !----------------------------------------------------------------------
 
 subroutine write_basic_real(aa, filename)
- real(wp), intent(in) :: aa(:,:)
- character(len=*), intent(in) :: filename
+  real(wp), intent(in)         :: aa(:,:)
+  character(len=*), intent(in) :: filename
 
- integer :: fid, fid_err, i
+  integer                      :: fid, fid_err, i
 
- call new_file_unit(fid, fid_err)
+  call new_file_unit(fid, fid_err)
 
- open(unit=fid, file=trim(adjustl(filename)) )
- do i = 1 , size(aa,2)
-  write(fid,*) aa(:,i)
- end do
- close(fid)
+  open(unit=fid, file=trim(adjustl(filename)) )
+  do i = 1 , size(aa,2)
+    write(fid,*) aa(:,i)
+  end do
+  close(fid)
 
 end subroutine write_basic_real
 
 !----------------------------------------------------------------------
 
 subroutine write_basic_int(aa, filename)
- integer, intent(in) :: aa(:,:)
- character(len=*), intent(in) :: filename
+  integer,          intent(in) :: aa(:,:)
+  character(len=*), intent(in) :: filename
 
- integer :: fid, fid_err, i
+  integer :: fid, fid_err, i
 
- call new_file_unit(fid, fid_err)
+  call new_file_unit(fid, fid_err)
 
- open(unit=fid, file=trim(adjustl(filename)) )
- do i = 1 , size(aa,2)
-  write(fid,*) aa(:,i)
- end do
- close(fid)
+  open(unit=fid, file=trim(adjustl(filename)) )
+  do i = 1 , size(aa,2)
+    write(fid,*) aa(:,i)
+  end do
+  close(fid)
 
 end subroutine write_basic_int
 
 !----------------------------------------------------------------------
 
 subroutine read_real_array_from_file ( n_cols , filen , A )
- integer         , intent(in)  :: n_cols
- character(len=*), intent(in)  :: filen
- real(wp)        , intent(out), allocatable :: A(:,:)
+  integer         , intent(in)               :: n_cols
+  character(len=*), intent(in)               :: filen
+  real(wp)        , intent(out), allocatable :: A(:,:)
 
- integer :: n_rows
- integer :: fid , fid_err , io_error , i1
- logical :: file_exists
- character(len=*), parameter :: this_sub_name = 'read_real_array_from_file'
+  integer :: n_rows
+  integer :: fid , fid_err , io_error , i1
+  logical :: file_exists
+  character(len=*), parameter :: this_sub_name = 'read_real_array_from_file'
 
   !chech if the file exists
   inquire(file=trim(adjustl(filen)), exist=file_exists)
   if (.not. file_exists) then
-   call error(this_sub_name, this_mod_name, &
+    call error(this_sub_name, this_mod_name, &
         'File '//trim(filen)//' does not exist')
   endif
 
   call new_file_unit(fid, fid_err)
   open(unit=fid, file=trim(adjustl(filen)), action='read', iostat=io_error )
-  do i1 = 1 , 1000000
+  do i1 = 1, 1000000
     read(fid,*,iostat=io_error) ! dummy
     if ( io_error  .lt. 0 ) then
-      n_rows = i1-1
+      n_rows = i1 - 1
       exit
     end if
   end do
   close(fid)
 
-  allocate(A(n_rows, n_cols)) ; A = 0.0_wp
+  allocate(A(n_rows, n_cols)); A = 0.0_wp
   call new_file_unit(fid, fid_err)
   open(unit=fid, file=trim(adjustl(filen)), action='read', iostat=io_error )
   do i1 = 1 , n_rows
