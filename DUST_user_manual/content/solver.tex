@@ -1355,6 +1355,8 @@ multiplicity = {
     collective  = -10.0
     cyclic_ampl =  0.0
     cyclic_phas =  0.0
+    from_file = F 
+    file = lag.dat 
   }
   dof = {
     hinge_type = Pitch
@@ -1518,6 +1520,13 @@ required in the multiplicity are:
     \textit{multiple:} not inside each \param{dof} group. \textit{type:} real. 
 
     Vector containing all the harmonics for the reactionless cyclic velocity component: $\dot{u}_{N/2}$. 
+    
+    \item \param{from\_file}: \textit{required:} no. \textit{type:} logical. 
+    Specify if the hinge motion is prescribed from a file. 
+
+    \item \param{file}: \textit{required:} yes if \param{from\_file} is true. \textit{type:} string.
+    Location of the input file. The file has two columns: the first is the time vector, while the second is the rotation in degrees.
+    The velocity is calculated as the derivative of the rotation with finite difference.  
     
     \end{itemize}
 \end{itemize}

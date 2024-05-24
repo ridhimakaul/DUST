@@ -301,7 +301,11 @@ subroutine build_references(refs, reference_file)
   real(wp), allocatable                       :: reactionless_mbc(:), reactionless_mbc_dot(:)
   real(wp), allocatable                       :: cosine_mbc(:,:), cosine_mbc_dot(:,:) 
   real(wp), allocatable                       :: sine_mbc(:,:), sine_mbc_dot(:,:)
-  
+  !> File input
+  character(len=max_char_len), allocatable    :: file_name(:)
+  real(wp), allocatable                       :: hinge_rot(:,:), hinge_vel(:,:)
+  logical, allocatable                        :: input_from_file(:)
+
   integer                                     :: i1
 
 
@@ -403,6 +407,9 @@ subroutine build_references(refs, reference_file)
   call sbprms_hin%CreateRealArrayOption('cosine', 'Cosine component of the rotation, e. i. beta_1c', '(/0./)')
   call sbprms_hin%CreateRealArrayOption('sine', 'Sine component of the rotation, e. i. beta_1s', '(/0./)')
   call sbprms_hin%CreateRealOption('reactionless', 'Reactionless component of the rotation, e. i. beta_N/2', '0.')
+  !> input from file 
+  call sbprms_hin%CreateLogicalOption('from_file', 'Input from file', 'F')
+  call sbprms_hin%CreateStringOption('file','file .dat containing the motion') 
   !> 1st derivative 
   call sbprms_hin%CreateRealOption('collective_dot', 'Collective component of the angular velocity, e. i. dot(beta_0)', '0.')
   call sbprms_hin%CreateRealArrayOption('cosine_dot', 'Cosine component of the angular velocity, e. i. dot(beta_1c)', '(/0./)')
@@ -659,8 +666,8 @@ subroutine build_references(refs, reference_file)
               refs(iref)%pol_pos(:,1) = pol_pos0  ! Initial condition ...
               do it = 2 , nt
                 refs(iref)%pol_pos(:,it) = refs(iref)%pol_pos(:,it-1) + &
-                     refs(iref)%pol_vel(:,it-1) * &
-                    ( refs(iref)%pol_tim(it) - refs(iref)%pol_tim(it-1) )
+                                          refs(iref)%pol_vel(:,it-1) * &
+                    (refs(iref)%pol_tim(it) - refs(iref)%pol_tim(it-1))
               end do
 
             case('simple_function')
@@ -876,11 +883,9 @@ subroutine build_references(refs, reference_file)
                       &in Motion={Pole={ for Ref.Frame with Reference_Tag'//trim(ref_tag_str))
               end if
 
-
               rot_filen = trim(getstr(sbprms_rot,'File'))
               call read_real_array_from_file ( 2 , trim(rot_filen) , rot_mat )
               nt = size(rot_mat,1)
-
 
               allocate(refs(iref)%rot_pos(nt))
               allocate(refs(iref)%rot_vel(nt))
@@ -1011,14 +1016,12 @@ subroutine build_references(refs, reference_file)
         deallocate(refs)
         call move_alloc(refs_temp, refs)
 
-
         !2) Read the inputs
 !       allocate( psi_0(n_mult_refs))     ! psi_0 *****
         rot_axis = getrealarray(sbprms,'rot_axis',3)
         rot_rate = getreal(sbprms,'rot_rate')
         psi_0 = getreal(sbprms,'psi_0')
         hub_offset = getreal(sbprms,'hub_offset')
-
 
         !3) for each new reference insert all the parameters
         prev_id = refs(iref)%id
@@ -1127,9 +1130,11 @@ subroutine build_references(refs, reference_file)
 
           psi_0 = getreal(sbprms,'psi_0')
           hub_offset = getreal(sbprms,'hub_offset')
-          harmonic_input = getlogical(sbprms, 'harmonic_input') 
+          harmonic_input  = getlogical(sbprms, 'harmonic_input')
+          
+          
           !> couplings 
-          psi_sw = getreal(sbprms, 'psi_sw') 
+          psi_sw =  getreal(sbprms, 'psi_sw') 
           delta_2 = getreal(sbprms, 'delta_2')
           delta_3 = getreal(sbprms, 'delta_3')  
 
@@ -1137,7 +1142,8 @@ subroutine build_references(refs, reference_file)
           if ( n_dofs .gt. 0 ) then
             allocate(hinge_type(n_dofs  ))
             allocate(hinge_offs(n_dofs,3))        ; hinge_offs = 0.0_wp
-            
+            allocate(input_from_file(n_dofs))     ; input_from_file = .false. 
+            allocate(file_name(n_dofs))           ; file_name = '' 
             if (harmonic_input) then 
               n_harmonics = getint(sbprms, 'n_harmonics') 
               allocate(collective_mbc(n_dofs));              collective_mbc = 0.0_wp
@@ -1148,7 +1154,7 @@ subroutine build_references(refs, reference_file)
               allocate(cosine_mbc_dot(n_dofs, n_harmonics)); cosine_mbc_dot = 0.0_wp
               allocate(sine_mbc(n_dofs, n_harmonics));       sine_mbc = 0.0_wp 
               allocate(sine_mbc_dot(n_dofs, n_harmonics));   sine_mbc_dot = 0.0_wp 
-            else
+            else 
               allocate(hinge_coll(n_dofs)); hinge_coll = 0.0_wp
               allocate(hinge_cyAm(n_dofs)); hinge_cyAm = 0.0_wp
               allocate(hinge_cyPh(n_dofs)); hinge_cyPh = 0.0_wp
@@ -1158,30 +1164,32 @@ subroutine build_references(refs, reference_file)
               call getsuboption(sbprms,'Dof',sbprms_hin)
               hinge_type(i_dof  ) = getstr(sbprms_hin,'hinge_type')
               hinge_offs(i_dof,:) = getrealarray(sbprms_hin,'hinge_offset',3)              
-              
+              input_from_file(i_dof) = getlogical(sbprms_hin, 'from_file')  
               if (harmonic_input) then                 
-                collective_mbc(i_dof) = getreal(sbprms_hin, 'collective') 
-                collective_mbc_dot(i_dof) = getreal(sbprms_hin, 'collective_dot') 
-                reactionless_mbc(i_dof) = getreal(sbprms_hin, 'reactionless') 
+                collective_mbc(i_dof)       = getreal(sbprms_hin, 'collective') 
+                collective_mbc_dot(i_dof)   = getreal(sbprms_hin, 'collective_dot') 
+                reactionless_mbc(i_dof)     = getreal(sbprms_hin, 'reactionless') 
                 reactionless_mbc_dot(i_dof) = getreal(sbprms_hin, 'reactionless_dot')
-                cosine_mbc(i_dof, :) = getrealarray(sbprms_hin, 'cosine', n_harmonics)
-                cosine_mbc_dot(i_dof, :) = getrealarray(sbprms_hin, 'cosine_dot', n_harmonics)
-                sine_mbc(i_dof, :) = getrealarray(sbprms_hin, 'sine', n_harmonics) 
-                sine_mbc_dot(i_dof, :) = getrealarray(sbprms_hin, 'sine_dot', n_harmonics)          
+                cosine_mbc(i_dof, :)        = getrealarray(sbprms_hin, 'cosine', n_harmonics)
+                cosine_mbc_dot(i_dof, :)    = getrealarray(sbprms_hin, 'cosine_dot', n_harmonics)
+                sine_mbc(i_dof, :)          = getrealarray(sbprms_hin, 'sine', n_harmonics) 
+                sine_mbc_dot(i_dof, :)      = getrealarray(sbprms_hin, 'sine_dot', n_harmonics)          
                 !> check reactionless input (appears only for even n_blade)  
                 if (mod(n_mult_blades,2) .eq. 1) then
                   reactionless_mbc(i_dof) = 0.0_wp 
                   reactionless_mbc_dot(i_dof) = 0.0_wp
                 endif 
                 !> from deg to rad
-                collective_mbc(i_dof) = collective_mbc(i_dof)*pi/180.0_wp
-                collective_mbc_dot(i_dof) = collective_mbc_dot(i_dof)*pi/180.0_wp
-                reactionless_mbc(i_dof) = reactionless_mbc(i_dof)*pi/180.0_wp
+                collective_mbc(i_dof)       = collective_mbc(i_dof)*pi/180.0_wp
+                collective_mbc_dot(i_dof)   = collective_mbc_dot(i_dof)*pi/180.0_wp
+                reactionless_mbc(i_dof)     = reactionless_mbc(i_dof)*pi/180.0_wp
                 reactionless_mbc_dot(i_dof) = reactionless_mbc_dot(i_dof)*pi/180.0_wp
-                cosine_mbc(i_dof, :) = cosine_mbc(i_dof, :)*pi/180.0_wp
-                cosine_mbc_dot(i_dof, :) = cosine_mbc_dot(i_dof, :)*pi/180.0_wp
-                sine_mbc(i_dof, :) = sine_mbc(i_dof, :)*pi/180.0_wp
-                sine_mbc_dot(i_dof, :) = sine_mbc_dot(i_dof, :)*pi/180.0_wp
+                cosine_mbc(i_dof, :)        = cosine_mbc(i_dof, :)*pi/180.0_wp
+                cosine_mbc_dot(i_dof, :)    = cosine_mbc_dot(i_dof, :)*pi/180.0_wp
+                sine_mbc(i_dof, :)          = sine_mbc(i_dof, :)*pi/180.0_wp
+                sine_mbc_dot(i_dof, :)      = sine_mbc_dot(i_dof, :)*pi/180.0_wp
+              elseif (input_from_file(i_dof)) then 
+                file_name(i_dof) = getstr(sbprms_hin, 'file') 
               else 
                 hinge_coll(i_dof) = getreal(sbprms_hin, 'collective') 
                 hinge_cyAm(i_dof) = getreal(sbprms_hin, 'cyclic_ampl')
@@ -1319,10 +1327,10 @@ subroutine build_references(refs, reference_file)
 
               else ! harmonic rotation around the hinge axis
 
-                if (trim(hinge_type(i_dof)) .eq. 'Flap') then
+                if (trim(hinge_type(i_dof)) .eq.    'Flap') then
                   refs(iref)%axis = (/ 1.0_wp, 0.0_wp, 0.0_wp/)
                   i_ref_flap = iref 
-                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
+                                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
                   refs(iref)%axis = (/ 0.0_wp, 1.0_wp, 0.0_wp/)
                   i_ref_pitch = iref
                   i_dof_pitch = i_dof !> special case 
@@ -1340,14 +1348,14 @@ subroutine build_references(refs, reference_file)
 
                 ! position of the hinge.
                 ! Orientation is described by the motion only (frame = eye(3))
-                refs(iref)%orig =  hinge_offs(i_dof,:) ! hinge_offs(i_dof,:) ! *******
+                refs(iref)%orig =  hinge_offs(i_dof,:)
                 refs(iref)%frame(1:3,1) = (/ 1.0_wp , 0.0_wp , 0.0_wp /)
                 refs(iref)%frame(1:3,2) = (/ 0.0_wp , 1.0_wp , 0.0_wp /)
                 refs(iref)%frame(1:3,3) = (/ 0.0_wp , 0.0_wp , 1.0_wp /)
 
                 refs(iref)%self_moving = .true.
                 refs(iref)%moving = .false. !standard, will be checked later
-
+                
                 allocate(refs(iref)%pol_pos(3, sim_param%n_timesteps))
                 allocate(refs(iref)%pol_vel(3, sim_param%n_timesteps))
                 allocate(refs(iref)%pol_tim(   sim_param%n_timesteps))
@@ -1355,54 +1363,88 @@ subroutine build_references(refs, reference_file)
                 allocate(refs(iref)%rot_vel(   sim_param%n_timesteps))
                 allocate(refs(iref)%rot_tim(   sim_param%n_timesteps))
 
-                do it = 1,sim_param%n_timesteps
-                  ! position of the pole ---------
-                  refs(iref)%pol_pos(:,it) = refs(iref)%pole
-                  refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
-                  refs(iref)%pol_tim(  it) = sim_param%time_vec(it)
-                  ! rotation ---------------------
-                  refs(iref)%rot_tim( it) = sim_param%time_vec(it)
-                  if ( refs(iref)%Omega .ne. 0 ) then
-                    if (harmonic_input) then ! harmonic input
-                      if (trim(hinge_type(i_dof)) .eq. 'Flap' .or. trim(hinge_type(i_dof)) .eq. 'Lag')  then 
-                        !> cyclic components (sum over the harmonics)
-                        do i_harm = 1, n_harmonics
-                          cos_npsi = cos(real(i_harm, wp)*(refs(iref)%Omega*refs(iref)%rot_tim(it) + refs(iref)%psi_0))
-                          sin_npsi = sin(real(i_harm, wp)*(refs(iref)%Omega*refs(iref)%rot_tim(it) + refs(iref)%psi_0)) 
-                          !> position
-                          refs(iref)%rot_pos(it) = refs(iref)%rot_pos(it) + &  
-                            cosine_mbc(i_dof, i_harm)*cos_npsi + sine_mbc(i_dof, i_harm)*sin_npsi 
-                          !> velocity 
-                          refs(iref)%rot_vel(it) = refs(iref)%rot_vel(it) + &
-                            (cosine_mbc_dot(i_dof, i_harm) + real(i_harm, wp)*refs(iref)%Omega*sine_mbc(i_dof, i_harm))*cos_npsi + &
+                if (input_from_file(i_dof)) then
+                  call read_real_array_from_file ( 2 , trim(file_name(i_dof)) , hinge_rot) 
+                  !> get angular velocity through finite difference 
+                  allocate(hinge_vel(size(hinge_rot, 1), 2)); hinge_vel = 0.0_wp   
+                  
+                  hinge_vel(:,1) = hinge_rot(:,1)  ! time column   
+                  
+                  do it = 1, size(hinge_rot, 1)
+                    if ( it .eq. 1) then
+                      hinge_vel(it,2) = (hinge_rot(2,2) - hinge_rot(1,2)) / &
+                                        (hinge_rot(2,1) - hinge_rot(1,1))
+                    else
+                      hinge_vel(it,2) = ( hinge_rot(it, 2) - hinge_rot(it-1,2) ) / &
+                                        ( hinge_rot(it, 1)  - hinge_rot(it-1,1))
+                    end if
+                  enddo
+                  do it = 1,sim_param%n_timesteps
+                    refs(iref)%pol_pos(:,it) = refs(iref)%pole
+                    refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
+                    refs(iref)%pol_tim(  it) = sim_param%time_vec(it) 
+                    refs(iref)%rot_tim( it) = sim_param%time_vec(it)
+                    !> position 
+                    call linear_interp(hinge_rot(:,2), hinge_rot(:,1), & 
+                                      refs(iref)%rot_tim( it), refs(iref)%rot_pos(it))
+                    !> velocity  
+                    call linear_interp(hinge_vel(:,2), hinge_vel(:,1), & 
+                                      refs(iref)%rot_tim( it), refs(iref)%rot_vel(it))
+                  enddo 
+                  !> convert from deg to rad 
+                  refs(iref)%rot_pos = refs(iref)%rot_pos*pi/180.0_wp 
+                  refs(iref)%rot_vel = refs(iref)%rot_vel*pi/180.0_wp  
+                  deallocate(hinge_vel, hinge_rot) 
+
+                else !> other input types
+                  do it = 1,sim_param%n_timesteps
+                    ! position of the pole ---------
+                    refs(iref)%pol_pos(:,it) = refs(iref)%pole
+                    refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
+                    refs(iref)%pol_tim(  it) = sim_param%time_vec(it)
+                    ! rotation ---------------------
+                    refs(iref)%rot_tim( it) = sim_param%time_vec(it)
+                    if ( refs(iref)%Omega .ne. 0 ) then
+                      if (harmonic_input) then ! harmonic input
+                        if (trim(hinge_type(i_dof)) .eq. 'Flap' .or. trim(hinge_type(i_dof)) .eq. 'Lag')  then 
+                          !> cyclic components (sum over the harmonics)
+                          do i_harm = 1, n_harmonics
+                            cos_npsi = cos(real(i_harm, wp)*(refs(iref)%Omega*refs(iref)%rot_tim(it) + refs(iref)%psi_0))
+                            sin_npsi = sin(real(i_harm, wp)*(refs(iref)%Omega*refs(iref)%rot_tim(it) + refs(iref)%psi_0)) 
+                            !> position
+                            refs(iref)%rot_pos(it) = refs(iref)%rot_pos(it) + &  
+                              cosine_mbc(i_dof, i_harm)*cos_npsi + sine_mbc(i_dof, i_harm)*sin_npsi 
+                            !> velocity 
+                            refs(iref)%rot_vel(it) = refs(iref)%rot_vel(it) + &
+                            (cosine_mbc_dot(i_dof, i_harm) + real(i_harm, wp)*refs(iref)%Omega*sine_mbc(i_dof, i_harm))*cos_npsi+&
                             (sine_mbc_dot(i_dof, i_harm) - real(i_harm, wp)*refs(iref)%Omega*cosine_mbc(i_dof, i_harm))*sin_npsi  
-                        enddo
-                        !> collective and reactionless components 
-                        refs(iref)%rot_pos(it) = refs(iref)%rot_pos(it) + &
-                                                collective_mbc(i_dof) + &
-                                                reactionless_mbc(i_dof)*(-1.0_wp)**(real(i_mult_blades,wp))
-                        refs(iref)%rot_vel(it) = refs(iref)%rot_pos(it) + &
-                                                collective_mbc_dot(i_dof) + &
-                                                reactionless_mbc_dot(i_dof)*(-1.0_wp)**(real(i_mult_blades,wp))
-                      else  
-                        !> pitch hinge needs separate loop to take into account the couplings 
-                      endif 
+                          enddo
+                          !> collective and reactionless components 
+                          refs(iref)%rot_pos(it) = refs(iref)%rot_pos(it) + &
+                                                  collective_mbc(i_dof) + &
+                                                  reactionless_mbc(i_dof)*(-1.0_wp)**(real(i_mult_blades,wp))
+                          refs(iref)%rot_vel(it) = refs(iref)%rot_pos(it) + &
+                                                  collective_mbc_dot(i_dof) + &
+                                                  reactionless_mbc_dot(i_dof)*(-1.0_wp)**(real(i_mult_blades,wp))
+                        else  
+                          !> pitch hinge needs separate loop to take into account the couplings 
+                        endif 
 
                       
-                    else ! standard input 
-                      refs(iref)%rot_pos(it) = hinge_coll(i_dof) + hinge_cyAm(i_dof) * &
-                                                  cos( refs(iref)%Omega * refs(iref)%rot_tim(it) &
+                      else ! standard input 
+                        refs(iref)%rot_pos(it) = hinge_coll(i_dof) + hinge_cyAm(i_dof) * &
+                                                    cos( refs(iref)%Omega * refs(iref)%rot_tim(it) &
+                                                    + refs(iref)%psi_0 - hinge_cyPh(i_dof) )
+                        refs(iref)%rot_vel(it) = -refs(iref)%Omega * hinge_cyAm(i_dof) * &
+                                                  sin( refs(iref)%Omega * refs(iref)%rot_tim(it) &
                                                   + refs(iref)%psi_0 - hinge_cyPh(i_dof) )
-                      refs(iref)%rot_vel(it) = -refs(iref)%Omega * hinge_cyAm(i_dof) * &
-                                                sin( refs(iref)%Omega * refs(iref)%rot_tim(it) &
-                                                + refs(iref)%psi_0 - hinge_cyPh(i_dof) )
-                    endif 
-                  else
-                    refs(iref)%rot_pos(  it) = hinge_coll(i_dof)
-                    refs(iref)%rot_vel(  it) = 0.0_wp
-                  end if
-                end do
-
+                      endif 
+                    else
+                      refs(iref)%rot_pos(  it) = hinge_coll(i_dof)
+                      refs(iref)%rot_vel(  it) = 0.0_wp
+                    end if
+                  end do
+                endif 
                 allocate(refs(iref)%orig_pol_0(3))
                 refs(iref)%orig_pol_0 = refs(iref)%orig - refs(iref)%pol_pos(:,1)
 
