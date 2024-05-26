@@ -4,11 +4,13 @@
 
 extern "C" {
     void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
-                    float* result_vel, float* result_rotu, float* result_stretch, float* result_diff);
+                    float* result_vel, float* result_rotu, float* result_stretch, float* result_diff,
+                    bool use_vs);
 }
 
 __constant__ float const_one_4pi = 1.0f/(4.0f*M_PI);
 __constant__ float const_105_8pi = 105.0f/(8.0f*M_PI);
+__device__ __constant__  bool d_use_vs;  
 
 __device__ void cross(const float* a, const float* b, float* cross_v) {
     cross_v[0] = a[1] * b[2] - a[2] * b[1];
@@ -74,14 +76,14 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 this_alpha[1] = mag[k] * dir[k * 3 + 1];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
 
-                // dot_prod = dot(dist, alpha_i x alpha_k)
-                cross(alpha, this_alpha, vecprod);
-                dot_product(dist, vecprod, dot_prod);
-
-                atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod[0]) * const_one_4pi);
-                atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi);
-                atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi);
-
+                if (d_use_vs) {
+                    cross(alpha, this_alpha, vecprod);
+                    dot_product(dist, vecprod, dot_prod);
+    
+                    atomicAdd(&stretch[i * 3],     -(c * vecprod[0] + d * dist[0] * dot_prod[0]) * const_one_4pi);
+                    atomicAdd(&stretch[i * 3 + 1], -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi);
+                    atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi);
+                };
                 // ** update rotu **
                 cross(dist, this_alpha, vecprod_1);
                 cross(dist,vecprod_1,vecprod_2);
@@ -103,9 +105,12 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
 
 
 void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
-                float* result_vel,float* result_rotu,float* result_stretch,float* result_diff){
+                float* result_vel,float* result_rotu,float* result_stretch,float* result_diff,bool use_vs){
                 
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
+    
+    // Copy data from hostArray to constantArray
+    cudaMemcpyToSymbol(d_use_vs, &use_vs, sizeof(bool));    
     
     //allocate memory on the device (GPU)
     cudaMalloc(&d_cen,     sizeof(float) * 3 * size);
