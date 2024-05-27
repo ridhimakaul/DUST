@@ -1489,6 +1489,9 @@ subroutine build_references(refs, reference_file)
             if (allocated(input_from_file)) then 
               deallocate(input_from_file)
               deallocate(file_name)
+              deallocate(hinge_coll)
+              deallocate(hinge_cyAm)
+              deallocate(hinge_cyPh) 
             elseif (harmonic_input) then 
               deallocate(collective_mbc)
               deallocate(collective_mbc_dot)
