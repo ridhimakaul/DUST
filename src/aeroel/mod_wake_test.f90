@@ -353,13 +353,14 @@ subroutine update_wake_GPU(wake, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
     interface
     subroutine UpdateWake(cen,  dir, mag, rVortex, vol, size_wake, &
-      result_vel, result_rotu, result_stretch, result_diff,use_vs) & 
+      result_vel, result_rotu, result_stretch, result_diff,&
+      use_vs,use_divfilt, use_vd) & 
       bind(C, name="UpdateWake")
       use iso_c_binding
       real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol
       integer(c_int), value :: size_wake
       real(c_float), dimension(size_wake*3), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
-      logical(c_bool), value, intent(in) :: use_vs
+      logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
     end subroutine UpdateWake
   end interface
 
@@ -373,7 +374,7 @@ subroutine update_wake_GPU(wake, octree)
   real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
   real(c_float), dimension(:), allocatable :: result_diff ! Declare the result array
-  logical(c_bool) :: use_vs 
+  logical(c_bool) :: use_vs, use_divfilt, use_vd 
 
   type(t_wake), intent(inout), target :: wake
   type(t_octree), intent(inout)       :: octree
@@ -419,10 +420,12 @@ subroutine update_wake_GPU(wake, octree)
   end do
   
   use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd = sim_param%use_vd
   !> Call external function to update the wake (C-CUDA GPU kernel)
   call UpdateWake(cen, dir, mag, rVortex, vol, size_wake, &
                   result_vel, result_rotu, result_stretch, result_diff,&
-                  use_vs)
+                  use_vs,use_divfilt, use_vd)
   
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, size_wake

@@ -5,12 +5,14 @@
 extern "C" {
     void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
                     float* result_vel, float* result_rotu, float* result_stretch, float* result_diff,
-                    bool use_vs);
+                    bool use_vs, bool use_divfilt, bool use_vd);
 }
 
-__constant__ float const_one_4pi = 1.0f/(4.0f*M_PI);
-__constant__ float const_105_8pi = 105.0f/(8.0f*M_PI);
+__device__ __constant__ float const_one_4pi = 1.0f/(4.0f*M_PI);
+__device__ __constant__ float const_105_8pi = 105.0f/(8.0f*M_PI);
 __device__ __constant__  bool d_use_vs;  
+__device__ __constant__  bool d_use_divfilt;  
+__device__ __constant__  bool d_use_vd;  
 
 __device__ void cross(const float* a, const float* b, float* cross_v) {
     cross_v[0] = a[1] * b[2] - a[2] * b[1];
@@ -75,7 +77,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 this_alpha[0] = mag[k] * dir[k * 3];
                 this_alpha[1] = mag[k] * dir[k * 3 + 1];
                 this_alpha[2] = mag[k] * dir[k * 3 + 2];
-
+                // ** update stretch **
                 if (d_use_vs) {
                     cross(alpha, this_alpha, vecprod);
                     dot_product(dist, vecprod, dot_prod);
@@ -85,19 +87,23 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                     atomicAdd(&stretch[i * 3 + 2], -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi);
                 };
                 // ** update rotu **
-                cross(dist, this_alpha, vecprod_1);
-                cross(dist,vecprod_1,vecprod_2);
-                atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * const_one_4pi);
-                atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * const_one_4pi);
-                atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
-
-                //diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)
-                eta = const_105_8pi / (powf(powf((distn / rVortex[k]), 2) + 1.0f, 4.5f));
-                eta = eta / powf(rVortex[k], 3);
-                //check volumes 
-                atomicAdd(&diff[i * 3],     1.0f / r_vort_squared * (vol[i] * this_alpha[0] - vol[k] * alpha[0]) * eta);
-                atomicAdd(&diff[i * 3 + 1], 1.0f / r_vort_squared * (vol[i] * this_alpha[1] - vol[k] * alpha[1]) * eta);
-                atomicAdd(&diff[i * 3 + 2], 1.0f / r_vort_squared * (vol[i] * this_alpha[2] - vol[k] * alpha[2]) * eta);
+                if (d_use_divfilt) {
+                    cross(dist, this_alpha, vecprod_1);
+                    cross(dist,vecprod_1,vecprod_2);
+                    atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * const_one_4pi);
+                    atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * const_one_4pi);
+                    atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
+                };
+                // ** update diffusion **
+                if (d_use_vd) {
+                    //diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)
+                    eta = const_105_8pi / (powf(powf((distn / rVortex[k]), 2) + 1.0f, 4.5f));
+                    eta = eta / powf(rVortex[k], 3);
+                    //check volumes 
+                    atomicAdd(&diff[i * 3],     1.0f / r_vort_squared * (vol[i] * this_alpha[0] - vol[k] * alpha[0]) * eta);
+                    atomicAdd(&diff[i * 3 + 1], 1.0f / r_vort_squared * (vol[i] * this_alpha[1] - vol[k] * alpha[1]) * eta);
+                    atomicAdd(&diff[i * 3 + 2], 1.0f / r_vort_squared * (vol[i] * this_alpha[2] - vol[k] * alpha[2]) * eta);
+                };
             }
         }
     }
@@ -105,13 +111,16 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
 
 
 void UpdateWake(float cen[], float dir[], float mag[], float rVortex[], float vol[], int size,
-                float* result_vel,float* result_rotu,float* result_stretch,float* result_diff,bool use_vs){
+                float* result_vel,float* result_rotu,float* result_stretch,float* result_diff,bool use_vs,
+                bool use_divfilt, bool use_vd){
                 
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
     
-    // Copy data from hostArray to constantArray
+    // Copy data from host to constantArray
     cudaMemcpyToSymbol(d_use_vs, &use_vs, sizeof(bool));    
-    
+    cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
+    cudaMemcpyToSymbol(d_use_vd, &use_vd, sizeof(bool)); 
+
     //allocate memory on the device (GPU)
     cudaMalloc(&d_cen,     sizeof(float) * 3 * size);
     cudaMalloc(&d_dir,     sizeof(float) * 3 * size);
