@@ -1481,12 +1481,15 @@ subroutine build_references(refs, reference_file)
             endif
 
           end do ! loop over the blades
-
+          
+          !> clean up 
           if ( n_dofs .gt. 0 ) then   
             deallocate(hinge_type)
             deallocate(hinge_offs)         
-            
-            if (harmonic_input) then 
+            if (allocated(input_from_file)) then 
+              deallocate(input_from_file)
+              deallocate(file_name)
+            elseif (harmonic_input) then 
               deallocate(collective_mbc)
               deallocate(collective_mbc_dot)
               deallocate(reactionless_mbc)
