@@ -1131,7 +1131,7 @@ subroutine build_references(refs, reference_file)
               end if
             end if
           elseif (transient_from_file) then 
-            transient_file = getstr(sbprms_hin, 'transient_file')
+            transient_file = getstr(sbprms, 'transient_file')
           end if
 
           psi_0 = getreal(sbprms,'psi_0')
