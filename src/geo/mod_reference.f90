@@ -289,9 +289,10 @@ subroutine build_references(refs, reference_file)
   real(wp) , allocatable                      :: hinge_offs(:,:), hinge_coll(:), hinge_cyAm(:), hinge_cyPh(:)
 
   !> Transient option
-  logical                                     :: transient_logical
-  character(len=max_char_len)                 :: transient_fun
-  real(wp)                                    :: transient_time, init_rot_rate
+  logical                                     :: transient_logical, transient_from_file
+  character(len=max_char_len)                 :: transient_fun, transient_file
+  real(wp)                                    :: transient_time, init_rot_rate, dt
+  real(wp), allocatable                       :: transient_rot(:,:), transient_vel(:,:)
 
   !> Harmonics dof options
   integer                                     :: n_harmonics, i_harm
@@ -388,6 +389,8 @@ subroutine build_references(refs, reference_file)
   call sbprms%CreateRealOption('rot_rate','Rate of rotation around axis')
   call sbprms%CreateLogicalOption('transient','Starting transient, .t. or .f.','F')
   call sbprms%CreateStringOption('transient_fun', 'Linear or cosine (1-cosine) transient','linear')
+  call sbprms%CreateLogicalOption('transient_from_file', 'Input from file', 'F')
+  call sbprms%CreateStringOption('transient_file','file .dat containing the motion') 
   call sbprms%CreateRealOption('transient_time', 'Time interval of the transient','1.0')
   call sbprms%CreateRealOption('init_rot_rate', 'Initial value of the angular velocity', '1.0')
   call sbprms%CreateRealOption('psi_0', 'Starting rotation angle')
@@ -1109,11 +1112,12 @@ subroutine build_references(refs, reference_file)
           !2) Read the inputs
           rot_axis = getrealarray(sbprms,'rot_axis',3)
           rot_rate = getreal(sbprms,'rot_rate')
-          transient_logical = getlogical(sbprms,'transient')
-          transient_fun     = getstr( sbprms,'transient_fun' ) ; call LowCase(transient_fun)
-          transient_time    = getreal(sbprms,'transient_time')
+          transient_logical  = getlogical(sbprms,'transient')
+          transient_from_file = getlogical( sbprms,'transient_from_file')
+          transient_fun      = getstr( sbprms,'transient_fun'); call LowCase(transient_fun)
+          transient_time     = getreal(sbprms,'transient_time')
           init_rot_rate     = getreal(sbprms,'init_rot_rate')
-          if ( transient_logical ) then
+          if ( transient_logical .and. .not. transient_from_file) then
             if (( countoption(sbprms,'transient_time') .eq. 0 ) .or. &
                 ( countoption(sbprms,'Transient_Fun ') .eq. 0 ) ) then
               call error(this_sub_name, this_mod_name, '"Transient" set as .TRUE.,&
@@ -1126,6 +1130,8 @@ subroutine build_references(refs, reference_file)
                       trim(transient_fun)//'". Stop')
               end if
             end if
+          elseif (transient_from_file) then 
+            transient_file = getstr(sbprms_hin, 'transient_file')
           end if
 
           psi_0 = getreal(sbprms,'psi_0')
@@ -1319,6 +1325,31 @@ subroutine build_references(refs, reference_file)
                            + refs(iref)%Omega * ( sim_param%time_vec(it) - transient_time )
                       end if
                     end do
+                  elseif (transient_from_file) then 
+                    call read_real_array_from_file ( 2 , trim(transient_file) , transient_vel ) 
+                    allocate(transient_rot(size(transient_vel, 1), 2)); transient_rot = 0.0_wp   
+                    transient_rot(:,1) = transient_vel(:,1)  ! time column   
+                    !> perform integration to get the position
+                    transient_rot(1,2) = refs(iref)%psi_0 !: initial condition
+                    do it = 2, size(transient_vel, 1)
+                      !> velocity
+                      dt = transient_vel(it,1) - transient_vel(it-1,1)
+                      !> Euler integration
+                      transient_rot(it,2) = transient_rot(it-1, 2) + transient_vel(it,2) * dt 
+                    enddo
+                    do it = 1,sim_param%n_timesteps 
+                      refs(iref)%pol_pos(:,it) = refs(iref)%pole
+                      refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
+                      refs(iref)%pol_tim(  it) = sim_param%time_vec(it)
+                      refs(iref)%rot_tim(  it) = sim_param%time_vec(it)
+                      !> position 
+                      call linear_interp(transient_rot(:,2), transient_rot(:,1), & 
+                                        refs(iref)%rot_tim( it), refs(iref)%rot_pos(it))
+                      !> angular velocity  
+                      call linear_interp(transient_vel(:,2), transient_vel(:,1), & 
+                                        refs(iref)%rot_tim( it), refs(iref)%rot_vel(it))
+                    enddo
+                    deallocate(transient_vel, transient_rot) 
                   end if
                 end if
 
@@ -1330,7 +1361,7 @@ subroutine build_references(refs, reference_file)
                 if (trim(hinge_type(i_dof)) .eq.    'Flap') then
                   refs(iref)%axis = (/ 1.0_wp, 0.0_wp, 0.0_wp/)
                   i_ref_flap = iref 
-                                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
+                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
                   refs(iref)%axis = (/ 0.0_wp, 1.0_wp, 0.0_wp/)
                   i_ref_pitch = iref
                   i_dof_pitch = i_dof !> special case 
