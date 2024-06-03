@@ -131,7 +131,10 @@ type :: t_cell
   type(t_vortpart_p), allocatable :: cell_parts(:)
 
   !> Number of panels (centres) contained in the cell
-  integer :: npan
+  integer :: npan 
+
+  !> idx cell 
+  integer :: idx_cell
 
   !> Poiners to all the panels contained in the cell
   type(t_pot_elem_p), allocatable :: cell_pans(:)
@@ -222,6 +225,7 @@ type :: t_octree
 
  !> Time spent in leaves calculations
  real(t_realtime) :: t_lv
+  
 
 end type
 
@@ -253,21 +257,25 @@ contains
 !> Initialize the octree
 subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
                              degree, delta, octree)
- real(wp), intent(in) :: box_length
- integer,  intent(in) :: nbox(3)
- real(wp), intent(in) :: origin(3)
- integer,  intent(in) :: nlevels
- integer,  intent(in) :: min_part
- integer,  intent(in) :: degree
- real(wp), intent(in) :: delta
- type(t_octree), intent(out), target :: octree
+  real(wp), intent(in) :: box_length
+  integer,  intent(in) :: nbox(3)
+  real(wp), intent(in) :: origin(3)
+  integer,  intent(in) :: nlevels
+  integer,  intent(in) :: min_part
+  integer,  intent(in) :: degree
+  real(wp), intent(in) :: delta
+  type(t_octree), intent(out), target :: octree
 
- type(t_cell_p) :: inter_list(208) !all the possible interactions
- integer :: l, i,j,k, ic,jc,kc, ip_list
- integer :: imax, jmax, kmax
- integer :: p, child
- integer :: indx(3)
- character(len=*), parameter :: this_sub_name = 'initialize_octree'
+  type(t_cell_p) :: inter_list(208) !all the possible interactions
+  integer :: l, i,j,k, ic,jc,kc, ip_list
+  integer :: imax, jmax, kmax
+  integer :: p, child
+  integer :: indx(3)
+  character(len=*), parameter :: this_sub_name = 'initialize_octree'
+  real(wp),  allocatable :: octree_cen(:,:) 
+  integer,  allocatable :: octree_children(:, :)
+  integer,  allocatable :: octree_parents(:)
+  integer, allocatable :: octree_neighbours(:,:) 
 
   octree%xmin = origin
   octree%xmax = origin + real(nbox,wp)*box_length
@@ -324,8 +332,8 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   allocate(octree%layers(1)%lcells(nbox(1),nbox(2),nbox(3)))
 
   !cycle on all the cells on the first level
-  do k = 1,nbox(3); do j = 1,nbox(2); do i = 1,nbox(1)
-    !Set the quantities for each cell
+  do k = 1, nbox(3); do j = 1, nbox(2); do i = 1, nbox(1)
+    !Set the quantities for each cell 
     octree%layers(1)%lcells(i,j,k)%cart_index = (/i,j,k/)
     !octree%layers(1)%lcells(i,j,k)%level = 1
     octree%layers(1)%lcells(i,j,k)%cen = octree%xmin + &
@@ -334,7 +342,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   enddo; enddo; enddo
 
   !dive down  all the other levels
-  do l = 2,nlevels
+  do l = 2, nlevels
     !Set the quantities for the layer
     octree%layers(l)%cell_size = box_length/real((2**(l-1)),wp)
     allocate(octree%layers(l)%&
@@ -360,12 +368,12 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)
 
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cen = &
-               octree%xmin + &
-               (real((/2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc/),wp)-0.5_wp)* &
-               (octree%xmax-octree%xmin)/real(nbox*2**(l-1),wp)
+                octree%xmin + &
+                (real((/2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc/),wp)-0.5_wp)* &
+                (octree%xmax-octree%xmin)/real(nbox*2**(l-1),wp)
 
         !update the counters
-        p = p+1
+        p = p + 1
 
       enddo; enddo; enddo !children ic,jc,kc
     enddo; enddo; enddo !parents i,j,k
@@ -514,7 +522,115 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
     enddo; enddo; enddo
   enddo
 
+  !unpack (just to test) 
+  call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
+                    octree_neighbours) 
+
 end subroutine initialize_octree
+
+!> Unpack the octree structure in array form for the GPU kernel 
+subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
+                        octree_neighbours)
+
+  type(t_octree),          intent(inout) :: octree 
+  !real(wp), allocatable,  intent(out) :: octree_cell_size(:) 
+  real(wp), allocatable,  intent(out) :: octree_cen(:,:)
+  integer,  allocatable,  intent(out) :: octree_children(:, :)  
+  integer,  allocatable,  intent(out) :: octree_parents(:)
+  integer,  allocatable,  intent(out) :: octree_neighbours(:,:)
+
+  integer :: l, i, j, k, ic, jc, kc, p, icc, icp, jj
+  integer :: imax, jmax, kmax, icn, jcn
+  integer :: nlevels, nbox(3), ncells_tot 
+
+  ncells_tot = octree%ncells_tot
+  nbox = octree%nbox 
+  nlevels = octree%nlevels 
+  allocate(octree_cen(ncells_tot, 3)); octree_cen = 0.0_wp 
+  allocate(octree_parents(ncells_tot)); octree_parents = -1  
+  allocate(octree_children(ncells_tot, 8)); octree_children = -1  
+  allocate(octree_neighbours(ncells_tot, 27)); octree_neighbours = 0  
+
+  !> first level 
+  icc = 0 
+  icp = 0 
+  do k = 1, nbox(3); do j = 1, nbox(2); do i = 1, nbox(1) 
+    icc = icc + 1
+    octree_cen(icc, :) = octree%layers(1)%lcells(i,j,k)%cen 
+    octree%layers(1)%lcells(i,j,k)%idx_cell = icc 
+  enddo; enddo; enddo 
+
+  do l = 2, nlevels 
+    do k = 1,octree%ncl(3,l-1)
+      do j = 1,octree%ncl(2,l-1)
+        do i = 1,octree%ncl(1,l-1)
+          do kc = 1,2; do jc = 1,2; do ic = 1,2
+            icc = icc + 1
+            !> center 
+            octree_cen(icc, :) = &
+            octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cen
+            !> idx_cell
+            octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%idx_cell = icc 
+            !> parent 
+            octree_parents(icc) = octree%layers(l-1)%lcells(i,j,k)%idx_cell 
+          enddo; enddo; enddo 
+          icp = icp + 1 
+          !> children: each parent has 8 children 
+          do jj = 1, 8 
+            octree_children(icp, jj) = octree%layers(l-1)%lcells(i,j,k)%children(jj)%p%idx_cell
+          enddo 
+        enddo 
+      enddo
+    enddo
+  enddo
+
+  !> neighbours
+  icn = 0  
+  jcn = 0 
+  do l = 1, nlevels 
+    imax=octree%ncl(1,l); jmax=octree%ncl(2,l); kmax=octree%ncl(3,l);
+    !cycle on the elements on the level
+    do k = 1,kmax; do j = 1,jmax; do i = 1,imax
+      !cycle on all the possible neighbours
+      icn = icn + 1
+      do kc = -1, 1; do jc = -1, 1; do ic = -1, 1; 
+        jcn = jcn + 1 
+        if( ((i+ic).ge.1 .and. (i+ic).le.imax) .and. &
+            ((j+jc).ge.1 .and. (j+jc).le.jmax) .and. &
+            ((k+kc).ge.1 .and. (k+kc).le.kmax) .and. &
+            .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then 
+          octree_neighbours(icn, jcn) = octree%layers(l)%lcells(i+ic,j+jc,k+kc)%idx_cell 
+        endif 
+      enddo; enddo; enddo
+      !> reset jcn 
+      jcn = 0 
+    enddo; enddo; enddo
+  enddo 
+  !> debug  
+  write(*,*) 'ncells_tot', ncells_tot 
+  
+  !!> print cen (ok)
+  do i = 1, ncells_tot
+    write(*,*) 'cen', i, octree_cen(i, :)
+  enddo
+  
+  !> print parent (ok)
+  do i = 1, ncells_tot
+    write(*,*) 'parent', i, octree_parents(i)
+  enddo
+  
+  !> print children (ok)
+  do i = 1, ncells_tot
+    write(*,*) 'children', i, octree_children(i, :) 
+  enddo 
+ 
+  !> print neighbours (seems ok)
+  do i = 1, ncells_tot
+    write(*,*) 'neighbours', i, octree_neighbours(i, :)
+  enddo
+
+
+end subroutine unpack_octree
 
 !----------------------------------------------------------------------
 !> Initialize the octree
@@ -597,7 +713,7 @@ subroutine add_layer(octree)
              octree%xmin + &
              (real((/2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc/),wp)-0.5_wp)* &
              (octree%xmax-octree%xmin)/real(octree%nbox*2**(ll-1),wp)
-
+      write(*,*) 'ciao'
       !update the counters
       p = p+1
 
@@ -668,7 +784,7 @@ subroutine add_layer(octree)
     enddo; enddo; enddo !parents neighbours ic,jc,kc
 
       call push_ptr(octree%layers(ll)%lcells(i,j,k)%interaction_list, &
-             inter_list(1:ip_list))
+            inter_list(1:ip_list))
 
   enddo; enddo; enddo !layer cells i,j,k
 
@@ -994,6 +1110,7 @@ subroutine calculate_multipole(part,octree)
       endif
     enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
+
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,I0,A,F9.3,A)') 'Calculated L2L layer ',l,' in: ' , t1 - t0,' s.'
@@ -1252,7 +1369,13 @@ subroutine apply_multipole( part, octree )
   if(sim_param%debug_level.ge.5) call printout(msg)
   tend = dust_time()
   octree%t_lv = tend-tsta
-  
+  if(sim_param%use_dyn_layers) then
+    if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
+        octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
+      call add_layer(octree)
+    endif
+  endif
+
 end subroutine apply_multipole
 
 subroutine apply_multipole_optimized(part, octree)

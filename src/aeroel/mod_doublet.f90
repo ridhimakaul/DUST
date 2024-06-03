@@ -132,7 +132,7 @@ subroutine potential_calc_doublet(this, dou, pos)
   ! unit normal
   e3 = this%nor
   ! Control point (Q): distance (normal proj) of the point <pos> from the panel <this>
-  zQ = dot_product((pos - this%cen),e3)
+  zQ = dot_product((pos - this%cen), e3)
 
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
     dou = zQ * this%area / radius**3.0_wp
@@ -169,9 +169,9 @@ subroutine potential_calc_doublet(this, dou, pos)
 
     ! Correct the result to obtain the solid angle (from Gauss-Bonnet theorem)
     !TODO: use "sign" here and check the results
-    if     ( dou .lt. -real(this%n_ver-2,wp)*pi + eps ) then
+    if     ( dou .lt. - real(this%n_ver-2,wp)*pi + eps ) then
       dou = dou + real(this%n_ver-2,wp) * pi
-    elseif ( dou .gt. +real(this%n_ver-2,wp)*pi - eps ) then
+    elseif ( dou .gt. + real(this%n_ver-2,wp)*pi - eps ) then
       dou = dou - real(this%n_ver-2,wp) * pi
     end if
 
