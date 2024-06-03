@@ -289,9 +289,10 @@ subroutine build_references(refs, reference_file)
   real(wp) , allocatable                      :: hinge_offs(:,:), hinge_coll(:), hinge_cyAm(:), hinge_cyPh(:)
 
   !> Transient option
-  logical                                     :: transient_logical
-  character(len=max_char_len)                 :: transient_fun
-  real(wp)                                    :: transient_time, init_rot_rate
+  logical                                     :: transient_logical, transient_from_file
+  character(len=max_char_len)                 :: transient_fun, transient_file
+  real(wp)                                    :: transient_time, init_rot_rate, dt
+  real(wp), allocatable                       :: transient_vel(:,:)
 
   !> Harmonics dof options
   integer                                     :: n_harmonics, i_harm
@@ -303,7 +304,7 @@ subroutine build_references(refs, reference_file)
   real(wp), allocatable                       :: sine_mbc(:,:), sine_mbc_dot(:,:)
   !> File input
   character(len=max_char_len), allocatable    :: file_name(:)
-  real(wp), allocatable                       :: hinge_rot(:,:), hinge_vel(:,:)
+  real(wp), allocatable                       :: hinge_rot(:,:)
   logical, allocatable                        :: input_from_file(:)
 
   integer                                     :: i1
@@ -388,6 +389,8 @@ subroutine build_references(refs, reference_file)
   call sbprms%CreateRealOption('rot_rate','Rate of rotation around axis')
   call sbprms%CreateLogicalOption('transient','Starting transient, .t. or .f.','F')
   call sbprms%CreateStringOption('transient_fun', 'Linear or cosine (1-cosine) transient','linear')
+  call sbprms%CreateLogicalOption('transient_from_file', 'Input from file', 'F')
+  call sbprms%CreateStringOption('transient_file','file .dat containing the motion') 
   call sbprms%CreateRealOption('transient_time', 'Time interval of the transient','1.0')
   call sbprms%CreateRealOption('init_rot_rate', 'Initial value of the angular velocity', '1.0')
   call sbprms%CreateRealOption('psi_0', 'Starting rotation angle')
@@ -1109,11 +1112,12 @@ subroutine build_references(refs, reference_file)
           !2) Read the inputs
           rot_axis = getrealarray(sbprms,'rot_axis',3)
           rot_rate = getreal(sbprms,'rot_rate')
-          transient_logical = getlogical(sbprms,'transient')
-          transient_fun     = getstr( sbprms,'transient_fun' ) ; call LowCase(transient_fun)
-          transient_time    = getreal(sbprms,'transient_time')
+          transient_logical  = getlogical(sbprms,'transient')
+          transient_from_file = getlogical( sbprms,'transient_from_file') 
+          transient_fun      = getstr( sbprms,'transient_fun'); call LowCase(transient_fun)
+          transient_time     = getreal(sbprms,'transient_time')
           init_rot_rate     = getreal(sbprms,'init_rot_rate')
-          if ( transient_logical ) then
+          if ( transient_logical .and. .not. transient_from_file) then
             if (( countoption(sbprms,'transient_time') .eq. 0 ) .or. &
                 ( countoption(sbprms,'Transient_Fun ') .eq. 0 ) ) then
               call error(this_sub_name, this_mod_name, '"Transient" set as .TRUE.,&
@@ -1126,6 +1130,8 @@ subroutine build_references(refs, reference_file)
                       trim(transient_fun)//'". Stop')
               end if
             end if
+          elseif (transient_from_file) then 
+            transient_file = getstr(sbprms, 'transient_file')
           end if
 
           psi_0 = getreal(sbprms,'psi_0')
@@ -1242,7 +1248,7 @@ subroutine build_references(refs, reference_file)
                 refs(iref)%psi_0 = psi_0 - 2*pi*real(i_mult_blades-1,wp) &
                                               /real(n_mult_blades,wp)
                 !TODO: check the norm vector to define an origin of the psi angle
-                norm = -cross(refs(iref)%axis,(/0.0_wp, 1.0_wp, 0.0_wp/))
+                norm = -cross(refs(iref)%axis, (/0.0_wp, 1.0_wp, 0.0_wp/))
                 if (norm2(norm) .le. eps) &
                   norm = cross(refs(iref)%axis,(/1.0_wp, 0.0_wp, 0.0_wp/))
                 refs(iref)%orig = hub_offset * norm/norm2(norm)
@@ -1319,7 +1325,26 @@ subroutine build_references(refs, reference_file)
                            + refs(iref)%Omega * ( sim_param%time_vec(it) - transient_time )
                       end if
                     end do
-                  end if
+                  endif   
+                  if (transient_from_file) then 
+                    call read_real_array_from_file ( 2 , trim(transient_file) , transient_vel ) 
+
+                    !> perform integration to get the position
+                    do it = 1,sim_param%n_timesteps 
+                      refs(iref)%pol_pos(:,it) = refs(iref)%pole
+                      refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
+                      refs(iref)%pol_tim(  it) = sim_param%time_vec(it)
+                      refs(iref)%rot_tim(  it) = sim_param%time_vec(it)
+                      call linear_interp(transient_vel(:,2), transient_vel(:,1), & 
+                                        refs(iref)%rot_tim( it), refs(iref)%rot_vel(it))
+                      if (it .ge. 2) then 
+                        refs(iref)%rot_pos(it) = refs(iref)%rot_pos(it - 1) + refs(iref)%rot_vel(it)*sim_param%dt 
+                      else 
+                        refs(iref)%rot_pos(it) = refs(iref)%psi_0
+                      endif 
+                    enddo
+                    if (allocated (transient_vel)) deallocate(transient_vel) 
+                    end if
                 end if
 
                 allocate(refs(iref)%orig_pol_0(3))
@@ -1330,7 +1355,7 @@ subroutine build_references(refs, reference_file)
                 if (trim(hinge_type(i_dof)) .eq.    'Flap') then
                   refs(iref)%axis = (/ 1.0_wp, 0.0_wp, 0.0_wp/)
                   i_ref_flap = iref 
-                                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
+                elseif (trim(hinge_type(i_dof)) .eq. 'Pitch') then
                   refs(iref)%axis = (/ 0.0_wp, 1.0_wp, 0.0_wp/)
                   i_ref_pitch = iref
                   i_dof_pitch = i_dof !> special case 
@@ -1365,20 +1390,6 @@ subroutine build_references(refs, reference_file)
 
                 if (input_from_file(i_dof)) then
                   call read_real_array_from_file ( 2 , trim(file_name(i_dof)) , hinge_rot) 
-                  !> get angular velocity through finite difference 
-                  allocate(hinge_vel(size(hinge_rot, 1), 2)); hinge_vel = 0.0_wp   
-                  
-                  hinge_vel(:,1) = hinge_rot(:,1)  ! time column   
-                  
-                  do it = 1, size(hinge_rot, 1)
-                    if ( it .eq. 1) then
-                      hinge_vel(it,2) = (hinge_rot(2,2) - hinge_rot(1,2)) / &
-                                        (hinge_rot(2,1) - hinge_rot(1,1))
-                    else
-                      hinge_vel(it,2) = ( hinge_rot(it, 2) - hinge_rot(it-1,2) ) / &
-                                        ( hinge_rot(it, 1)  - hinge_rot(it-1,1))
-                    end if
-                  enddo
                   do it = 1,sim_param%n_timesteps
                     refs(iref)%pol_pos(:,it) = refs(iref)%pole
                     refs(iref)%pol_vel(:,it) = (/ 0.0_wp , 0.0_wp , 0.0_wp /)
@@ -1387,14 +1398,18 @@ subroutine build_references(refs, reference_file)
                     !> position 
                     call linear_interp(hinge_rot(:,2), hinge_rot(:,1), & 
                                       refs(iref)%rot_tim( it), refs(iref)%rot_pos(it))
-                    !> velocity  
-                    call linear_interp(hinge_vel(:,2), hinge_vel(:,1), & 
-                                      refs(iref)%rot_tim( it), refs(iref)%rot_vel(it))
+                    !> velocity: forward derivative 
+                    if (it .ge. 2) then 
+                      refs(iref)%rot_vel(it) = (refs(iref)%rot_pos(it) - refs(iref)%rot_pos(it - 1))/sim_param%dt
+                    else 
+                      refs(iref)%rot_vel(it) = (refs(iref)%rot_pos(it) - refs(iref)%rot_pos(it + 1))/sim_param%dt
+                    endif 
                   enddo 
                   !> convert from deg to rad 
                   refs(iref)%rot_pos = refs(iref)%rot_pos*pi/180.0_wp 
                   refs(iref)%rot_vel = refs(iref)%rot_vel*pi/180.0_wp  
-                  deallocate(hinge_vel, hinge_rot) 
+                  !> clean up 
+                  if (allocated (hinge_rot)) deallocate(hinge_rot) 
 
                 else !> other input types
                   do it = 1,sim_param%n_timesteps
@@ -1481,12 +1496,18 @@ subroutine build_references(refs, reference_file)
             endif
 
           end do ! loop over the blades
-
+          
+          !> clean up 
           if ( n_dofs .gt. 0 ) then   
             deallocate(hinge_type)
             deallocate(hinge_offs)         
-            
-            if (harmonic_input) then 
+            if (allocated(input_from_file)) then 
+              deallocate(input_from_file)
+              deallocate(file_name)
+              deallocate(hinge_coll)
+              deallocate(hinge_cyAm)
+              deallocate(hinge_cyPh) 
+            elseif (harmonic_input) then 
               deallocate(collective_mbc)
               deallocate(collective_mbc_dot)
               deallocate(reactionless_mbc)
