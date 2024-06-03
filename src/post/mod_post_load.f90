@@ -265,6 +265,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
     do ie = 1 , nelems_comp
       
       comps(icomp)%el(ie)%pres = pres_read(ie)
+      comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
       if(got_surfvel) then
         select type(el =>comps(icomp)%el(ie))
           type is(t_surfpan)
