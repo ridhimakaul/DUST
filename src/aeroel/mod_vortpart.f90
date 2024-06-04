@@ -86,6 +86,7 @@ public :: t_vortpart, t_vortpart_p, initialize_vortpart
 type, extends(c_vort_elem) :: t_vortpart
   !> Orientation of the vorticity vector
   real(wp) :: dir(3)
+  
   real(wp) :: vel(3)
   real(wp) :: cen_prev(3)
   real(wp) :: dir_prev(3)
@@ -104,6 +105,7 @@ type, extends(c_vort_elem) :: t_vortpart
   real(wp) :: r_cutoff
   real(wp) :: vol
   real(wp) :: parent_id
+  integer  :: id
   logical  :: initial_layer=.false.
 contains
 

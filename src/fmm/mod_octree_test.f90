@@ -607,27 +607,27 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
     enddo; enddo; enddo
   enddo 
   !> debug  
-  write(*,*) 'ncells_tot', ncells_tot 
+  !write(*,*) 'ncells_tot', ncells_tot 
   
   !!> print cen (ok)
-  do i = 1, ncells_tot
-    write(*,*) 'cen', i, octree_cen(i, :)
-  enddo
+  !do i = 1, ncells_tot
+  !  write(*,*) 'cen', i, octree_cen(i, :)
+  !enddo
   
   !> print parent (ok)
-  do i = 1, ncells_tot
-    write(*,*) 'parent', i, octree_parents(i)
-  enddo
+  !do i = 1, ncells_tot
+  !  write(*,*) 'parent', i, octree_parents(i)
+  !enddo
   
   !> print children (ok)
-  do i = 1, ncells_tot
-    write(*,*) 'children', i, octree_children(i, :) 
-  enddo 
- 
+  !do i = 1, ncells_tot
+  !  write(*,*) 'children', i, octree_children(i, :) 
+  !enddo 
+
   !> print neighbours (seems ok)
-  do i = 1, ncells_tot
-    write(*,*) 'neighbours', i, octree_neighbours(i, :)
-  enddo
+  !do i = 1, ncells_tot
+  !  write(*,*) 'neighbours', i, octree_neighbours(i, :)
+  !enddo
 
 
 end subroutine unpack_octree
@@ -635,15 +635,15 @@ end subroutine unpack_octree
 !----------------------------------------------------------------------
 !> Initialize the octree
 subroutine add_layer(octree)
- type(t_octree), intent(inout), target :: octree
+  type(t_octree), intent(inout), target :: octree
 
- type(t_cell_p) :: inter_list(208) !all the possible interactions
- integer :: ll, i,j,k, ic,jc,kc, ip_list!, il
- integer :: imax, jmax, kmax
- integer :: p, child
- integer :: indx(3)
- !type(t_cell_p), allocatable :: leaves_temp(:)
- !type(t_cell_layer), allocatable :: layers_temp(:)
+  type(t_cell_p) :: inter_list(208) !all the possible interactions
+  integer :: ll, i,j,k, ic,jc,kc, ip_list!, il
+  integer :: imax, jmax, kmax
+  integer :: p, child
+  integer :: indx(3)
+  !type(t_cell_p), allocatable :: leaves_temp(:)
+  !type(t_cell_layer), allocatable :: layers_temp(:)
 
   octree%nlevels = octree%nlevels+1
   ll = octree%nlevels
@@ -713,7 +713,6 @@ subroutine add_layer(octree)
              octree%xmin + &
              (real((/2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc/),wp)-0.5_wp)* &
              (octree%xmax-octree%xmin)/real(octree%nbox*2**(ll-1),wp)
-      write(*,*) 'ciao'
       !update the counters
       p = p+1
 
@@ -733,7 +732,7 @@ subroutine add_layer(octree)
           .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then
         !if it is inside the domain, set the pointer to the neighbour
         octree%layers(ll)%lcells(i,j,k)%neighbours(ic,jc,kc)%p =>  &
-           octree%layers(ll)%lcells(i+ic,j+jc,k+kc)
+          octree%layers(ll)%lcells(i+ic,j+jc,k+kc)
       endif
 
     enddo; enddo; enddo !neighbours ic,jc,kc
@@ -816,29 +815,31 @@ end subroutine
 
 !> Sort particles inside the octree grid
 subroutine sort_particles(wparts, n_prt, octree)
- type(t_vortpart), intent(inout), target :: wparts(:)
- integer, intent(inout) :: n_prt
- type(t_octree), intent(inout), target :: octree
+  type(t_vortpart), intent(inout), target :: wparts(:)
+  integer, intent(inout) :: n_prt
+  type(t_octree), intent(inout), target :: octree
 
- integer :: ip, ipp
- integer :: idx(3)
- real(wp) :: csize
- integer :: l, i,j,k, child, ic,jc,kc
- integer :: ll, nl
- logical :: got_leaves, got_branches
- integer :: nprt, iq
- real(wp) :: redistr(3), vort(3)
- character(len=*), parameter :: this_sub_name = 'sort_particles'
+  integer :: ip, ipp
+  integer :: idx(3)
+  real(wp) :: csize
+  integer :: l, i,j,k, child, ic,jc,kc
+  integer :: ll, nl
+  logical :: got_leaves, got_branches
+  integer :: nprt, iq
+  integer, allocatable :: id_particles(:,:)
+  real(wp) :: redistr(3), vort(3)
+  character(len=*), parameter :: this_sub_name = 'sort_particles'
 
   !PROFILE
   t0 = dust_time()
 
-  ll = octree%nlevels
+  ll = octree%nlevels 
+
+  !> get the size of the lowest level cells 
   csize = octree%layers(ll)%cell_size
 
-
-  !set all the cells to empty
-  do l = 1,ll
+  !> set all the cells to empty
+  do l = 1, ll
     !cycle on the elements on the level
 !$omp parallel do collapse(3) private(i,j,k) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
@@ -847,7 +848,7 @@ subroutine sort_particles(wparts, n_prt, octree)
 !$omp end parallel do
   enddo
 
-  !to stay on the safe side, nullify all the leaves pointers
+  !> to stay on the safe side, nullify all the leaves pointers
 !$omp parallel do private(l)
   do l=1,size(octree%leaves)
     nullify(octree%leaves(l)%p)
@@ -857,29 +858,36 @@ subroutine sort_particles(wparts, n_prt, octree)
   !cycle on all the particles
   !TODO: make this parallel too, but pay attention to the race conditions
   ipp = 0
-  do ip=1,n_prt
+  do ip = 1, n_prt
     ipp = ipp + 1
     do while(wparts(ipp)%free)
-        ipp = ipp +1
+        ipp = ipp + 1
         if(ipp .gt. size(wparts)) &
         call internal_error(this_sub_name, this_mod_name, &
         'not enough non-free particles while sorting')
     enddo
-    !check in which cell at the lowest level it is located
-    idx = ceiling((wparts(ipp)%cen-octree%xmin)/csize)
+    
+    !check in which cell at the lowest level it is located: 
+    ! ceil of the distance from the octree origin divided by the min cell size  
+    idx = ceiling((wparts(ipp)%cen - octree%xmin)/csize)
 
     !check that we are not sorting things outside the octree
-    if(any(idx.le.0).or.any(idx.gt.shape(octree%layers(ll)%lcells))) then
+    if(any(idx .le. 0) .or. any(idx .gt. shape(octree%layers(ll)%lcells))) then
       write(msg,*) 'Sorted particle resulted outside octree box at: ',&
                     wparts(ipp)%cen
       call error(this_sub_name, this_mod_name, msg)
     endif
 
-    !add the particle to the lowest level
+    !add the particle to the lowest level (ll)
+    ! update total number of particles in the cell 
     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart = &
                     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart + 1
+
+    ! push the particle pointer in the cell (inherite all particles attributes) 
     call push_ptr(octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%cell_parts, &
                   wparts(ipp))
+    
+    ! update the average vorticity magnitude in the cell
     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%ave_vortmag =  &
       octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%ave_vortmag + &
       wparts(ipp)%mag
@@ -915,18 +923,20 @@ subroutine sort_particles(wparts, n_prt, octree)
                                                           got_leaves = .true.
         if(octree%layers(l)%lcells(i,j,k)%children(child)%p%branch) &
                                                         got_branches = .true.
+        ! update number of particles in the cell due to children on parent 
         octree%layers(l)%lcells(i,j,k)%npart = &
               octree%layers(l)%lcells(i,j,k)%npart + &
-              octree%layers(l)%lcells(i,j,k)%children(child)%p%npart
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%npart 
+        
         !push all the particles pointers
         call push_ptr(octree%layers(l)%lcells(i,j,k)%cell_parts, &
         octree%layers(l)%lcells(i,j,k)%children(child)%p%cell_parts)
       enddo !child
 
-      !check how we need to flag the cell
+      !> check how we need to flag the cell
       if(got_leaves .or. got_branches) then
-        !Some of the children are leaves or branches, all which is not
-        !set becomes leaf, the cell becomes branch
+        ! Some of the children are leaves or branches, all which is not
+        ! set becomes leaf, the cell becomes branch
         do child = 1,8
           if(.not. octree%layers(l)%lcells(i,j,k)%children(child)%p%leaf &
           .and. .not. octree%layers(l)%lcells(i,j,k)%children(child)&
@@ -959,12 +969,11 @@ subroutine sort_particles(wparts, n_prt, octree)
 !$omp parallel do collapse(3) private(i,j,k,ic,kc,jc) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
     if(octree%layers(l)%lcells(i,j,k)%active) then
-      !1) get the leaf neighbours from the parent if it exists
-      !if(associated(octree%layers(l)%lcells(i,j,k)%parent%p)) then
-        call push_ptr(octree%layers(l)%lcells(i,j,k)%leaf_neigh, &
+      !> 1) get the leaf neighbours from the parent if it exists
+      call push_ptr(octree%layers(l)%lcells(i,j,k)%leaf_neigh, &
                       octree%layers(l)%lcells(i,j,k)%parent%p%leaf_neigh)
-      !endif
-      !2) If one of my parent neighbours is a leaf, push it into my leaf neigh
+      
+      !> 2) If one of my parent neighbours is a leaf, push it into my leaf neigh
       do kc = -1,1; do jc = -1,1; do ic = -1,1
         if(associated(octree%layers(l)%lcells(i,j,k)%parent%p%&
                                               neighbours(ic,jc,kc)%p)) then
@@ -984,34 +993,85 @@ subroutine sort_particles(wparts, n_prt, octree)
 
   !PROFILE
   t1 = dust_time()
-  
+  call unpack_sorted_particles(wparts, n_prt, octree, id_particles)
+
 end subroutine sort_particles
 
+
+subroutine unpack_sorted_particles(wparts, n_prt, octree, id_particles)
+  type(t_vortpart), intent(inout), target :: wparts(:)
+  integer, intent(inout) :: n_prt
+  type(t_octree), intent(inout), target :: octree
+  integer, allocatable, intent(out) :: id_particles(:,:) 
+  integer :: ip, ipp, i, j, k, idx_cell
+  integer :: idx(3), idx_max(3), ll
+  real(wp) :: csize
+  integer :: npart, npart_leaf, n_cell_lower
+  character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
+  ll = octree%nlevels 
+
+  !> get the size of the lowest level cells 
+  csize = octree%layers(ll)%cell_size
+  npart = 0
+  ipp = 0
+  do ip = 1, n_prt
+    ipp = ipp + 1
+    do while(wparts(ipp)%free)
+      ipp = ipp + 1
+      if(ipp .gt. size(wparts)) &
+      call internal_error(this_sub_name, this_mod_name, &
+      'not enough non-free particles while sorting')
+    enddo
+    idx = ceiling((wparts(ipp)%cen - octree%xmin)/csize) 
+    npart_leaf = octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart 
+    !> get the leaf with the maximum number of particles
+    if(npart_leaf .gt. npart) then
+      npart = npart_leaf
+      idx_max = idx
+    endif 
+  enddo 
+  
+  !> numeber of cell at lowest level 
+  n_cell_lower = octree%ncl(1,ll)*octree%ncl(2,ll)*octree%ncl(3,ll)
+  ! first column is the number of particles in the cell, other columns are the particles id 
+  allocate(id_particles(n_cell_lower, npart + 1)); id_particles = 0 
+  
+  !> repeat again the loop to fill the id_particles array 
+  ipp = 0
+  do k = 1, octree%ncl(3,ll); do j = 1, octree%ncl(2,ll); do i = 1, octree%ncl(1,ll)  
+    ipp = ipp + 1
+    idx_cell = octree%layers(ll)%lcells(i, j, k)%idx_cell 
+    !> fill the id_particles array 
+    id_particles(ipp, 1) = idx_cell 
+    do ip = 1, octree%layers(ll)%lcells(i, j, k)%npart 
+      id_particles(ipp, ip + 1) = octree%layers(ll)%lcells(i, j, k)%cell_parts(ip)%p%id
+    enddo 
+  enddo ; enddo ; enddo
+
+  !> print id_particles (seems ok)
+  do i = 1, n_cell_lower
+    write(*,*) 'id_particles', id_particles(i, :)
+  enddo 
+
+  
+
+end subroutine unpack_sorted_particles
 
 !----------------------------------------------------------------------
 
 !> Calculate the multipole and local expansion in all the cells
 subroutine calculate_multipole(part,octree)
- type(t_vortpart_p), intent(in), target :: part(:)
- type(t_octree), intent(inout) :: octree
+  type(t_vortpart_p), intent(in), target :: part(:)
+  type(t_octree), intent(inout) :: octree
 
- integer :: i, j, k, lv, l, child, il
- integer :: ll
- integer :: idx_diff(3)
- real(t_realtime) :: tsta , tend
+  integer :: i, j, k, lv, l, child, il
+  integer :: ll
+  integer :: idx_diff(3)
+  real(t_realtime) :: tsta , tend
 
   tsta = dust_time()
   ll = octree%nlevels
-  !reset multipole data (might be done elsewhere)
-  ! amended: now the multipole data is reset when assigned leafs/branches
-  !do l = ll,1,-1
-  !  !cycle on the elements on the level
-  !  do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
-  !       call octree%layers(l)%lcells(i,j,k)%mp%reset
-  !  enddo; enddo; enddo !layer cells i,j,k
-  !enddo
-
-
+  
   !For all the leaves, calculate the multipole coefficients
   !PROFILE
   t0 = dust_time()
@@ -1041,15 +1101,15 @@ subroutine calculate_multipole(part,octree)
 !$omp parallel do collapse(3) private(i,j,k,child)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active .and. &
-         octree%layers(l)%lcells(i,j,k)%branch) then
-         !if it is active and is a branch perform the M2M from all the
-         !children
+        octree%layers(l)%lcells(i,j,k)%branch) then
+        !if it is active and is a branch perform the M2M from all the
+        !children
         do child = 1,8
           call octree%layers(l)%lcells(i,j,k)%mp%M2M(&
-               octree%layers(l)%lcells(i,j,k)%cen, &
-               octree%layers(l)%lcells(i,j,k)%children(child)%p%mp, &
-               octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
-               octree%pexp )
+              octree%layers(l)%lcells(i,j,k)%cen, &
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%mp, &
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
+              octree%pexp )
         enddo !child
       endif
     enddo; enddo; enddo !layer cells i,j,k
@@ -1071,16 +1131,16 @@ subroutine calculate_multipole(part,octree)
 !$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active) then
-         !if it is active perform M2L with all the interaction list
+        !> if it is active perform M2L with all the interaction list
         do il = 1,size(octree%layers(l)%lcells(i,j,k)%interaction_list)
           idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index -&
-                  (/i,j,k/)
+                  (/i,j,k/) 
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
           call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
-               octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
-               octree%pexp, &
-               octree%pexp_der, &
-               octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+              octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
+              octree%pexp, &
+              octree%pexp_der, &
+              octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
           endif
         enddo !il
       endif
@@ -1101,10 +1161,10 @@ subroutine calculate_multipole(part,octree)
         do child = 1,8
           if(octree%layers(l)%lcells(i,j,k)%children(child)%p%active) then
             call octree%layers(l)%lcells(i,j,k)%children(child)%p%mp%L2L(&
-                 octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
-                 octree%layers(l)%lcells(i,j,k)%mp, &
-                 octree%layers(l)%lcells(i,j,k)%cen, &
-                 octree%pexp )
+                  octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
+                  octree%layers(l)%lcells(i,j,k)%mp, &
+                  octree%layers(l)%lcells(i,j,k)%cen, &
+                  octree%pexp )
           endif
         enddo
       endif
@@ -1408,7 +1468,7 @@ subroutine apply_multipole_optimized(part, octree)
     ave_ros = 0.0_wp
 
 !$omp simd private(vel, stretch, stretch_alone, str, grad, pos, alpha, dir, m) reduction(+:ave_ros)
-    do ip = 1,octree%leaves(lv)%p%npart
+  do ip = 1,octree%leaves(lv)%p%npart
     if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
       vel = 0.0_wp
       stretch = 0.0_wp
@@ -1421,7 +1481,7 @@ subroutine apply_multipole_optimized(part, octree)
       dir = octree%leaves(lv)%p%cell_parts(ip)%p%dir
 
       !first apply the local multipole expansion
-      do m = 1,size(octree%leaves(lv)%p%mp%b,2)
+      do m = 1, size(octree%leaves(lv)%p%mp%b,2)
         !velocity
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
@@ -1436,24 +1496,17 @@ subroutine apply_multipole_optimized(part, octree)
       stretchv(:,ip) = stretch
       rotu(1) = grad(2,3) - grad(3,2)
       rotu(2) = grad(3,1) - grad(1,3)
-      rotu(3) = grad(1,2) - grad(2,1)
+      rotu(3) = grad(1,2) - grad(2,1) 
       rotuv(:,ip) = rotu
       ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
     endif
-    enddo !ip in the leave
+  enddo !ip in the leave 
 !$omp end simd
 
     if(sim_param%use_vd)  then
       if(octree%leaves(lv)%p%npart .gt. 0) then
         ave_ros = ave_ros/real(octree%leaves(lv)%p%npart,wp)
       endif
-      !if(sim_param%use_tv) then
-      !  turbvisc = (0.11_wp*sim_param%VortexRad)**2 * &
-      !             sqrt(2.0_wp*ave_ros)
-      !else
-      !  turbvisc = 0.0_wp
-      !endif
-
     endif
 
     do ip = 1,octree%leaves(lv)%p%npart
@@ -1484,11 +1537,11 @@ subroutine apply_multipole_optimized(part, octree)
       do k=-1,1; do j=-1,1; do i=-1,1
         if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
           if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
-            do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart
+            do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart 
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_quantities(pos, alpha,  octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex , &
                                         v, str, ru)
-              vel = vel +v*one_4pi
+              vel = vel +v * one_4pi
               stretch = stretch + str*one_4pi
               stretch_alone = stretch_alone + str*one_4pi
               rotu = rotu + ru*one_4pi

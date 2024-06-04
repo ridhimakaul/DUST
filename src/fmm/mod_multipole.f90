@@ -280,16 +280,16 @@ end subroutine
 !----------------------------------------------------------------------
 
 subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
- class(t_multipole) :: this
- type(t_ker_der), intent(in) :: ker_der
- type(t_polyexp), intent(in) :: pexp
- type(t_polyexp), intent(in) :: pexp_der
- type(t_multipole), intent(in) :: multipol_int
+  class(t_multipole) :: this
+  type(t_ker_der), intent(in) :: ker_der
+  type(t_polyexp), intent(in) :: pexp
+  type(t_polyexp), intent(in) :: pexp_der
+  type(t_multipole), intent(in) :: multipol_int
 
- real(wp) :: sum_v(3), sum_g(3,3), mult
- real(wp) :: Der(3)
+  real(wp) :: sum_v(3), sum_g(3,3), mult
+  real(wp) :: Der(3)
 
- integer :: n, m, idx(3), idx_der
+  integer :: n, m, idx(3), idx_der
 
   !Subdivide all the degrees, for the first ones expand both the velocity
   !and the gradient, for the last one only the velocity
@@ -298,7 +298,7 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
     sum_g = 0.0_wp
     sum_v = 0.0_wp
     do n = 1, pexp%n_mon
-      idx = pexp%pwr(:,m)+pexp%pwr(:,n)
+      idx = pexp%pwr(:,m) + pexp%pwr(:,n)
       idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
 
       mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
@@ -310,28 +310,6 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
       sum_v = sum_v + mult * cross(Der, multipol_int%a(:,n))
 
       if(multipole_use_vs) then
-        !/!sum_g(:,1) = sum_g(:,1) + mult * &
-        !/!             cross(ker_der%Dc(:,1,idx_der), multipol_int%a(:,n))
-        !/!sum_g(:,2) = sum_g(:,2) + mult * &
-        !/!             cross(ker_der%Dc(:,2,idx_der), multipol_int%a(:,n))
-        !/!sum_g(:,3) = sum_g(:,3) + mult * &
-        !/!             cross(ker_der%Dc(:,3,idx_der), multipol_int%a(:,n))
-
-        !sum_g(1,:) = sum_g(1,:) + mult * &
-        !             cross(ker_der%Dc(1,:,idx_der), multipol_int%a(:,n))
-        !sum_g(2,:) = sum_g(2,:) + mult * &
-        !             cross(ker_der%Dc(2,:,idx_der), multipol_int%a(:,n))
-        !sum_g(3,:) = sum_g(3,:) + mult * &
-        !             cross(ker_der%Dc(3,:,idx_der), multipol_int%a(:,n))
-
-        !> Check the implementatoin of the VS in the Cartesian FMM ===
-        ! !> === up to 2019.11.19 ===
-        ! Der = ker_der%Dc(1,:,idx_der)
-        ! sum_g(1,:) = sum_g(1,:) + mult * cross(Der, multipol_int%a(:,n))
-        ! Der = ker_der%Dc(2,:,idx_der)
-        ! sum_g(2,:) = sum_g(2,:) + mult * cross(Der, multipol_int%a(:,n))
-        ! Der = ker_der%Dc(3,:,idx_der)
-        ! sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
         !> === transpose ( 2019.11.19 ) ===
         Der = ker_der%Dc(:,1,idx_der)
         sum_g(1,:) = sum_g(1,:) + mult * cross(Der, multipol_int%a(:,n))
@@ -339,14 +317,7 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
         sum_g(2,:) = sum_g(2,:) + mult * cross(Der, multipol_int%a(:,n))
         Der = ker_der%Dc(:,3,idx_der)
         sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
-        !> Check the implementatoin of the VS in the Cartesian FMM ===
-
       endif
-      !sum1 = sum1 +  &
-      !pexp_der%nfact(idx(1),idx(2),idx(3))/( &
-      !pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
-      !pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n))) * &
-      ! cross(ker_der%D(:,idx_der), multipol_int%a(:,n))
     enddo
     this%b(:,m) = this%b(:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_v
     if(multipole_use_vs) &
@@ -358,15 +329,15 @@ end subroutine M2L_multipole
 !----------------------------------------------------------------------
 
 subroutine L2L_multipole(this, cen, parent, parent_cen, pexp)
- class(t_multipole) :: this
- real(wp), intent(in) :: cen(3)
- type(t_multipole), intent(in) :: parent
- real(wp), intent(in) :: parent_cen(3)
- type(t_polyexp), intent(in) :: pexp
+  class(t_multipole)            :: this
+  real(wp), intent(in)          :: cen(3)
+  type(t_multipole), intent(in) :: parent
+  real(wp), intent(in)          :: parent_cen(3)
+  type(t_polyexp), intent(in)   :: pexp
 
- integer :: m, idx(3), s
- integer :: is, js, ks
- real(wp) :: mult
+  integer :: m, idx(3), s
+  integer :: is, js, ks
+  real(wp) :: mult
 
   do m=1,size(this%b,2)
     idx = pexp%pwr(:,m)
@@ -501,10 +472,10 @@ end subroutine
 !----------------------------------------------------------------------
 
 subroutine set_degree_polyexp(this, deg)
- class(t_polyexp) :: this
- integer, intent(in) :: deg
+  class(t_polyexp) :: this
+  integer, intent(in) :: deg
 
- integer :: i, j, k, ipol, o
+  integer :: i, j, k, ipol, o
 
   this%degree = deg
 
@@ -512,15 +483,16 @@ subroutine set_degree_polyexp(this, deg)
   allocate(this%n_mon_d(0:deg))
 
   ipol = 0
-  do o = 0,deg
-   do i=o,0,-1
-    do j=o-i,0,-1
-        k=o-j-i
-        ipol = ipol+1
+  do o = 0, deg
+    do i = o, 0, -1
+      do j = o-i, 0, -1
+        k = o-j-i
+        ipol = ipol + 1
         this%idx(i,j,k) = ipol
-  enddo; enddo;
+      enddo; 
+    enddo;
     this%n_mon_d(o) = ipol
-  enddo
+  enddo 
 
   this%n_mon = ipol
 
@@ -528,17 +500,18 @@ subroutine set_degree_polyexp(this, deg)
 
   ipol = 0
   do o = 0,deg
-   do i=o,0,-1
-    do j=o-i,0,-1
-        k=o-j-i
-        ipol = ipol+1
+    do i = o,0,-1
+      do j = o-i, 0, -1
+        k = o-j-i
+        ipol = ipol + 1
         this%pwr(:,ipol) = (/i,j,k/)
-  enddo; enddo;
+      enddo; 
+    enddo;
   enddo
 
   allocate(this%fact(0:deg))
   this%fact(0) = 1
-  do o = 1,deg
+  do o = 1, deg
     this%fact(o) = o*this%fact(o-1)
   enddo
 
@@ -550,35 +523,35 @@ subroutine set_degree_polyexp(this, deg)
 end subroutine set_degree_polyexp
 
 !----------------------------------------------------------------------
-
+!> Calculate the binomial coefficient
 function nbinom_polyexp(this, m, s) result(nbinom)
- class(t_polyexp) :: this
- integer, intent(in) :: m(3), s(3)
+  class(t_polyexp)    :: this
+  integer, intent(in) :: m(3), s(3)
 
- integer :: nbinom
- integer :: d
+  integer :: nbinom
+  integer :: d
 
   nbinom = 1
-  do d=1,3
-    nbinom = nbinom* &
-             (this%fact(m(d)) / &
-             ( this%fact(s(d))*this%fact(m(d)-s(d)) ) )
+  do d=1 , 3
+    nbinom = nbinom * &
+            (this%fact(m(d)) / &
+            ( this%fact(s(d))*this%fact(m(d)-s(d)) ) )
   enddo
 
 end function nbinom_polyexp
 
-!----------------------------------------------------------------------
+!---------------------------------------------------------------------- 
 
-
+!> Calculate the factorial of a number 
 function nfact_polyexp(this, m) result(nfact)
- class(t_polyexp) :: this
- integer, intent(in) :: m(3)
+  class(t_polyexp) :: this
+  integer, intent(in) :: m(3)
 
- integer :: nfact
- integer :: d
+  integer :: nfact
+  integer :: d
 
   nfact = 1
-  do d=1,3
+  do d = 1 , 3
     nfact = nfact * this%fact(m(d))
   enddo
 

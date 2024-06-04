@@ -177,6 +177,7 @@ subroutine initialize_wake(wake)
 
 
   do ip = 1,wake%n_prt
+    wake%wake_parts(ip)%id       = ip
     wake%wake_parts(ip)%mag      => wake%prt_ivort(ip)
     wake%wake_parts(ip)%cen      = sim_param%part_pos0(ip,:)
     wake%wake_parts(ip)%dir      = sim_param%part_vort0_dir(ip,:)
