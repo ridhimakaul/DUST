@@ -410,7 +410,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
   
     type(t_linsys), intent(inout)      :: linsys
     type(t_geo), intent(in)            :: geo
-    type(t_impl_elem_p), intent(in)    :: elems(:)
+    type(t_impl_elem_p), intent(inout) :: elems(:)
     type(t_expl_elem_p), intent(in)    :: expl_elems(:)
     type(t_wake), intent(in)           :: wake
     real(wp)                           :: rhoinf, Pinf
