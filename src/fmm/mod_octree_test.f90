@@ -806,7 +806,7 @@ end subroutine add_layer
 
 !> Destroy a wake panels type by simply passing it as intent(out)
 subroutine destroy_octree(octree)
- type(t_octree), intent(out) :: octree
+  type(t_octree), intent(out) :: octree
 
 
 end subroutine
@@ -826,7 +826,7 @@ subroutine sort_particles(wparts, n_prt, octree)
   integer :: ll, nl
   logical :: got_leaves, got_branches
   integer :: nprt, iq
-  integer, allocatable :: id_particles(:,:), leaf_matrix(:,:), branch_matrix(:,:)
+  integer, allocatable :: octree_leaves(:,:), octree_particles_id(:,:)
   real(wp) :: redistr(3), vort(3)
   character(len=*), parameter :: this_sub_name = 'sort_particles'
 
@@ -994,86 +994,61 @@ subroutine sort_particles(wparts, n_prt, octree)
 
   !PROFILE
   t1 = dust_time()
-  call unpack_sorted_particles(wparts, n_prt, octree, id_particles, leaf_matrix, branch_matrix)
+  call unpack_sorted_particles(wparts, n_prt, octree, octree_leaves, octree_particles_id) 
+
+  !> clean up (tmp)
+  deallocate(octree_leaves)
+  deallocate(octree_particles_id)
 
 end subroutine sort_particles
 
 
-subroutine unpack_sorted_particles(wparts, n_prt, octree, id_particles, leaf_matrix, branch_matrix)
+subroutine unpack_sorted_particles(wparts, n_prt, octree, octree_leaves, octree_particles_id)
   type(t_vortpart), intent(inout), target :: wparts(:)
   integer, intent(inout) :: n_prt
   type(t_octree), intent(inout), target :: octree
-  integer, allocatable, intent(out) :: id_particles(:,:) 
-  integer, allocatable, intent(out) :: leaf_matrix(:,:), branch_matrix(:,:)
+  integer, allocatable, intent(out) :: octree_particles_id(:,:) 
+  integer, allocatable, intent(out) :: octree_leaves(:,:)
   integer, allocatable :: leaf_matrix_lower(:,:)
   integer :: ip, ipp, i, j, k, idx_cell, l, child, il
   integer :: idx(3), idx_max(3), ll
   real(wp) :: csize
-  integer :: npart, npart_leaf, n_cell_lower
+  integer :: npart_max
   character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
-  ll = octree%nlevels 
+  
+  
+  !> array where the first column is the leaf index, the second is the cell associated to the leaf
+  !> and the third is the number of particles in the cell
+  allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
+  
+  npart_max = -1
+  do il = 1, octree%nleaves
+    octree_leaves(il, 1) = il 
+    octree_leaves(il, 2) = octree%leaves(il)%p%idx_cell
+    octree_leaves(il, 3) = octree%leaves(il)%p%npart 
+    !> find maximumn number of particles in the leaf 
+    if(octree%leaves(il)%p%npart .gt. npart_max) then
+      npart_max = octree%leaves(il)%p%npart 
+    endif
+  enddo
 
-  !> get the size of the lowest level cells 
-  csize = octree%layers(ll)%cell_size
-  npart = 0
-  ipp = 0
-  do ip = 1, n_prt
-    ipp = ipp + 1
-    do while(wparts(ipp)%free)
-      ipp = ipp + 1
-      if(ipp .gt. size(wparts)) &
-      call internal_error(this_sub_name, this_mod_name, &
-      'not enough non-free particles while sorting')
+  !> find id of particles in the leaf 
+  allocate(octree_particles_id(octree%nleaves, npart_max)); octree_particles_id = 0 
+  do il = 1, octree%nleaves
+    do ip = 1, octree%leaves(il)%p%npart
+      octree_particles_id(il, ip) = octree%leaves(il)%p%cell_parts(ip)%p%id
     enddo
-    idx = ceiling((wparts(ipp)%cen - octree%xmin)/csize) 
-    npart_leaf = octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart 
-    !> get the leaf with the maximum number of particles
-    if(npart_leaf .gt. npart) then
-      npart = npart_leaf
-      idx_max = idx
-    endif 
+  enddo
+
+  !> print octree_particle_id 
+  do i = 1, octree%nleaves
+    write(*,*) 'octree_particle_id', octree_particles_id(i, :)
   enddo 
   
-  !> numeber of cell at lowest level 
-  n_cell_lower = octree%ncl(1,ll)*octree%ncl(2,ll)*octree%ncl(3,ll)
-  ! first column is the number of particles in the cell, other columns are the particles id 
-  allocate(id_particles(n_cell_lower, npart + 1)); id_particles = 0 
-  
-  !> repeat again the loop to fill the id_particles array 
-  ipp = 0
-  do k = 1, octree%ncl(3,ll); do j = 1, octree%ncl(2,ll); do i = 1, octree%ncl(1,ll)  
-    ipp = ipp + 1
-    idx_cell = octree%layers(ll)%lcells(i, j, k)%idx_cell 
-    !> fill the id_particles array 
-    id_particles(ipp, 1) = idx_cell 
-    do ip = 1, octree%layers(ll)%lcells(i, j, k)%npart 
-      id_particles(ipp, ip + 1) = octree%layers(ll)%lcells(i, j, k)%cell_parts(ip)%p%id
-    enddo 
-  enddo ; enddo ; enddo
-
-  !> print id_particles (seems ok)
-  !do i = 1, n_cell_lower
-  !  write(*,*) 'id_particles', id_particles(i, :)
-  !enddo 
-  
-  !> array where the first column is the leaf index, the second is the cell associated to the leaf 
-  allocate(leaf_matrix(octree%nleaves, 3)); leaf_matrix = 0  
-  do il = 1, octree%nleaves
-    leaf_matrix(il, 1) = il 
-    leaf_matrix(il, 2) = octree%leaves(il)%p%idx_cell 
-    leaf_matrix(il, 3) = octree%leaves(il)%p%npart 
-  enddo
-  
-  !> print leaf_matrix 
-  
-  !do i = 1, octree%nleaves
-  !  write(*,*) 'leaf_matrix', leaf_matrix(i, :)
-  !enddo 
-  
   !> print branch_matrix
-  !do i = 1, octree%ncells_tot
-  !  write(*,*) 'branch_matrix', branch_matrix(i, :)
-  !enddo 
+  do i = 1, octree%nleaves
+    write(*,*) 'octree_leaves', octree_leaves(i, :) 
+  enddo 
 
 
 
@@ -1498,7 +1473,7 @@ subroutine apply_multipole_optimized(part, octree)
       stretch_alone = 0.0_wp
       grad = 0.0_wp
       rotu = 0.0_wp
-      pos = octree%leaves(lv)%p%cell_parts(ip)%p%cen
+      pos = octree%leaves(lv)%p%cell_parts(ip)%p%cen 
       alpha = octree%leaves(lv)%p%cell_parts(ip)%p%mag * &
               octree%leaves(lv)%p%cell_parts(ip)%p%dir
       dir = octree%leaves(lv)%p%cell_parts(ip)%p%dir
@@ -1513,6 +1488,7 @@ subroutine apply_multipole_optimized(part, octree)
         grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
                 product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
       enddo
+
       velv(:,ip) = vel
       str = matmul(alpha, transpose(grad))
       stretch = stretch + str
@@ -1532,8 +1508,8 @@ subroutine apply_multipole_optimized(part, octree)
       endif
     endif
 
-    do ip = 1,octree%leaves(lv)%p%npart
-    if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
+    do ip = 1, octree%leaves(lv)%p%npart
+      if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
 
       vel = velv(:,ip)
       stretch = stretchv(:,ip)
@@ -1551,15 +1527,16 @@ subroutine apply_multipole_optimized(part, octree)
       !                (0.11_wp*octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex)**2 * &
       !                sqrt(2.0_wp*ave_ros)
       !else
-        octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = 0.0_wp
+      octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = 0.0_wp
       !endif
       !octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = ! turbvisc
 
 
-      !then interact with all the neighbouring cell particles
+      ! then interact with all the neighbouring cell particles
       do k=-1,1; do j=-1,1; do i=-1,1
         if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
           if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
+
             do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart 
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_quantities(pos, alpha,  octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex , &
