@@ -247,7 +247,7 @@ character(len=max_char_len) :: msg
 real(t_realtime) :: t1 , t0
 real(t_realtime) :: t11, t00
 
-integer :: min_part_4_cell
+integer :: min_part_4_cell 
 
 integer, parameter :: allocation_block = 32
 !----------------------------------------------------------------------
@@ -346,7 +346,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
     !Set the quantities for the layer
     octree%layers(l)%cell_size = box_length/real((2**(l-1)),wp)
     allocate(octree%layers(l)%&
-                       lcells(octree%ncl(1,l),octree%ncl(2,l),octree%ncl(3,l)))
+                        lcells(octree%ncl(1,l),octree%ncl(2,l),octree%ncl(3,l)))
     !cycle on the parents (i.e. all the cells at the upper level)
     do k = 1,octree%ncl(3,l-1)
     do j = 1,octree%ncl(2,l-1)
@@ -356,7 +356,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       do kc = 1,2; do jc = 1,2; do ic = 1,2
         !point the cell in the ordered layer
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cart_index &
-                             = (/2*(i-1)+ic, 2*(j-1)+jc, 2*(k-1)+kc/)
+                              = (/2*(i-1)+ic, 2*(j-1)+jc, 2*(k-1)+kc/)
     !    octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%level = l
 
         !set the parent
@@ -826,7 +826,7 @@ subroutine sort_particles(wparts, n_prt, octree)
   integer :: ll, nl
   logical :: got_leaves, got_branches
   integer :: nprt, iq
-  integer, allocatable :: id_particles(:,:)
+  integer, allocatable :: id_particles(:,:), leaf_matrix(:,:), branch_matrix(:,:)
   real(wp) :: redistr(3), vort(3)
   character(len=*), parameter :: this_sub_name = 'sort_particles'
 
@@ -883,7 +883,7 @@ subroutine sort_particles(wparts, n_prt, octree)
     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart = &
                     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart + 1
 
-    ! push the particle pointer in the cell (inherite all particles attributes) 
+    ! push the particle pointer in the cell (inherit all particles attributes) 
     call push_ptr(octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%cell_parts, &
                   wparts(ipp))
     
@@ -899,10 +899,11 @@ subroutine sort_particles(wparts, n_prt, octree)
 !$omp parallel do collapse(3) private(i,j,k)
   do k=1,octree%ncl(3,ll); do j=1,octree%ncl(2,ll); do i = 1,octree%ncl(1,ll)
     if( (octree%layers(ll)%lcells(i,j,k)%npart .ge. min_part_4_cell) .or. &
-         ll .eq. 1) then !if last level is first, all are leaves
+        ll .eq. 1) then !if last level is first, all are leaves
+      
       !mark as leaf
       call set_leaf(octree%layers(ll)%lcells(i,j,k), octree%leaves, nl, &
-                                                             octree%pexp)
+                                                            octree%pexp) 
     endif
   enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
@@ -964,7 +965,7 @@ subroutine sort_particles(wparts, n_prt, octree)
   enddo
 
   !Last dive down the levels to set the leaf neighbours
-  do l = 2,ll
+  do l = 2, ll
     !cycle on the elements on the level
 !$omp parallel do collapse(3) private(i,j,k,ic,kc,jc) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
@@ -993,17 +994,19 @@ subroutine sort_particles(wparts, n_prt, octree)
 
   !PROFILE
   t1 = dust_time()
-  call unpack_sorted_particles(wparts, n_prt, octree, id_particles)
+  call unpack_sorted_particles(wparts, n_prt, octree, id_particles, leaf_matrix, branch_matrix)
 
 end subroutine sort_particles
 
 
-subroutine unpack_sorted_particles(wparts, n_prt, octree, id_particles)
+subroutine unpack_sorted_particles(wparts, n_prt, octree, id_particles, leaf_matrix, branch_matrix)
   type(t_vortpart), intent(inout), target :: wparts(:)
   integer, intent(inout) :: n_prt
   type(t_octree), intent(inout), target :: octree
   integer, allocatable, intent(out) :: id_particles(:,:) 
-  integer :: ip, ipp, i, j, k, idx_cell
+  integer, allocatable, intent(out) :: leaf_matrix(:,:), branch_matrix(:,:)
+  integer, allocatable :: leaf_matrix_lower(:,:)
+  integer :: ip, ipp, i, j, k, idx_cell, l, child, il
   integer :: idx(3), idx_max(3), ll
   real(wp) :: csize
   integer :: npart, npart_leaf, n_cell_lower
@@ -1049,11 +1052,31 @@ subroutine unpack_sorted_particles(wparts, n_prt, octree, id_particles)
   enddo ; enddo ; enddo
 
   !> print id_particles (seems ok)
-  do i = 1, n_cell_lower
-    write(*,*) 'id_particles', id_particles(i, :)
-  enddo 
-
+  !do i = 1, n_cell_lower
+  !  write(*,*) 'id_particles', id_particles(i, :)
+  !enddo 
   
+  !> array where the first column is the leaf index, the second is the cell associated to the leaf 
+  allocate(leaf_matrix(octree%nleaves, 3)); leaf_matrix = 0  
+  do il = 1, octree%nleaves
+    leaf_matrix(il, 1) = il 
+    leaf_matrix(il, 2) = octree%leaves(il)%p%idx_cell 
+    leaf_matrix(il, 3) = octree%leaves(il)%p%npart 
+  enddo
+  
+  !> print leaf_matrix 
+  
+  !do i = 1, octree%nleaves
+  !  write(*,*) 'leaf_matrix', leaf_matrix(i, :)
+  !enddo 
+  
+  !> print branch_matrix
+  !do i = 1, octree%ncells_tot
+  !  write(*,*) 'branch_matrix', branch_matrix(i, :)
+  !enddo 
+
+
+
 
 end subroutine unpack_sorted_particles
 
@@ -1468,7 +1491,7 @@ subroutine apply_multipole_optimized(part, octree)
     ave_ros = 0.0_wp
 
 !$omp simd private(vel, stretch, stretch_alone, str, grad, pos, alpha, dir, m) reduction(+:ave_ros)
-  do ip = 1,octree%leaves(lv)%p%npart
+  do ip = 1, octree%leaves(lv)%p%npart
     if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
       vel = 0.0_wp
       stretch = 0.0_wp
@@ -1541,7 +1564,7 @@ subroutine apply_multipole_optimized(part, octree)
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_quantities(pos, alpha,  octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex , &
                                         v, str, ru)
-              vel = vel +v * one_4pi
+              vel = vel + v * one_4pi
               stretch = stretch + str*one_4pi
               stretch_alone = stretch_alone + str*one_4pi
               rotu = rotu + ru*one_4pi
@@ -1689,13 +1712,13 @@ end subroutine apply_multipole_optimized
 !! then only the first one are employed. This means that to set a leaf
 !! in the correct position an increasing index is necessary, and must be
 !! passed with intent(inout)
-recursive subroutine set_leaf(cell,leaves,il,pexp)
- type(t_cell), intent(inout), target :: cell
- type(t_cell_p), intent(inout) :: leaves(:)
- integer, intent(inout) :: il
- type(t_polyexp), intent(in) :: pexp
+recursive subroutine set_leaf(cell, leaves, il, pexp)
+  type(t_cell), intent(inout), target :: cell
+  type(t_cell_p), intent(inout)       :: leaves(:)
+  integer, intent(inout)              :: il ! index 
+  type(t_polyexp), intent(in)         :: pexp
 
-  !I is a leaf
+  ! I is a leaf
   cell%leaf = .true.
 
 !$omp critical
@@ -1708,7 +1731,7 @@ recursive subroutine set_leaf(cell,leaves,il,pexp)
     cell%active = .true.
     call cell%mp%init(pexp)
   else
-    !If it was alerady active, just reset the data
+    !If it was alerady active, just reset the data 
     call cell%mp%reset
   endif
 
@@ -1721,8 +1744,8 @@ end subroutine set_leaf
 !! Recursively set all the upward branch as branch, allocating
 !! the multipole data when necessary, resetting it to zero in any case
 recursive subroutine set_branch(cell,pexp)
- type(t_cell), intent(inout) :: cell
- type(t_polyexp), intent(in) :: pexp
+  type(t_cell), intent(inout) :: cell
+  type(t_polyexp), intent(in) :: pexp
 
   cell%branch = .true.
 
@@ -1745,7 +1768,7 @@ end subroutine set_branch
 !!
 !! Everything is set to false and the multipole data are deallocated
 recursive subroutine set_inactive(cell)
- type(t_cell), intent(inout) :: cell
+  type(t_cell), intent(inout) :: cell
 
   cell%branch = .false.
   cell%leaf = .false.
@@ -1763,15 +1786,15 @@ end subroutine set_inactive
 !!
 !! The cell is set near wall and then all the children are set near wall
 recursive subroutine set_near_wall(cell)
- type(t_cell), intent(inout) :: cell
+  type(t_cell), intent(inout) :: cell
 
- integer :: child
+  integer :: child
 
   cell%near_wall = .true.
 
   do child = 1,8
     if(associated(cell%children(child)%p)) &
-       call set_near_wall(cell%children(child)%p)
+      call set_near_wall(cell%children(child)%p)
   enddo
 
 end subroutine set_near_wall
