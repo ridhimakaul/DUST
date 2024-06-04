@@ -414,8 +414,8 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
     type(t_expl_elem_p), intent(in)    :: expl_elems(:)
     type(t_wake), intent(in)           :: wake
     real(wp)                           :: rhoinf, Pinf
-    integer                            :: ie, nst, ntot
-    integer                            :: size_wake, size_cens
+    integer                            :: ie, ip, ie_i, nst, ntot
+    integer                            :: size_wake, size_cens, size_wpan
   
     !> Free-stream conditions
     Pinf   = sim_param%P_inf
@@ -428,6 +428,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
     !> Particles number and control points number
     size_wake = wake%n_prt
     size_cens = size(elems) ! center control points on implicit elements panels
+    size_wpan = size(wake%pan_p)
   
     !> 1) Compute vortex induced velocity on control points
     !> 1.1) Allocate memory for the arrays needed to CUDA
@@ -464,9 +465,26 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
     !> 1.4) Update vortex induced velocity on elements control points
     do ie = 1, size_cens
   
-      ! Add free-stream velocity and solid bodies induced velocity
-      call elems(ie)%p%compute_vel(pos,  v)
-      vel = vel + v*one_4pi + variable_wind(pos, sim_param%time) 
+      ! Add solid bodies induced velocity
+      vel = 0.0_wp
+
+      pos(1) = elems(ie)%p%cen(1)
+      pos(2) = elems(ie)%p%cen(2)
+      pos(3) = elems(ie)%p%cen(3)
+
+      do ie_i=1,size_cens
+        call elems(ie_i)%p%compute_vel(pos,  v)
+        vel = vel + v*one_4pi
+      enddo
+
+      ! Add panel wake induced velocity
+      do ip=1,size_wpan
+        call wake%pan_p(ip)%p%compute_vel(pos,  v)
+        vel = vel + v*one_4pi
+      enddo
+
+      ! Add free-stream velocity
+      vel = vel + variable_wind(pos, sim_param%time)
       
       ! Update control points induced velocity
       elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
