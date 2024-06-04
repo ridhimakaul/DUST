@@ -270,12 +270,17 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
     endif
 
     ! Load the results 
-    if(out_surfvel) then
+    ! TODO: better checks on optional variables
+    if(out_sectional .and. out_surfvel) then
       call load_res(floc, comps, vort, press, t, force, moment, sectional, surfvel)
-    else
+    else if(out_sectional) then
       call load_res(floc, comps, vort, press, t, force, moment, sectional)
+    else if(out_surfvel) then
+      call load_res(floc, comps, vort, press, t, force, moment, surfvel)
+    else
+      call load_res(floc, comps, vort, press, t, force, moment)
     endif
-
+    
     !Prepare the variable for output
     nelem_out = size(vort)
     ! TODO: compute/or read pressure and velocity field. Now set equal to zero
