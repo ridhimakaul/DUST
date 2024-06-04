@@ -1449,11 +1449,65 @@ subroutine apply_multipole_optimized(part, octree)
   real(wp) :: rotu(3), ru(3)
 
   real(wp) :: grad_elem(3,3) , stretch_elem(3)
+  real(wp), allocatable :: particle_cell_id(:)
+  real(wp), allocatable :: particle_id(:)
+  real(wp), allocatable :: particle_dir(:)
+  real(wp), allocatable :: particle_r_Vortex(:)
+  real(wp), allocatable :: particle_mag(:)
+  real(wp), allocatable :: particle_vol(:)
+  integer, allocatable ::  particle_cen(:)
+
+  integer :: total_particles
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
   t0 = dust_time()
+
+  ! Initialize total_particles to zero
+  total_particles = 0
+
+  ! Loop through all leaves to calculate the total number of particles
+  do i = 1, octree%nleaves
+      total_particles = total_particles + octree%leaves(i)%p%npart
+  end do
   
+  ! Allocate arrays based on the total number of particles
+  allocate(particle_cell_id(total_particles))
+  allocate(particle_id(total_particles))
+
+  allocate(particle_r_Vortex(total_particles))
+  allocate(particle_mag(total_particles))
+  allocate(particle_vol(total_particles))
+  allocate(particle_cen(3*total_particles))
+  allocate(particle_dir(3*total_particles))
+  ! Initialize index for filling arrays
+  j = 1
+  
+  ! Unpack the wake data into the arrays
+  do ie = 1, octree%nleaves
+      do ip = 1, octree%leaves(ie)%p%npart
+          ! id of the cell from which the particle is from
+          particle_cell_id(j) = octree%leaves(ie)%p%idx_cell
+          ! id of the particle
+          particle_id(j) = octree%leaves(ie)%p%cell_parts(ip)%p%id
+          ! velocity of the particle, converted to real(kind=4)
+          particle_cen((j-1)*3 + 1) = real(octree%leaves(ie)%p%cell_parts(ip)%p%cen(1), kind=4)
+          particle_cen((j-1)*3 + 2) = real(octree%leaves(ie)%p%cell_parts(ip)%p%cen(2), kind=4)
+          particle_cen((j-1)*3 + 3) = real(octree%leaves(ie)%p%cell_parts(ip)%p%cen(3), kind=4)
+          particle_dir((j-1)*3 + 1) = real(octree%leaves(ie)%p%cell_parts(ip)%p%dir(1), kind=4)
+          particle_dir((j-1)*3 + 2) = real(octree%leaves(ie)%p%cell_parts(ip)%p%dir(2), kind=4)
+          particle_dir((j-1)*3 + 3) = real(octree%leaves(ie)%p%cell_parts(ip)%p%dir(3), kind=4)
+          particle_r_Vortex(j) = real(octree%leaves(ie)%p%cell_parts(ip)%p%r_Vortex, kind=4)
+          particle_mag(j) = real(octree%leaves(ie)%p%cell_parts(ip)%p%mag, kind=4)
+          particle_vol(j) = real(octree%leaves(ie)%p%cell_parts(ip)%p%vol, kind=4)
+          ! Increment the index
+          j = j + 1
+      end do
+  end do
+  
+  ! Deallocate arrays after use
+  deallocate(particle_cell_id, particle_id, particle_cen, particle_dir,&
+   particle_r_Vortex, particle_mag, particle_vol)
 !$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
 !$omp& v, stretch, stretch_alone, str, grad, alpha, dir, velv, stretchv, ave_ros, &
 !$omp& grad_elem, stretch_elem, iln, rotuv, rotu, ru) schedule(dynamic)
