@@ -298,8 +298,8 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   min_part_4_cell = min_part
 
   octree%degree = degree
-  !polynomial tools at the multipole degree
-  call octree%pexp%set_degree(degree)
+  !polynomial tools at the multipole degree 
+  call octree%pexp%set_degree(degree) 
   !for the derivatives is needed 2*degree+1 degree
   call octree%pexp_der%set_degree(2*degree+2)
 
@@ -492,7 +492,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
   octree%layers(1)%ker_der_len = max(octree%nbox,(/3,3,3/))
   allocate(octree%layers(1)%ker_der&
-       (-octree%layers(1)%ker_der_len(1):octree%layers(1)%ker_der_len(1),&
+      ( -octree%layers(1)%ker_der_len(1):octree%layers(1)%ker_der_len(1),&
         -octree%layers(1)%ker_der_len(2):octree%layers(1)%ker_der_len(2),&
         -octree%layers(1)%ker_der_len(3):octree%layers(1)%ker_der_len(3)))
 
@@ -509,7 +509,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
   ! In all the other levels there can't be more than +-3 cells of distance
   ! in the interaction list
-  do l=2,nlevels
+  do l=2, nlevels
     allocate(octree%layers(l)%ker_der(-3:3,-3:3,-3:3))
     !cycle on all the possible interactions (interaction list cannot go farther
     !than +-3 cells in the same layer)
@@ -517,7 +517,10 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       if(any(abs((/i,j,k/)) .ge. 2)) then
         call octree%layers(l)%ker_der(i,j,k)%&
         compute_der(octree%layers(l)%cell_size*real((/-i,-j,-k/),wp), &
-        octree%delta, octree%pexp_der)
+        octree%delta, octree%pexp_der) 
+        !> debug
+        !octree%pexp_der%degree - 1
+        !write(*,*) 'ker_der', l, k, j, i, octree%layers(l)%ker_der(i,j,k)%D(:,1:octree%pexp_der%degree - 1) 
       endif
     enddo; enddo; enddo
   enddo
@@ -1041,14 +1044,14 @@ subroutine unpack_sorted_particles(wparts, n_prt, octree, octree_leaves, octree_
   enddo
 
   !> print octree_particle_id 
-  do i = 1, octree%nleaves
-    write(*,*) 'octree_particle_id', octree_particles_id(i, :)
-  enddo 
-  
-  !> print branch_matrix
-  do i = 1, octree%nleaves
-    write(*,*) 'octree_leaves', octree_leaves(i, :) 
-  enddo 
+  !do i = 1, octree%nleaves
+  !  write(*,*) 'octree_particle_id', octree_particles_id(i, :)
+  !enddo 
+  !
+  !!> print branch_matrix
+  !do i = 1, octree%nleaves
+  !  write(*,*) 'octree_leaves', octree_leaves(i, :) 
+  !enddo 
 
 
 
@@ -1139,6 +1142,7 @@ subroutine calculate_multipole(part,octree)
               octree%pexp, &
               octree%pexp_der, &
               octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+              !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
           endif
         enddo !il
       endif
@@ -1164,7 +1168,7 @@ subroutine calculate_multipole(part,octree)
                   octree%layers(l)%lcells(i,j,k)%cen, &
                   octree%pexp )
           endif
-        enddo
+        enddo !child 
       endif
     enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
@@ -1173,7 +1177,8 @@ subroutine calculate_multipole(part,octree)
   t1 = dust_time()
   write(msg,'(A,I0,A,F9.3,A)') 'Calculated L2L layer ',l,' in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg)
-  enddo !l
+  enddo ! layers  
+  ! here the output is b, c for all leaves  todo unpack them 
   tend = dust_time()
   octree%t_mp = tend-tsta
   !PROFILE
@@ -1440,24 +1445,25 @@ subroutine apply_multipole_optimized(part, octree)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout)          :: octree
 
-  integer :: i, j, k, lv, ip, ipp, m, ie, iln
-  real(wp) :: Rnorm2, vel(3), pos(3), v(3), stretch(3), stretch_alone(3), str(3), alpha(3), dir(3)
+  integer               :: i, j, k, lv, ip, ipp, m, ie, iln
+  real(wp)              :: Rnorm2, vel(3), pos(3), v(3) 
+  real(wp)              :: stretch(3), stretch_alone(3), str(3), alpha(3), dir(3)
   real(wp), allocatable :: velv(:,:), stretchv(:,:), rotuv(:,:)
-  real(wp) :: grad(3,3)
-  real(t_realtime) :: tsta , tend
-  real(wp) :: turbvisc, ave_ros
-  real(wp) :: rotu(3), ru(3)
+  real(wp)              :: grad(3,3)
+  real(t_realtime)      :: tsta , tend
+  real(wp)              :: turbvisc, ave_ros
+  real(wp)              :: rotu(3), ru(3)
 
-  real(wp) :: grad_elem(3,3) , stretch_elem(3)
+  real(wp)              :: grad_elem(3,3) , stretch_elem(3)
   real(wp), allocatable :: particle_cell_id(:)
   real(wp), allocatable :: particle_id(:)
   real(wp), allocatable :: particle_dir(:)
   real(wp), allocatable :: particle_r_Vortex(:)
   real(wp), allocatable :: particle_mag(:)
   real(wp), allocatable :: particle_vol(:)
-  integer, allocatable ::  particle_cen(:)
+  integer, allocatable  :: particle_cen(:)
 
-  integer :: total_particles
+  integer               :: total_particles
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
@@ -1507,10 +1513,12 @@ subroutine apply_multipole_optimized(part, octree)
   
   ! Deallocate arrays after use
   deallocate(particle_cell_id, particle_id, particle_cen, particle_dir,&
-   particle_r_Vortex, particle_mag, particle_vol)
-!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
-!$omp& v, stretch, stretch_alone, str, grad, alpha, dir, velv, stretchv, ave_ros, &
-!$omp& grad_elem, stretch_elem, iln, rotuv, rotu, ru) schedule(dynamic)
+            particle_r_Vortex, particle_mag, particle_vol)
+
+
+!!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
+!!$omp& v, stretch, stretch_alone, str, grad, alpha, dir, velv, stretchv, ave_ros, &
+!!$omp& grad_elem, stretch_elem, iln, rotuv, rotu, ru) schedule(dynamic)
   do lv = 1, octree%nleaves
     !I am on a leaf, cycle on all the particles inside the leaf
     allocate(velv(3,octree%leaves(lv)%p%npart),&
@@ -1535,15 +1543,27 @@ subroutine apply_multipole_optimized(part, octree)
       !first apply the local multipole expansion
       do m = 1, size(octree%leaves(lv)%p%mp%b,2)
         !velocity
+        !write(*,*) 'm', m 
+        !write(*,*) 'b', shape(octree%leaves(lv)%p%mp%b)  
+        !write(*,*) 'pwr', octree%pexp%pwr(:,m) 
+        !write(*,*) 'cen', octree%leaves(lv)%p%cen
+        !write(*,*) 'pos', pos
+        !write(*,*) 'pos-cen', (pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m)
+        !write(*,*) product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
+        !in C write as 
+        ! powf((pos[0] - cen[0]), pwr(0,m) ) * powf((pos[1] - cen[1]), pwr(1,m) ) * powf((pos[2] - cen[2]), pwr(2,m))
+        pause  
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
+        
         !stretching: grad_ij = d u_j / d x_i (transpose) 
         grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
                 product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
       enddo
 
       velv(:,ip) = vel
+      
       str = matmul(alpha, transpose(grad))
       stretch = stretch + str
       stretchv(:,ip) = stretch
@@ -1551,6 +1571,7 @@ subroutine apply_multipole_optimized(part, octree)
       rotu(2) = grad(3,1) - grad(1,3)
       rotu(3) = grad(1,2) - grad(2,1) 
       rotuv(:,ip) = rotu
+      !> not needed (used just for turbvisc) 
       ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
     endif
   enddo !ip in the leave 
@@ -1658,7 +1679,7 @@ subroutine apply_multipole_optimized(part, octree)
     deallocate(velv, stretchv, rotuv)
   enddo
 !Don't ask me why, but without this pragma it is much faster!
-!$omp end parallel do
+!!$omp end parallel do
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg)
