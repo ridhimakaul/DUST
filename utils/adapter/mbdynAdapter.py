@@ -25,7 +25,7 @@ class MBDynAdapter:
   def __init__(self, mbdInterface, \
               config_file_name = './../precice-config.xml'):
 
-    self.debug = True
+    self.debug = False
 
     #> Initialize PreCICE participant dictionary, p for participant
     self.p = { \
@@ -56,10 +56,8 @@ class MBDynAdapter:
                                         config_file_name, \
                                         comm_rank, comm_size )
       
-    #self.dim = self.interface.get_data_dimensions()
+    self.dim = self.interface.get_mesh_dimensions(self.p['mesh']['name'])
 
-    #self.p['mesh']['id'] = \
-    #          self.interface.get_mesh_id( self.p['mesh']['name'] )
 
     #> === Fields ===============================================
     # get_data_id
@@ -88,25 +86,22 @@ class MBDynAdapter:
                             self.p['mesh']['nodes'][i,:] )
     
     #> === Initialize ===========================================
-    
-  
-    print("OK")
-
-
+    self.interface.initialize()
 
 
 
   def runPreCICE(self, dt_set):
 
     n = self.mbd.socket.nnodes; nd = 3
-    self.initialize()
-    
-    cowic = precice.requires_writing_checkpoint()
-    coric = precice.requires_reading_checkpoint()
+    #self.interface.initialize()
     
     
+    #cowic = self.interface.requires_writing_checkpoint()
+    #coric = self.interface.requires_reading_checkpoint()
     
-    dt_precice = self.get_max_time_step_size
+    
+    
+    dt_precice = self.interface.get_max_time_step_size()
 
     force = np.zeros((n, nd))
 
@@ -119,19 +114,20 @@ class MBDynAdapter:
         start = time.time()
       print('\033[0m   Iteration ▶ ', niter)
       
-      if ( self.interface.is_action_required( cowic ) ):
+      if ( self.interface.requires_writing_checkpoint() ):
         pos_t = self.mbd.data['Position']['data'][:,:] 
         vel_t = self.mbd.data['Velocity']['data'][:,:] 
         rot_t = self.mbd.data['Rotation']['data'][:,:] 
         ome_t = self.mbd.data['AngularVelocity']['data'][:,:]
-        self.interface.mark_action_fulfilled( cowic )
 
       #> Set MBDyn nodal values of forces and moments
       for i in np.arange(n):
         self.mbd.nodal.n_f[i*nd:(i+1)*nd] = self.mbd.data['Force' ]['data'][i,:] 
         self.mbd.nodal.n_m[i*nd:(i+1)*nd] = self.mbd.data['Moment']['data'][i,:] 
       
+      
       dt = min( dt_set, dt_precice )
+  
     
       #> === Communication with MBDyn ===========================
       if ( self.mbd.nodal.send(False) ):
@@ -150,41 +146,49 @@ class MBDynAdapter:
       #> Write to AeroSolver
       for fie in self.p['fields']:
         if ( self.p['fields'][fie]['io'] == 'write' ):
-          if ( self.p['fields'][fie]['type'] == 'scalar' ):
-            self.interface.write_block_scalar_data( \
-                                    self.p['fields'][fie]['id'], \
+          if ( self.p['fields'][fie]['type'] == 'scalar' ): #todo division scalar vector useless
+            self.interface.write_data( \
+                                    self.p['mesh']['name'], \
+                                    self.p['fields'][fie]['name'], \
                                     self.p['mesh']['node_id'],   \
                                     self.mbd.data[fie]['data'] )
           if ( self.p['fields'][fie]['type'] == 'vector' ):
-            self.interface.write_block_vector_data( \
-                                    self.p['fields'][fie]['id'], \
+            self.interface.write_data( \
+                                    self.p['mesh']['name'], \
+                                    self.p['fields'][fie]['name'], \
                                     self.p['mesh']['node_id'],   \
                                     self.mbd.data[fie]['data'] )
+      
+      print("sent data to DUST")
+      print(dt)
     
       is_ongoing = self.interface.is_coupling_ongoing()
-      dt_precice = self.interface.advance(dt)
+      self.interface.advance(dt)
     
       #> Receive data from AeroSolver and set nodal.n_f field
       for fie in self.p['fields']:
         if ( self.p['fields'][fie]['io'] == 'read' ):
           if ( self.p['fields'][fie]['type'] == 'scalar' ):
             self.mbd.data[fie]['data'] = \
-              self.interface.read_block_scalar_data( \
-                                    self.p['fields'][fie]['id'], \
-                                    self.p['mesh']['node_id']    )
+              self.interface.read_data( \
+                                    self.p['mesh']['name'], \
+                                    self.p['fields'][fie]['name'], \
+                                    self.p['mesh']['node_id'], \
+                                    dt    )
           if ( self.p['fields'][fie]['type'] == 'vector' ):
             self.mbd.data[fie]['data'] = \
-              self.interface.read_block_vector_data( \
-                                    self.p['fields'][fie]['id'], \
-                                    self.p['mesh']['node_id']    )
+              self.interface.read_data( \
+                                    self.p['mesh']['name'], \
+                                    self.p['fields'][fie]['name'], \
+                                    self.p['mesh']['node_id'], \
+                                    dt    )
 
       #> Check convergence: iterate or finalize the timestep
-      if ( self.interface.is_action_required( coric ) ): # dt not converged
+      if ( self.interface.requires_reading_checkpoint() ): # dt not converged
         self.mbd.data['Position'       ]['data'] = pos_t
         self.mbd.data['Velocity'       ]['data'] = vel_t
         self.mbd.data['Rotation'       ]['data'] = rot_t
         self.mbd.data['AngularVelocity']['data'] = ome_t
-        self.interface.mark_action_fulfilled( coric )
       else: # dt converged
         if ( self.mbd.nodal.send(True) ):
           break

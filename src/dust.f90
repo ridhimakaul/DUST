@@ -307,7 +307,7 @@ endif
 sim_param%basename_debug = basename_debug
 
 #if USE_PRECICE
-!> Initialize PreCICE 
+!> Create PreCICE dust participant
 ! Do it here because it needs to read precice_config path from dust.in
 call precice%initialize()
 #endif
@@ -383,7 +383,7 @@ call finalizeParameters(prms)
   te%t_hinged = te%t
   call precice%initialize_mesh( geo )
   call precice%initialize_fields()
-  call precicef_initialize(precice%dt_precice)
+  call precicef_initialize()
   call precice%update_elems(geo, elems_tot, elems_virtual, te ) 
 #endif
 
@@ -459,22 +459,30 @@ end if
   call precicef_is_coupling_ongoing(precice%is_ongoing)  
   write(*,*) ' is coupling ongoing: ', precice%is_ongoing
   precice_convergence = .true.
+  call precicef_get_max_time_step_size(precice%dt_precice)
+  precice%dt_precice = min(precice%dt_precice, sim_param%dt)
   write(*,*) ' dt_precice         : ', precice%dt_precice
   
   !> Before entering the time cycle we need to actually initialize the
   ! position of the elements, so we have to query mbdyn
   !> Read data from structural solver
+  
+  
   do i = 1, size(precice%fields)
     if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
       if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-        call precicef_read_data( precice%fields(i)%fid, &
+        call precicef_read_data(  precice%mesh%mesh_name, &
+                                  precice%fields(i)%fname, &
                                   precice%mesh%nnodes  , &
                                   precice%mesh%node_ids, &
+                                  precice%dt_precice, &
                                   precice%fields(i)%fdata(1,:) )
       elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-          call precicef_read_data( precice%fields(i)%fid, &
+          call precicef_read_data(  precice%mesh%mesh_name, &
+                                    precice%fields(i)%fname, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
+                                    precice%dt_precice, &
                                     precice%fields(i)%fdata )
       endif
     end if
@@ -618,14 +626,18 @@ it = 1
     do i = 1, size(precice%fields)
       if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
         if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-          call precicef_read_data( precice%fields(i)%fid, &
+          call precicef_read_data(  precice%mesh%mesh_name, &
+                                    precice%fields(i)%fname, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
+                                    precice%dt_precice, &
                                     precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-            call precicef_read_data( precice%fields(i)%fid, &
+            call precicef_read_data(  precice%mesh%mesh_name, &
+                                      precice%fields(i)%fname, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
+                                      precice%dt_precice, &
                                       precice%fields(i)%fdata )
         endif
       end if
@@ -1339,12 +1351,14 @@ end if
     do i = 1, size(precice%fields)
       if (trim(precice%fields(i)%fio) .eq. 'write') then
         if (trim(precice%fields(i)%ftype) .eq. 'scalar') then
-          call precicef_write_data( precice%fields(i)%fid, &
+          call precicef_write_data(   precice%mesh%mesh_name, &
+                                      precice%fields(i)%fname, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-          call precicef_write_data( precice%fields(i)%fid, &
+          call precicef_write_data(   precice%mesh%mesh_name, &
+                                      precice%fields(i)%fname, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
                                       precice%fields(i)%fdata )
@@ -1398,14 +1412,18 @@ end if
     do i = 1, size(precice%fields)
       if ( trim(precice%fields(i)%fio) .eq. 'read' ) then
         if ( trim(precice%fields(i)%ftype) .eq. 'scalar' ) then
-          call precicef_read_data( precice%fields(i)%fid, &
+          call precicef_read_data(  precice%mesh%mesh_name, &
+                                    precice%fields(i)%fname, &
                                     precice%mesh%nnodes  , &
                                     precice%mesh%node_ids, &
+                                    precice%dt_precice, &
                                     precice%fields(i)%fdata(1,:) )
         elseif ( trim(precice%fields(i)%ftype) .eq. 'vector' ) then
-            call precicef_read_data( precice%fields(i)%fid, &
+            call precicef_read_data(  precice%mesh%mesh_name, &
+                                      precice%fields(i)%fname, &
                                       precice%mesh%nnodes  , &
                                       precice%mesh%node_ids, &
+                                      precice%dt_precice, &
                                       precice%fields(i)%fdata )
         endif
       end if

@@ -129,8 +129,6 @@ type :: t_precice
   !> PreCICE variables
   real(wp) :: dt_precice
   integer  :: is_ongoing
-  character(len=precice_mcl) :: write_initial_data, &
-                                read_it_checkp, write_it_checkp
 
   contains
 
@@ -148,7 +146,7 @@ end type t_precice
 contains
 !----------------------------------------------------------------
 !>
-subroutine initialize(this)
+subroutine initialize(this) ! first part of constructor creation for dust participant
   class(t_precice), intent(inout) :: this
   logical :: exists
   
@@ -157,7 +155,7 @@ subroutine initialize(this)
   ! *** to do *** read %config_file_name as an input
   !> Default input for dust in a preCICE coupled simulation 
   this%config_file_name = sim_param%precice_config
-  this%solver_name = 'dust'
+  this%solver_name = 'dust' ! todo change solver to participant
   this%  mesh_name = 'dust_mesh'
   this%comm_rank = 0
   this%comm_size = 1
@@ -176,18 +174,8 @@ subroutine initialize(this)
                         this%comm_size )
 
   this%mesh%mesh_name = this%mesh_name
-  call precicef_get_mesh_dimensions( this%mesh%ndim )
-  !call precicef_get_mesh_id( this%mesh%mesh_name, this%mesh%mesh_id ) meshid deprecated
-
-  !> Initialize some preCICE variables
-  this%write_initial_data(1:precice_mcl)='                                                  '
-  this%read_it_checkp(    1:precice_mcl)='                                                  '
-  this%write_it_checkp(   1:precice_mcl)='                                                  '
-
-  call precicef_write_data(this%write_initial_data)
-  !call precicef_action_read_iter_checkp(this%read_it_checkp) useless?
-  !call precicef_action_write_iter_checkp(this%write_it_checkp) useless?
-
+  call precicef_get_mesh_dimensions( this%mesh%mesh_name, this%mesh%ndim )
+  
 end subroutine initialize
 
 !----------------------------------------------------------------
@@ -284,7 +272,7 @@ subroutine initialize_mesh( this, geo )
 
   !> Initialize mesh ============================================
   !> Nodes
-  call precicef_set_vertices( this%mesh%mesh_id, nnodes,  &
+  call precicef_set_vertices( this%mesh%mesh_name, nnodes,  &
                               this%mesh%nodes, this%mesh%node_ids )
   this%mesh%nnodes = nnodes
 
