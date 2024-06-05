@@ -48,7 +48,7 @@
 
 !> Module to treat the assembly and solution of the linear system
 
-module mod_linsys
+module mod_linsys_test
 
 
 use mod_param, only: &
@@ -849,4 +849,4 @@ end subroutine dump_linsys
 
 !----------------------------------------------------------------------
 
-end module mod_linsys
+end module mod_linsys_test
