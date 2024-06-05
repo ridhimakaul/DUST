@@ -39,3 +39,4 @@ CMakeFiles/
 *.out 
 *.avi 
 __pycache__
+precice-profiling
