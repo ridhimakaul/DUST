@@ -293,6 +293,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
             deallocate(y_span)
             case default
               sec_force(:,offset+1:offset+nelems_comp) = 0.0_wp
+              ie_comp = ie_comp + size(comps(icomp)%loc_points, 2)
           endselect
         endif 
         if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read
