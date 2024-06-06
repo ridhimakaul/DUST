@@ -842,7 +842,7 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
     sim_param%u_ref = getreal(prms, 'u_ref')
   else
     sim_param%u_ref = norm2(sim_param%u_inf)
-    if (sim_param%u_ref .le. 0.0_wp) then
+    if (sim_param%u_ref .le. 1e-10_wp) then
       call error(this_mod_name, this_sub_name,'No reference velocity u_ref provided but &
       &zero free stream velocity. Provide a non-zero reference velocity. &
       &Stopping now before producing invalid results')
