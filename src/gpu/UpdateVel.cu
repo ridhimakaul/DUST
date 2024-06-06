@@ -2,8 +2,6 @@
 #include <cuda.h>
 #include <math.h>
 
-#include "math_wake.cuh"
-
 extern "C" 
 {
     void UpdateVel(float cen[],
@@ -13,6 +11,15 @@ extern "C"
                    int size, 
                    int size_cens,
                    float* result_vel);
+}
+
+__constant__ float const_one_4pi = 1.0f/(4.0f*M_PI);
+
+__device__ void cross_product(const float* a, const float* b, float* cross_v) 
+{
+    cross_v[0] = a[1] * b[2] - a[2] * b[1];
+    cross_v[1] = a[2] * b[0] - a[0] * b[2];
+    cross_v[2] = a[0] * b[1] - a[1] * b[0];
 }
 
 __global__ void ComputeVelGPU(float* cen,

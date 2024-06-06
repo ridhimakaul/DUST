@@ -2,8 +2,6 @@
 #include <cuda.h>
 #include <math.h>
 
-#include "math_wake.cuh"
-
 extern "C"
 {
     void flowfield_test_gpu( float cen[], 
@@ -14,6 +12,15 @@ extern "C"
                         int size_part,
                         int size_box, 
                         float *result_vel);
+}
+
+__constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);
+
+__device__ void cross(const float *a, const float *b, float *cross_v)
+{
+    cross_v[0] = a[1] * b[2] - a[2] * b[1];
+    cross_v[1] = a[2] * b[0] - a[0] * b[2];
+    cross_v[2] = a[0] * b[1] - a[1] * b[0];
 }
 
 __global__ void compute_vel_GPU(float *cen, 
@@ -55,7 +62,7 @@ __global__ void compute_vel_GPU(float *cen,
             // HOA Kernel
             c = -(r_squared + 2.5f * r_vort_squared) / powf(distn, 5.0f);
             // ** update velocity **
-            cross_product(dist, &dir[k * 3], cross_v);
+            cross(dist, &dir[k * 3], cross_v);
             atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]) * const_one_4pi);
             atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]) * const_one_4pi);
             atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]) * const_one_4pi);
