@@ -385,7 +385,7 @@ subroutine assemble_linsys_CPU(linsys, geo, elems,  expl_elems, wake)
 end subroutine assemble_linsys_CPU
 
 
-subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot expl_elems, wake) 
+subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot, expl_elems, wake) 
 
   !> FORTRAN - CUDA_C++ Binding
     use iso_c_binding, only: c_double, c_int, c_float
