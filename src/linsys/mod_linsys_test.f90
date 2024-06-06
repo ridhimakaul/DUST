@@ -385,7 +385,7 @@ subroutine assemble_linsys_CPU(linsys, geo, elems,  expl_elems, wake)
 end subroutine assemble_linsys_CPU
 
 
-subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot, expl_elems, wake) 
+subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake) 
 
   !> FORTRAN - CUDA_C++ Binding
     use iso_c_binding, only: c_double, c_int, c_float
@@ -400,7 +400,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot, expl_elems, wake)
       end subroutine UpdateVel
     end interface
   
-    real(wp)                   :: pos(3), v(3), vel(3)
     real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
     real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
     real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
@@ -411,29 +410,26 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot, expl_elems, wake)
     type(t_linsys), intent(inout)      :: linsys
     type(t_geo), intent(in)            :: geo
     type(t_impl_elem_p), intent(inout) :: elems(:)
-    type(t_pot_elem_p), intent(in)     :: elems_tot(:)
     type(t_expl_elem_p), intent(in)    :: expl_elems(:)
     type(t_wake), intent(in)           :: wake
     real(wp)                           :: rhoinf, Pinf
-    integer                            :: ie, ip, ie_i, nst, ntot
-    integer                            :: size_wake, size_cens, size_wpan
+    integer                            :: ie, nst, ntot
+    integer                            :: size_wake, size_cens
   
     !> Free-stream conditions
     Pinf   = sim_param%P_inf
     rhoinf = sim_param%rho_inf
   
     !> Linear system definition
-    nst = linsys%nstatic
+    nst  = linsys%nstatic
     ntot = linsys%rank
   
     !> Particles number and control points number
     size_wake = wake%n_prt
     size_cens = size(elems) ! center control points on implicit elements panels
-    size_wpan = size(wake%pan_p)
   
     !> 1) Compute vortex induced velocity on control points
     !> 1.1) Allocate memory for the arrays needed to CUDA
-    vel = 0.0_wp
     allocate(cen(3*size_wake));            cen = 0.0_wp      
     allocate(dir(3*size_wake));            dir = 0.0_wp
     allocate(mag(size_wake));              mag = 0.0_wp
@@ -464,39 +460,11 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot, expl_elems, wake)
     size_wake, size_cens, result_vel)
   
     !> 1.4) Update vortex induced velocity on elements control points
-    do ie = 1, size_cens
-  
-      ! Add solid bodies induced velocity
-      vel = 0.0_wp
-
-      pos(1) = elems(ie)%p%cen(1)
-      pos(2) = elems(ie)%p%cen(2)
-      pos(3) = elems(ie)%p%cen(3)
-
-      do ie_i=1,size(elems_tot)
-        call elems_tot(ie_i)%p%compute_vel(pos,  v)
-        vel = vel + v*one_4pi
-      enddo
-
-      ! Add panel wake induced velocity
-      do ip=1,size_wpan
-        call wake%pan_p(ip)%p%compute_vel(pos,  v)
-        vel = vel + v*one_4pi
-      enddo
-
-      ! Add free-stream velocity
-      vel = vel + variable_wind(pos, sim_param%time)
-      
-      ! Update control points induced velocity
-      elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
-      elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
-      elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
+    do ie = 1, ntot
+      elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1)
+      elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2)
+      elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3)
     end do
-  
-    !> Check induced velocity
-    print*, elems(1)%p%uvort(1)
-    print*, elems(1)%p%uvort(2)
-    print*, elems(1)%p%uvort(3)
     
    !> 1.5) Deallocate the arrays
     deallocate(cen, dir, mag, rVortex, elem_cen, result_vel) 
