@@ -156,6 +156,21 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
   call new_file_unit(fid_time, ierr)
   open(unit=fid_time,file=trim(filename))
 
+  ! Updating geometry on first time step
+  ! Open the file
+  write(filename,'(A,I4.4,A)') trim(data_basename)//'_res_',an_start,'.h5'
+  call open_hdf5_file(trim(filename),floc)
+  ! Load the references
+  call load_refs(floc, refs_R, refs_off, refs_G, refs_f)
+  ! Move component points
+  call update_points_postpro(comps, points, refs_R, refs_off, refs_G, refs_f, &
+  filen = trim(filename) )
+  ! Update points of p_components elements to first time step
+  call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
+  ! Compute the deltas for vl elements
+  call compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
+  call close_hdf5_file(floc)
+
   ! Time loop
   ires = 0
   n_time = (an_end-an_start)/an_step + 1 ! int general eger division 
@@ -183,19 +198,8 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
     call load_refs(floc, refs_R, refs_off, refs_G, refs_f)
 
     ! Move the points
-     call update_points_postpro(comps, points, refs_R, refs_off, refs_G, refs_f, &
+    call update_points_postpro(comps, points, refs_R, refs_off, refs_G, refs_f, &
                                 filen = trim(filename) )
-
-    if (ires .eq. 1)then
-      ! Update points of p_components elements to first time step
-      call update_post_aa_geo(comps, p_points, refs_R, refs_off, refs_G, refs_f, p_comps, vl_ind)
-      ! Compute the deltas for application
-      !call compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
-      !                  & dan_l, ar_up, ar_l)
-      call compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
-
-    end if
-
 
     !Load the results
     call load_res(floc, comps, vort, press, t, surfvel)
@@ -272,7 +276,7 @@ end subroutine new_post_aeroacoustics
 
 ! --------------------------------------------------------------------------------------------
 
-subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
+subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, )
   ! Subroutine that sets up the computation of the pannel component for each
   ! vortex lattice component
 
@@ -291,6 +295,7 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
   type(t_geo_component), intent(in)                  :: comps(:)
   integer, intent(inout)                             :: pc_ind
   integer, intent(out), allocatable                  :: vl_ind(:)
+  integer, allocatable                               :: ind_req(:) ! Filtering vector for required components vs all components
 
   input_file_name = input_file_name_def
   call create_param_pre(prms)
@@ -305,12 +310,26 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
 
   allocate(comp_names(n_geo), geo_files(n_geo), ref_tags(n_geo))
   do i=1,n_geo
-    comp_names(i) ='p_'// getstr(prms, 'comp_name')
+    comp_names(i) = getstr(prms, 'comp_name')
     geo_files(i)  = getstr(prms, 'geo_file', olink=lnk)
     call check_opt_consistency(lnk, prev=.true., prev_opt='comp_name')
     call check_opt_consistency(lnk, next=.true., next_opt='ref_tag')
     ref_tags(i)   = getstr(prms, 'ref_tag')
   enddo
+
+  ! ----------- NEW PART for FILTERING----------------------
+  ! Filtering the components: Selecting (and ordering) only the components we are interested in from dust_post
+  allocate(ind_req(size(comp)))
+  do i = 1, n_geo
+    do i_geo = 1, size(comp)
+      if (comp_names(i) .eq. comp(i_geo)%comp_name)
+        ind_req(i_geo) = i ! Filtering vector
+      end if
+    enddo
+  enddo
+  n_geo = size(comp) ! From now on n_geo is no more the number of all components but only those we are interested in from dust_post
+
+  ! ----------- END NEW PART for FILTERING----------------------
 
   ! Allocating p_components for each vl component
   pc_ind = 0
@@ -329,12 +348,18 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
 
       pc_ind = pc_ind + 1
       vl_ind(pc_ind) = i_geo
-      p_comps(pc_ind)%comp_name = comp_names(i_geo)
-      p_comps(pc_ind)%ref_tag = ref_tags(i_geo)
+      p_comps(pc_ind)%comp_name = comp_names(ind_req(i_geo))
+      p_comps(pc_ind)%ref_tag = ref_tags(ind_req(i_geo))
 
-      call build_component_aa(trim(geo_files(i_geo)), &
-                          trim(ref_tags(i_geo)), trim(comp_names(i_geo)), pc_ind , &
+      ! New calling (FILTERED)
+      call build_component_aa(trim(geo_files(ind_req(i_geo))), &
+                          trim(ref_tags(ind_req(i_geo))), trim(comp_names(ind_req(i_geo))), pc_ind , &
                           tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
+
+      ! Old calling (NOT FILTERED)
+      !call build_component_aa(trim(geo_files(i_geo)), &
+      !                    trim(ref_tags(i_geo)), trim(comp_names(i_geo)), pc_ind , &
+      !                    tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
 
     endif
   enddo
@@ -490,8 +515,8 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
   real(wp)                                          :: cen_up(3), n_up(3), ub_up(3), area_up
   real(wp)                                          :: cen_l(3), n_l(3), ub_l(3), area_l
   real(wp)                                          :: phi, k(3), omega(3) ! support angle
-  real(wp), allocatable, intent(inout)              :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
-  real(wp), allocatable, intent(inout)              :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
+  real(wp), allocatable, intent(in)                 :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
+  real(wp), allocatable, intent(in)                 :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
   real(wp)                                          :: e1(3), e2(3), e3(3)
 
   ! Link the vl component to its p_component counterpart
@@ -509,6 +534,7 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
   ! cycle on elements
   do ies = 1, ns ! cycle on the span
     ! for each section:
+    !print *, "Span number ", ies
     i_om = (ies - 1) * nc
     omega  = comp_omega(comp%el(i_om + 1)%ub, comp%el(i_om + 1)%cen, comp%el(i_om + nc)%ub, comp%el(i_om + nc)%cen)
     do ie = 1, nc ! cycle on the chord
@@ -554,8 +580,8 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
       end if
       ! effective output file writing
       call long_dat_out_aa ( fid_out, comp%el(i_v)%cen, comp%el(i_v)%nor, comp%el(i_v)%ub, comp%el(i_v)%area, &
-                            comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
-                            area_up, cen_l, n_l, ub_l, area_l)
+                            & comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
+                            & area_up, cen_l, n_l, ub_l, area_l)
     enddo
   enddo
 end subroutine write_long_aa_output
@@ -582,7 +608,12 @@ pure function inv_cross(B, C)
   real(wp)                              :: D
 
   inv_cross = cross(B, C)
-  D = norm2(C) / norm2(cross(inv_cross, B))
+  if (norm2(cross(inv_cross, B)) .le. 1e-10_wp) then
+    D = 0
+  else
+    D = norm2(C) / norm2(cross(inv_cross, B))
+  endif
+
   inv_cross = D * inv_cross
 
 end function inv_cross
@@ -595,7 +626,7 @@ pure function rigid_vel(v1, p1, pp, omega)
   real(wp), dimension(3)                :: rigid_vel
   real(wp), dimension(3), intent(in)    :: v1, p1, pp, omega
 
-  rigid_vel = v1 + cross(omega, pp - p1)
+    rigid_vel = v1 + cross(omega, pp - p1)
 
 end function rigid_vel
 
