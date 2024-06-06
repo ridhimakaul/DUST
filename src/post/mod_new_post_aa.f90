@@ -276,7 +276,7 @@ end subroutine new_post_aeroacoustics
 
 ! --------------------------------------------------------------------------------------------
 
-subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, )
+subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind)
   ! Subroutine that sets up the computation of the pannel component for each
   ! vortex lattice component
 
@@ -319,15 +319,15 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, )
 
   ! ----------- NEW PART for FILTERING----------------------
   ! Filtering the components: Selecting (and ordering) only the components we are interested in from dust_post
-  allocate(ind_req(size(comp)))
+  allocate(ind_req(size(comps)))
   do i = 1, n_geo
-    do i_geo = 1, size(comp)
-      if (comp_names(i) .eq. comp(i_geo)%comp_name)
+    do i_geo = 1, size(comps)
+      if (comp_names(i) .eq. comps(i_geo)%comp_name) then
         ind_req(i_geo) = i ! Filtering vector
       end if
     enddo
   enddo
-  n_geo = size(comp) ! From now on n_geo is no more the number of all components but only those we are interested in from dust_post
+  n_geo = size(comps) ! From now on n_geo is no more the number of all components but only those we are interested in from dust_post
 
   ! ----------- END NEW PART for FILTERING----------------------
 
