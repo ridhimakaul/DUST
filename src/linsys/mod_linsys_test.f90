@@ -385,7 +385,7 @@ subroutine assemble_linsys_CPU(linsys, geo, elems,  expl_elems, wake)
 end subroutine assemble_linsys_CPU
 
 
-subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake) 
+subroutine assemble_linsys_GPU(linsys, geo, elems, elems_tot expl_elems, wake) 
 
   !> FORTRAN - CUDA_C++ Binding
     use iso_c_binding, only: c_double, c_int, c_float
@@ -411,6 +411,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
     type(t_linsys), intent(inout)      :: linsys
     type(t_geo), intent(in)            :: geo
     type(t_impl_elem_p), intent(inout) :: elems(:)
+    type(t_pot_elem_p), intent(in)     :: elems_tot(:)
     type(t_expl_elem_p), intent(in)    :: expl_elems(:)
     type(t_wake), intent(in)           :: wake
     real(wp)                           :: rhoinf, Pinf
@@ -472,8 +473,8 @@ subroutine assemble_linsys_GPU(linsys, geo, elems,  expl_elems, wake)
       pos(2) = elems(ie)%p%cen(2)
       pos(3) = elems(ie)%p%cen(3)
 
-      do ie_i=1,size_cens
-        call elems(ie_i)%p%compute_vel(pos,  v)
+      do ie_i=1,size(elems_tot)
+        call elems_tot(ie_i)%p%compute_vel(pos,  v)
         vel = vel + v*one_4pi
       enddo
 
