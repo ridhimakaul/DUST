@@ -2,6 +2,9 @@
 #include <cuda.h>
 #include <math.h>
 
+// Array differences are also something to watch out for!
+// Fortran stores arrays in column-major order unlike  C’s row-major order
+
 extern "C" {
     void UpdateMultipole(
                          // Octree Matrix
@@ -59,8 +62,8 @@ void UpdateMultipole(
     // debug print (check the data on the host side transfered from fortran)
     std::cout << "octree_neighbours:" << std::endl;
 
-    for (int j = 0; j < 26; ++j) {
-        std::cout << octree_neighbours[0][j] << " ";
+    for (int j = 0; j < 27; ++j) {
+        std::cout << octree_neighbours[j][1] << " ";
     }
 
     /*

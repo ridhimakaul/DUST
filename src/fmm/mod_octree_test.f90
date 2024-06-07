@@ -1649,11 +1649,10 @@ subroutine apply_multipole_optimized_GPU(part, octree)
                                particle_vol, total_particles, result_vel, result_rotu, &
                                result_stretch, result_diff, use_vs, use_divfilt, use_vd) bind(C, name="UpdateMultipole")
       use iso_c_binding
-      integer(c_int), value, intent(in) :: total_neighbours
+      integer(c_int), value, intent(in) :: total_neighbours, total_particles
       integer(c_int), dimension(total_neighbours,27), intent(in) :: octree_neighbours
       integer(c_int), dimension(*), intent(in) :: particle_cell_id, particle_id
       real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, particle_Vortex, particle_mag, particle_vol
-      integer(c_int), value, intent(in) :: total_particles
       real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
       logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
     end subroutine UpdateMultipole
@@ -1756,10 +1755,12 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   use_vd = sim_param%use_vd
 
   print *, "octree_neighbours:"
-  do j = 1, 27
-    write(*, *) octree_neighbours(1, j)
-  end do
 
+    ! debug print (check the data on the host side transferred from Fortran)
+  print *, "octree_neighbours:"
+  do j = 1, 270
+      write(*,*) octree_neighbours(j,1)
+  end do
 
   call UpdateMultipole(ncells_tot, octree_neighbours, &
                             particle_cell_id, particle_id, particle_cen, &
@@ -1767,6 +1768,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
                             particle_vol, total_particles, result_vel,   &
                             result_rotu, result_stretch, result_diff,    &
                             use_vs, use_divfilt, use_vd)
+
   ! Deallocate arrays after use
   deallocate(octree_cen, octree_children, octree_parents, & 
             octree_neighbours)
