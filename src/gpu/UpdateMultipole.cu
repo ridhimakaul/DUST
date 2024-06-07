@@ -5,6 +5,7 @@
 extern "C" {
     void UpdateMultipole(
                          // Octree Matrix
+                         int total_neighbours[],
                          int octree_neighbours[][27],
                          // Cell ID from which the particle is from
                          int particle_cell_id[],      
@@ -31,6 +32,7 @@ extern "C" {
 
 void UpdateMultipole(
                     // Octree Matrix
+                    int total_neighbours[],
                     int octree_neighbours[][27],
                     // Cell ID from which the particle is from
                     int particle_cell_id[],      
@@ -56,11 +58,9 @@ void UpdateMultipole(
 
     // debug print (check the data on the host side transfered from fortran)
     std::cout << "octree_neighbours:" << std::endl;
-    for (int i = 0; i < 10; ++i) {
-        for (int j = 0; j < 27; ++j) {
-            std::cout << octree_neighbours[i][j] << " ";
-        }
-        std::cout << std::endl;
+
+    for (int j = 0; j < 26; ++j) {
+        std::cout << octree_neighbours[0][j] << " ";
     }
 
     /*

@@ -277,7 +277,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   integer,  allocatable :: octree_children(:, :)
   integer,  allocatable :: octree_parents(:)
   integer, allocatable :: octree_neighbours(:,:) 
-
+  integer :: nofcell
   octree%xmin = origin
   octree%xmax = origin + real(nbox,wp)*box_length
   octree%nbox = nbox
@@ -528,13 +528,13 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
   !unpack (just to test) 
   call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-                    octree_neighbours) 
+                    octree_neighbours, nofcell) 
 
 end subroutine initialize_octree
 
 !> Unpack the octree structure in array form for the GPU kernel 
 subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-                        octree_neighbours)
+                        octree_neighbours, ncells_tot)
 
   type(t_octree),          intent(inout) :: octree 
   !real(wp), allocatable,  intent(out) :: octree_cell_size(:) 
@@ -542,10 +542,11 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   integer,  allocatable,  intent(out) :: octree_children(:, :)  
   integer,  allocatable,  intent(out) :: octree_parents(:)
   integer,  allocatable,  intent(out) :: octree_neighbours(:,:)
+  integer, intent(out) :: ncells_tot
 
   integer :: l, i, j, k, ic, jc, kc, p, icc, icp, jj
   integer :: imax, jmax, kmax, icn, jcn
-  integer :: nlevels, nbox(3), ncells_tot 
+  integer :: nlevels, nbox(3)
 
   ncells_tot = octree%ncells_tot
   nbox = octree%nbox 
@@ -612,7 +613,6 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   enddo 
   !> debug  
   !write(*,*) 'ncells_tot', ncells_tot 
-  
   !!> print cen (ok)
   !do i = 1, ncells_tot
   !  write(*,*) 'cen', i, octree_cen(i, :)
@@ -1642,25 +1642,23 @@ end subroutine apply_multipole_optimized_CPU
 
 subroutine apply_multipole_optimized_GPU(part, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
+
   interface
-      subroutine UpdateMultipole(octree_neighbours, &
-                            particle_cell_id, particle_id, particle_cen, &
-                            particle_dir, particle_Vortex, particle_mag, &
-                            particle_vol, total_particles, result_vel,   &
-                            result_rotu, result_stretch, result_diff,    &
-                            use_vs, use_divfilt, use_vd) bind(C, name="UpdateMultipole")
+    subroutine UpdateMultipole(total_neighbours, octree_neighbours, particle_cell_id, particle_id, &
+                               particle_cen, particle_dir, particle_Vortex, particle_mag, &
+                               particle_vol, total_particles, result_vel, result_rotu, &
+                               result_stretch, result_diff, use_vs, use_divfilt, use_vd) bind(C, name="UpdateMultipole")
       use iso_c_binding
-      integer(c_int), value :: total_particles
+      integer(c_int), value, intent(in) :: total_neighbours
+      integer(c_int), dimension(total_neighbours,27), intent(in) :: octree_neighbours
       integer(c_int), dimension(*), intent(in) :: particle_cell_id, particle_id
-      integer(c_int), dimension(:,:), intent(in) :: octree_neighbours
-      real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, &
-                                                    particle_Vortex, particle_mag, &
-                                                    particle_vol
-      real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, &
-                                                  result_stretch, result_diff
+      real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, particle_Vortex, particle_mag, particle_vol
+      integer(c_int), value, intent(in) :: total_particles
+      real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
       logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
     end subroutine UpdateMultipole
   end interface
+
 
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout)          :: octree
@@ -1681,7 +1679,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   integer,  allocatable :: octree_parents(:)
   integer, allocatable :: octree_neighbours(:,:) 
 
-  integer :: total_particles
+  integer :: total_particles, ncells_tot
   integer, allocatable :: particle_cell_id(:)
   integer, allocatable :: particle_id(:)
 
@@ -1751,19 +1749,20 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   end do
 
   call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-  octree_neighbours) 
+  octree_neighbours, ncells_tot) 
 
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd = sim_param%use_vd
+
   print *, "octree_neighbours:"
-  do i = 1, 10
-      do j = 1, 27
-          write(*, *) octree_neighbours(i, j)
-      end do
-      print *
+  do j = 1, 27
+    write(*, *) octree_neighbours(1, j)
   end do
-  call UpdateMultipole(octree_neighbours, particle_cell_id, particle_id, particle_cen, &
+
+
+  call UpdateMultipole(ncells_tot, octree_neighbours, &
+                            particle_cell_id, particle_id, particle_cen, &
                             particle_dir, particle_r_Vortex, particle_mag, &
                             particle_vol, total_particles, result_vel,   &
                             result_rotu, result_stretch, result_diff,    &
