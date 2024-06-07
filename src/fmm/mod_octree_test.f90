@@ -1497,7 +1497,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         !write(*,*) product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
         !in C write as 
         ! powf((pos[0] - cen[0]), pwr(0,m) ) * powf((pos[1] - cen[1]), pwr(1,m) ) * powf((pos[2] - cen[2]), pwr(2,m))
-        pause  
+        !pause  
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
@@ -1643,14 +1643,16 @@ end subroutine apply_multipole_optimized_CPU
 subroutine apply_multipole_optimized_GPU(part, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
   interface
-      subroutine UpdateMultipole(particle_cell_id, particle_id, particle_cen, &
+      subroutine UpdateMultipole(octree_neighbours, &
+                            particle_cell_id, particle_id, particle_cen, &
                             particle_dir, particle_Vortex, particle_mag, &
                             particle_vol, total_particles, result_vel,   &
                             result_rotu, result_stretch, result_diff,    &
-                            use_vs, use_divfilt, use_vd) bind(C, name="UpdateWake")
+                            use_vs, use_divfilt, use_vd) bind(C, name="UpdateMultipole")
       use iso_c_binding
       integer(c_int), value :: total_particles
       integer(c_int), dimension(*), intent(in) :: particle_cell_id, particle_id
+      integer(c_int), dimension(:,:), intent(in) :: octree_neighbours
       real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, &
                                                     particle_Vortex, particle_mag, &
                                                     particle_vol
@@ -1673,21 +1675,28 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   real(wp)              :: rotu(3), ru(3)
 
   real(wp)              :: grad_elem(3,3) , stretch_elem(3)
+  ! C binding variables
+  real(wp),  allocatable :: octree_cen(:,:) 
+  integer,  allocatable :: octree_children(:, :)
+  integer,  allocatable :: octree_parents(:)
+  integer, allocatable :: octree_neighbours(:,:) 
+
+  integer :: total_particles
   integer, allocatable :: particle_cell_id(:)
   integer, allocatable :: particle_id(:)
+
   real(c_float), allocatable :: particle_dir(:)
   real(c_float), allocatable :: particle_r_Vortex(:)
   real(c_float), allocatable :: particle_mag(:)
   real(c_float), allocatable :: particle_vol(:)
   real(c_float), allocatable :: particle_cen(:)
 
-  real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_diff ! Declare the result array
+  real(c_float), dimension(:), allocatable :: result_vel
+  real(c_float), dimension(:), allocatable :: result_rotu
+  real(c_float), dimension(:), allocatable :: result_stretch
+  real(c_float), dimension(:), allocatable :: result_diff
 
   logical(c_bool) :: use_vs, use_divfilt, use_vd 
-  integer               :: total_particles
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
@@ -1740,20 +1749,27 @@ subroutine apply_multipole_optimized_GPU(part, octree)
           j = j + 1
       end do
   end do
-  
+
+  call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
+  octree_neighbours) 
+
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd = sim_param%use_vd
 
-  call UpdateMultipole(particle_cell_id, particle_id, particle_cen, &
+  call UpdateMultipole(octree_neighbours, particle_cell_id, particle_id, particle_cen, &
                             particle_dir, particle_r_Vortex, particle_mag, &
                             particle_vol, total_particles, result_vel,   &
                             result_rotu, result_stretch, result_diff,    &
-                            use_vs, use_divfilt,use_vd)
+                            use_vs, use_divfilt, use_vd)
   ! Deallocate arrays after use
+  deallocate(octree_cen, octree_children, octree_parents, & 
+            octree_neighbours)
+
   deallocate(particle_cell_id, particle_id, particle_cen, particle_dir,&
             particle_r_Vortex, particle_mag, particle_vol, result_vel, &
             result_rotu, result_stretch, result_diff)
+            
 
 
 !!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
@@ -1792,7 +1808,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
         !write(*,*) product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
         !in C write as 
         ! powf((pos[0] - cen[0]), pwr(0,m) ) * powf((pos[1] - cen[1]), pwr(1,m) ) * powf((pos[2] - cen[2]), pwr(2,m))
-        pause  
+        !pause  
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
