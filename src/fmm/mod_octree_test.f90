@@ -1497,7 +1497,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         !write(*,*) product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
         !in C write as 
         ! powf((pos[0] - cen[0]), pwr(0,m) ) * powf((pos[1] - cen[1]), pwr(1,m) ) * powf((pos[2] - cen[2]), pwr(2,m))
-        !pause  
+        pause  
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
@@ -1756,7 +1756,13 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd = sim_param%use_vd
-
+  print *, "octree_neighbours:"
+  do i = 1, 10
+      do j = 1, 27
+          write(*, *) octree_neighbours(i, j)
+      end do
+      print *
+  end do
   call UpdateMultipole(octree_neighbours, particle_cell_id, particle_id, particle_cen, &
                             particle_dir, particle_r_Vortex, particle_mag, &
                             particle_vol, total_particles, result_vel,   &

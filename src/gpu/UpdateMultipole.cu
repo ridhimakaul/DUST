@@ -55,7 +55,15 @@ void UpdateMultipole(
                     bool use_vd){
 
     // debug print (check the data on the host side transfered from fortran)
-    /*std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
+    std::cout << "octree_neighbours:" << std::endl;
+    for (int i = 0; i < 10; ++i) {
+        for (int j = 0; j < 27; ++j) {
+            std::cout << octree_neighbours[i][j] << " ";
+        }
+        std::cout << std::endl;
+    }
+
+    /*
     std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
     std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
     std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
