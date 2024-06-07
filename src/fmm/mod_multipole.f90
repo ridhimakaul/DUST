@@ -377,7 +377,8 @@ subroutine compute_der_ker(this, diff, delta, pexp)
   real(wp), allocatable :: bk(:), bk_1(:), bk_3(:)
   
   !> From: Convergence Characteristics and Computational Cost of Two Algebraic Kernels in Vortex Methods
-  !> with a Tree-Code Algorithm (WEE 2009)  
+  !> with a Tree-Code Algorithm (WEE 2009)   
+  write(*,*) 'pexp%degree compure_der_ker', pexp%degree
   allocate(this%D(3,pexp%n_mon_d(pexp%degree-1))); this%D = 0.0_wp
   allocate(this%Dc(3,3,pexp%n_mon_d(pexp%degree-2))); this%Dc = 0.0_wp
   !> coefficients of the kernel derivatives 
@@ -411,6 +412,7 @@ subroutine compute_der_ker(this, diff, delta, pexp)
                             ((2.0_wp*kmod-1.0_wp)*sum1 - (kmod-1.0_wp)*sum2) !> (2.15)
       endif
     enddo; enddo; enddo
+
 !> High Order Algebraic (Wilkenmans) 
 #elif(DUST_KERNEL==2) 
 
@@ -461,17 +463,17 @@ subroutine compute_der_ker(this, diff, delta, pexp)
     enddo; enddo; enddo
     deallocate(bk_1, bk_3)
 #endif 
-
+  write(*,*) 'pexp%degree', pexp%degree
   do k=0,pexp%degree-1;  do j=0,pexp%degree-1-k; do i=0,pexp%degree-1-j-k;
-    this%D(1,pexp%idx(i,j,k)) = - (1.0_wp+real(i,wp))*bk(pexp%idx(i+1, j, k))
-    this%D(2,pexp%idx(i,j,k)) = - (1.0_wp+real(j,wp))*bk(pexp%idx(i, j+1, k))
-    this%D(3,pexp%idx(i,j,k)) = - (1.0_wp+real(k,wp))*bk(pexp%idx(i, j, k+1))
+    this%D(1,pexp%idx(i,j,k)) = - (1.0_wp + real(i,wp))*bk(pexp%idx(i+1, j, k))
+    this%D(2,pexp%idx(i,j,k)) = - (1.0_wp + real(j,wp))*bk(pexp%idx(i, j+1, k))
+    this%D(3,pexp%idx(i,j,k)) = - (1.0_wp + real(k,wp))*bk(pexp%idx(i, j, k+1))
   enddo; enddo; enddo
 
   do k=0,pexp%degree-2;  do j=0,pexp%degree-2-k; do i=0,pexp%degree-2-j-k;
-    this%Dc(:,1,pexp%idx(i,j,k)) = - (1.0_wp+real(i,wp))*this%D(:,pexp%idx(i+1, j, k))
-    this%Dc(:,2,pexp%idx(i,j,k)) = - (1.0_wp+real(j,wp))*this%D(:,pexp%idx(i, j+1, k))
-    this%Dc(:,3,pexp%idx(i,j,k)) = - (1.0_wp+real(k,wp))*this%D(:,pexp%idx(i, j, k+1))
+    this%Dc(:,1,pexp%idx(i,j,k)) = - (1.0_wp + real(i,wp))*this%D(:,pexp%idx(i+1, j, k))
+    this%Dc(:,2,pexp%idx(i,j,k)) = - (1.0_wp + real(j,wp))*this%D(:,pexp%idx(i, j+1, k))
+    this%Dc(:,3,pexp%idx(i,j,k)) = - (1.0_wp + real(k,wp))*this%D(:,pexp%idx(i, j, k+1))
   enddo; enddo; enddo
 end subroutine
 
@@ -484,7 +486,7 @@ subroutine set_degree_polyexp(this, deg)
   integer :: i, j, k, ipol, o
 
   this%degree = deg
-  
+  write(*,*) 'this%degree', this%degree
   
   allocate(this%idx(0:deg, 0:deg, 0:deg))
   allocate(this%n_mon_d(0:deg))
@@ -496,9 +498,11 @@ subroutine set_degree_polyexp(this, deg)
         k = o - j - i
         ipol = ipol + 1
         this%idx(i,j,k) = ipol 
+        write(*,*) 'this%idx(i,j,k)', i,j,k, this%idx(i,j,k)
       enddo; 
     enddo;
     this%n_mon_d(o) = ipol
+    write(*,*) 'this%n_mon_d(o)', this%n_mon_d(o)
   enddo 
 
   this%n_mon = ipol

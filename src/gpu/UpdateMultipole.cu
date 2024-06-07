@@ -7,30 +7,30 @@
 
 extern "C" {
     void UpdateMultipole(
-                         // Octree Matrix
-                         int total_neighbours[],
-                         int octree_neighbours[][27],
-                         // Cell ID from which the particle is from
-                         int particle_cell_id[],      
-                         // Particle ID
-                         int particle_id[], 
-                         // Particle quantities
-                         float particle_cen[], 
-                         float particle_dir[], 
-                         float particle_Vortex[],
-                         float particle_mag[], 
-                         float particle_vol[],
-                         // Number of particles
-                         int total_particles,
-                         // Output quantities
-                         float* result_vel, 
-                         float* result_rotu, 
-                         float* result_stretch, 
-                         float* result_diff,
-                         // Boolean
-                         bool use_vs, 
-                         bool use_divfilt, 
-                         bool use_vd);
+                        // Octree Matrix
+                        int total_neighbours[],
+                        int octree_neighbours[][27],
+                        // Cell ID from which the particle is from
+                        int particle_cell_id[],      
+                        // Particle ID
+                        int particle_id[], 
+                        // Particle quantities
+                        float particle_cen[], 
+                        float particle_dir[], 
+                        float particle_Vortex[],
+                        float particle_mag[], 
+                        float particle_vol[],
+                        // Number of particles
+                        int total_particles,
+                        // Output quantities
+                        float* result_vel, 
+                        float* result_rotu, 
+                        float* result_stretch, 
+                        float* result_diff,
+                        // Boolean
+                        bool use_vs, 
+                        bool use_divfilt, 
+                        bool use_vd);
 }
 
 void UpdateMultipole(

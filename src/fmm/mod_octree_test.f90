@@ -77,7 +77,7 @@ use mod_wind, only: &
 implicit none
 
 public :: initialize_octree, destroy_octree, sort_particles, t_octree, &
-          calculate_multipole, apply_multipole, apply_multipole_optimized_CPU, &
+          calculate_multipole, apply_multipole_optimized_CPU, &
           apply_multipole_optimized_GPU 
 
           
@@ -257,27 +257,28 @@ contains
 
 !> Initialize the octree
 subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
-                             degree, delta, octree)
-  real(wp), intent(in) :: box_length
-  integer,  intent(in) :: nbox(3)
-  real(wp), intent(in) :: origin(3)
-  integer,  intent(in) :: nlevels
-  integer,  intent(in) :: min_part
-  integer,  intent(in) :: degree
-  real(wp), intent(in) :: delta
+                            degree, delta, octree)
+  real(wp),                intent(in) :: box_length
+  integer,                 intent(in) :: nbox(3)
+  real(wp),                intent(in) :: origin(3)
+  integer,                 intent(in) :: nlevels
+  integer,                 intent(in) :: min_part
+  integer,                 intent(in) :: degree
+  real(wp),                intent(in) :: delta
   type(t_octree), intent(out), target :: octree
 
-  type(t_cell_p) :: inter_list(208) !all the possible interactions
-  integer :: l, i,j,k, ic,jc,kc, ip_list
-  integer :: imax, jmax, kmax
-  integer :: p, child
-  integer :: indx(3)
+  type(t_cell_p)              :: inter_list(208) !all the possible interactions
+  integer                     :: l, i,j,k, ic,jc,kc, ip_list
+  integer                     :: imax, jmax, kmax
+  integer                     :: p, child
+  integer                     :: indx(3)
   character(len=*), parameter :: this_sub_name = 'initialize_octree'
-  real(wp),  allocatable :: octree_cen(:,:) 
-  integer,  allocatable :: octree_children(:, :)
-  integer,  allocatable :: octree_parents(:)
-  integer, allocatable :: octree_neighbours(:,:) 
-  integer :: nofcell
+  real(wp),  allocatable      :: octree_cen(:,:) 
+  integer,  allocatable       :: octree_children(:, :)
+  integer,  allocatable       :: octree_parents(:)
+  integer, allocatable        :: octree_neighbours(:,:) 
+  integer, allocatable        :: octree_interaction_list(:,:) 
+  integer                     :: nofcell 
   octree%xmin = origin
   octree%xmax = origin + real(nbox,wp)*box_length
   octree%nbox = nbox
@@ -301,7 +302,8 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   octree%degree = degree
   !polynomial tools at the multipole degree 
   call octree%pexp%set_degree(degree) 
-  !for the derivatives is needed 2*degree+1 degree
+
+  ! for the derivatives is needed 2*degree + 2 degree
   call octree%pexp_der%set_degree(2*degree+2)
 
   !Count all the cells contained in the octree
@@ -331,12 +333,16 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   !first level
   octree%layers(1)%cell_size = box_length
   allocate(octree%layers(1)%lcells(nbox(1),nbox(2),nbox(3)))
+  nofcell = 0 !initialize the counter of the cells 
 
   !cycle on all the cells on the first level
   do k = 1, nbox(3); do j = 1, nbox(2); do i = 1, nbox(1)
     !Set the quantities for each cell 
     octree%layers(1)%lcells(i,j,k)%cart_index = (/i,j,k/)
-    !octree%layers(1)%lcells(i,j,k)%level = 1
+    !Set the global index of the cell 
+    nofcell = nofcell + 1 
+    octree%layers(1)%lcells(i,j,k)%idx_cell = nofcell 
+    !Set the center of the cell 
     octree%layers(1)%lcells(i,j,k)%cen = octree%xmin + &
                 (real((/i,j,k/),wp)-0.5_wp)*(octree%xmax-octree%xmin) &
                 /real(nbox,wp)
@@ -358,7 +364,9 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
         !point the cell in the ordered layer
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cart_index &
                               = (/2*(i-1)+ic, 2*(j-1)+jc, 2*(k-1)+kc/)
-    !    octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%level = l
+        !set the global index of the cell
+        nofcell = nofcell + 1
+        octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%idx_cell = nofcell 
 
         !set the parent
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%parent%p &
@@ -421,8 +429,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Initialized neighbours in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
-
+  if(sim_param%debug_level.ge.5) call printout(msg) 
 
 
   ! == Set the interaction list
@@ -432,15 +439,16 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   do k = 1,kmax; do j = 1,jmax; do i = 1,imax
     !cycle again on all the cells on first level
     do kc = 1,kmax; do jc = 1,jmax; do ic = 1,imax
-          indx = (/ic,jc,kc/)
-          if(any(abs(indx - octree%layers(1)%lcells(i,j,k)%cart_index)&
-                                                                   .gt.1)) then
-            !If it is not a neighbour, push it in the interaction list
-            call push_ptr(octree%layers(1)%lcells(i,j,k)%interaction_list, &
-            octree%layers(1)%lcells(ic,jc,kc))
-          endif
+      indx = (/ic,jc,kc/)
+      if(any(abs(indx - octree%layers(1)%lcells(i,j,k)%cart_index)&
+                                                              .gt.1)) then
+        !If it is not a neighbour, push it in the interaction list
+        call push_ptr(octree%layers(1)%lcells(i,j,k)%interaction_list, &
+        octree%layers(1)%lcells(ic,jc,kc))
+      endif
     enddo; enddo; enddo !layer cells i,j,k
   enddo; enddo; enddo !layer cells i,j,k
+ 
 
   !PROFILE
   t0 = dust_time()
@@ -453,15 +461,15 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       ip_list = 0
 !DIR$ IVDEP
       do kc = -1,1; do jc = -1,1; do ic = -1,1
-        if(associated(octree%layers(l)%lcells(i,j,k)%parent%p%&
+        if (associated(octree%layers(l)%lcells(i,j,k)%parent%p%&
                                                   neighbours(ic,jc,kc)%p)) then
-          !if the neighbour of the parent exists, cycle on all the childs
-          do child = 1,8
+          ! if the neighbour of the parent exists, cycle on all the childs
+          do child = 1, 8
             !Index of the child of the parent neighbour
             indx = octree%layers(l)%lcells(i,j,k)%parent%p%&
                             neighbours(ic,jc,kc)%p%children(child)%p%cart_index
             if(any(abs(indx - octree%layers(l)%lcells(i,j,k)%cart_index)&
-                                                                   .gt.1)) then
+                                                                  .gt.1)) then
               !If the parent neighbour child is not a neighbour =)
               !push it in the interaction list
               !call push_ptr(octree%layers(l)%lcells(i,j,k)%interaction_list, &
@@ -469,19 +477,19 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
               !       neighbours(ic,jc,kc)%p%children(child)%p)
               ip_list = ip_list + 1
               inter_list(ip_list)%p => octree%layers(l)%lcells(i,j,k)%parent%p%&
-                     neighbours(ic,jc,kc)%p%children(child)%p
-
+                                      neighbours(ic,jc,kc)%p%children(child)%p
+              !> write cell and interaction cells 
             endif
           enddo !child
         endif
       enddo; enddo; enddo !parents neighbours ic,jc,kc
 
-
         call push_ptr(octree%layers(l)%lcells(i,j,k)%interaction_list, &
-               inter_list(1:ip_list))
+              inter_list(1:ip_list))
 
     enddo; enddo; enddo !layer cells i,j,k
   enddo
+  
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Initialized interaction lists in: ' , t1 - t0,' s.'
@@ -497,14 +505,15 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
         -octree%layers(1)%ker_der_len(2):octree%layers(1)%ker_der_len(2),&
         -octree%layers(1)%ker_der_len(3):octree%layers(1)%ker_der_len(3)))
 
-  do k=-octree%layers(1)%ker_der_len(3),octree%layers(1)%ker_der_len(3)
-  do j=-octree%layers(1)%ker_der_len(2),octree%layers(1)%ker_der_len(2)
-  do i=-octree%layers(1)%ker_der_len(1),octree%layers(1)%ker_der_len(1)
-    if(any(abs((/i,j,k/)) .ge. 2)) then
+  do k=-octree%layers(1)%ker_der_len(3), octree%layers(1)%ker_der_len(3)
+  do j=-octree%layers(1)%ker_der_len(2), octree%layers(1)%ker_der_len(2)
+  do i=-octree%layers(1)%ker_der_len(1), octree%layers(1)%ker_der_len(1)
+    if(any(abs((/i,j,k/)) .ge. 2)) then 
       call octree%layers(1)%ker_der(i,j,k)%&
         compute_der(octree%layers(1)%cell_size*real((/-i,-j,-k/),wp), &
         octree%delta, octree%pexp_der)
-    endif
+      write(*,*) 'ker_der', i,j,k, octree%layers(1)%ker_der(i,j,k)%D(1,:)
+    endif 
   enddo; enddo; enddo
 
 
@@ -519,50 +528,51 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
         call octree%layers(l)%ker_der(i,j,k)%&
         compute_der(octree%layers(l)%cell_size*real((/-i,-j,-k/),wp), &
         octree%delta, octree%pexp_der) 
-        !> debug
-        !octree%pexp_der%degree - 1
-        !write(*,*) 'ker_der', l, k, j, i, octree%layers(l)%ker_der(i,j,k)%D(:,1:octree%pexp_der%degree - 1) 
       endif
     enddo; enddo; enddo
   enddo
 
   !unpack (just to test) 
   call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-                    octree_neighbours, nofcell) 
-
+                    octree_neighbours, octree_interaction_list, nofcell) 
+  stop 
 end subroutine initialize_octree
 
 !> Unpack the octree structure in array form for the GPU kernel 
 subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-                        octree_neighbours, ncells_tot)
+                        octree_neighbours, octree_interaction_list, ncells_tot)
 
   type(t_octree),          intent(inout) :: octree 
   !real(wp), allocatable,  intent(out) :: octree_cell_size(:) 
-  real(wp), allocatable,  intent(out) :: octree_cen(:,:)
+  ! maybe it is better to add the matrix to the octree structure (clean code)
+  real(wp), allocatable,  intent(out) :: octree_cen(:,:) 
   integer,  allocatable,  intent(out) :: octree_children(:, :)  
   integer,  allocatable,  intent(out) :: octree_parents(:)
   integer,  allocatable,  intent(out) :: octree_neighbours(:,:)
-  integer, intent(out) :: ncells_tot
+  integer,  allocatable,  intent(out) :: octree_interaction_list(:,:)  
+  integer,                intent(out) :: ncells_tot
 
-  integer :: l, i, j, k, ic, jc, kc, p, icc, icp, jj
-  integer :: imax, jmax, kmax, icn, jcn
+  integer :: l, i, j, k, ic, jc, kc, p, icc, icp, jj, idx_cell
+  integer :: imax, jmax, kmax, icn, jcn, indx(3)
   integer :: nlevels, nbox(3)
 
   ncells_tot = octree%ncells_tot
   nbox = octree%nbox 
   nlevels = octree%nlevels 
-  allocate(octree_cen(ncells_tot, 3)); octree_cen = 0.0_wp 
-  allocate(octree_parents(ncells_tot)); octree_parents = -1  
-  allocate(octree_children(ncells_tot, 8)); octree_children = -1  
-  allocate(octree_neighbours(ncells_tot, 27)); octree_neighbours = 0  
-
+  allocate(octree_cen(ncells_tot,                       3)); octree_cen = 0.0_wp 
+  allocate(octree_parents(ncells_tot                     )); octree_parents = 0
+  allocate(octree_children(ncells_tot,                  8)); octree_children = 0 
+  allocate(octree_neighbours(ncells_tot,               27)); octree_neighbours = 0 
+  !> just to stay safe 
+  allocate(octree_interaction_list(ncells_tot, ncells_tot)); octree_interaction_list = 0
   !> first level 
   icc = 0 
   icp = 0 
   do k = 1, nbox(3); do j = 1, nbox(2); do i = 1, nbox(1) 
     icc = icc + 1
-    octree_cen(icc, :) = octree%layers(1)%lcells(i,j,k)%cen 
+    ! idx_cell
     octree%layers(1)%lcells(i,j,k)%idx_cell = icc 
+    octree_cen(icc, :) = octree%layers(1)%lcells(i,j,k)%cen 
   enddo; enddo; enddo 
 
   do l = 2, nlevels 
@@ -595,7 +605,7 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   do l = 1, nlevels 
     imax=octree%ncl(1,l); jmax=octree%ncl(2,l); kmax=octree%ncl(3,l);
     !cycle on the elements on the level
-    do k = 1,kmax; do j = 1,jmax; do i = 1,imax
+    do k = 1,kmax; do j = 1, jmax; do i = 1,imax
       !cycle on all the possible neighbours
       icn = icn + 1
       do kc = -1, 1; do jc = -1, 1; do ic = -1, 1; 
@@ -611,6 +621,21 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
       jcn = 0 
     enddo; enddo; enddo
   enddo 
+
+  !> interaction list 
+  idx_cell = 0 
+  do l = 1,nlevels      
+    do k= 1, octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+      idx_cell = idx_cell + 1
+      do  jj = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list) 
+        octree_interaction_list(idx_cell,jj) = &
+            octree%layers(l)%lcells(i,j,k)%interaction_list(jj)%p%idx_cell
+      enddo
+    enddo; enddo; enddo
+  enddo
+
+  !> kernel derivatives 
+
   !> debug  
   !write(*,*) 'ncells_tot', ncells_tot 
   !!> print cen (ok)
@@ -633,181 +658,15 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   !  write(*,*) 'neighbours', i, octree_neighbours(i, :)
   !enddo
 
+  !> print interaction list (seems ok)
+  do i = 1, ncells_tot
+    write(*,*) 'interaction list', i, octree_interaction_list(i, :)
+  enddo
+
 
 end subroutine unpack_octree
 
 !----------------------------------------------------------------------
-!> Initialize the octree
-subroutine add_layer(octree)
-  type(t_octree), intent(inout), target :: octree
-
-  type(t_cell_p) :: inter_list(208) !all the possible interactions
-  integer :: ll, i,j,k, ic,jc,kc, ip_list!, il
-  integer :: imax, jmax, kmax
-  integer :: p, child
-  integer :: indx(3)
-  !type(t_cell_p), allocatable :: leaves_temp(:)
-  !type(t_cell_layer), allocatable :: layers_temp(:)
-
-  octree%nlevels = octree%nlevels+1
-  ll = octree%nlevels
-  write(msg,'(A,I0,A)') 'Adding an octree level!! Now there are ',ll,&
-                          ' levels.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
-
-
-
-  !add the last level to the number of cells
-  octree%ncells_tot = octree%ncells_tot + product(octree%nbox)*8**(ll-1)
-
-  !extend leaves vector
-  !TODO: check a way to do it less ugly with move allocs
-  !allocate(leaves_temp(product(octree%nbox)*8**(octree%nlevels-1)))
-  deallocate(octree%leaves)
-  allocate(octree%leaves(product(octree%nbox)*8**(octree%nlevels-1)))
-  !do il = 1,size(octree%leaves)
-  !  octree%leaves(il) = leaves_temp(il)
-  !enddo
-  !deallocate(leaves_temp)
-
-  !extend the layers vector
-  !TODO: check a way to do it less ugly with move allocs
-  !allocate(layers_temp(octree%nlevels))
-  !do il = 1,size(octree%layers)
-  !  layers_temp(il) = octree%layers(il)
-  !enddo
-  !deallocate(octree%layers); allocate(octree%layers(octree%nlevels))
-  !do il = 1,ll-1
-  !  octree%layers(il) = layers_temp(il)
-  !enddo
-  !deallocate(layers_temp)
-
-  !compute the number of cells in each direction, for last layer
-  octree%ncl(1,ll) = octree%nbox(1)*2**(ll-1);
-  octree%ncl(2,ll) = octree%nbox(2)*2**(ll-1);
-  octree%ncl(3,ll) = octree%nbox(3)*2**(ll-1);
-
-  ! == Prepare the hierarchical tree
-
-  !Set the quantities for the  last layer
-  octree%layers(ll)%cell_size = octree%layers(ll-1)%cell_size/2.0_wp
-  allocate(octree%layers(ll)%&
-                  lcells(octree%ncl(1,ll),octree%ncl(2,ll),octree%ncl(3,ll)))
-  !cycle on the parents (i.e. all the cells at the upper level)
-  do k = 1,octree%ncl(3,ll-1)
-  do j = 1,octree%ncl(2,ll-1)
-  do i = 1,octree%ncl(1,ll-1)
-
-    p = 1 !reset the counter for the parent to set the children
-    do kc = 1,2; do jc = 1,2; do ic = 1,2
-      !point the cell in the ordered layer
-      octree%layers(ll)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cart_index &
-                           = (/2*(i-1)+ic, 2*(j-1)+jc, 2*(k-1)+kc/)
-    !  octree%layers(ll)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%level = ll
-
-      !set the parent
-      octree%layers(ll)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%parent%p &
-                                   => octree%layers(ll-1)%lcells(i,j,k)
-     ! octree%layers(ll)%lcells(i,j,k)%level = ll
-      !set the present cell as children of the parent
-      octree%layers(ll-1)%lcells(i,j,k)%children(p)%p => &
-      octree%layers(ll)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)
-
-      octree%layers(ll)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%cen = &
-             octree%xmin + &
-             (real((/2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc/),wp)-0.5_wp)* &
-             (octree%xmax-octree%xmin)/real(octree%nbox*2**(ll-1),wp)
-      !update the counters
-      p = p+1
-
-    enddo; enddo; enddo !children ic,jc,kc
-  enddo; enddo; enddo !parents i,j,k
-
-  ! == Set the neighbours and perform initializations
-  imax=octree%ncl(1,ll); jmax=octree%ncl(2,ll); kmax=octree%ncl(3,ll);
-  !cycle on the elements on the level
-  do k = 1,kmax; do j = 1,jmax; do i = 1,imax
-    !cycle on all the possible neighbours
-    do kc = -1,1; do jc = -1,1; do ic = -1,1
-
-      if( ((i+ic).ge.1 .and. (i+ic).le.imax) .and. &
-          ((j+jc).ge.1 .and. (j+jc).le.jmax) .and. &
-          ((k+kc).ge.1 .and. (k+kc).le.kmax) .and. &
-          .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then
-        !if it is inside the domain, set the pointer to the neighbour
-        octree%layers(ll)%lcells(i,j,k)%neighbours(ic,jc,kc)%p =>  &
-          octree%layers(ll)%lcells(i+ic,j+jc,k+kc)
-      endif
-
-    enddo; enddo; enddo !neighbours ic,jc,kc
-
-    !initialize few things for each cell
-    !(most of these actions are performed at the beginning of each timestep
-    ! however rely on de-allocating and re-allocating without check for
-    ! speed, so things are allocated to zero here)
-    allocate(octree%layers(ll)%lcells(i,j,k)%cell_parts(0))
-    octree%layers(ll)%lcells(i,j,k)%npart = 0
-    allocate(octree%layers(ll)%lcells(i,j,k)%cell_pans(0))
-    octree%layers(ll)%lcells(i,j,k)%npan = 0
-    octree%layers(ll)%lcells(i,j,k)%active = .true.
-    octree%layers(ll)%lcells(i,j,k)%leaf = .false.
-    allocate(octree%layers(ll)%lcells(i,j,k)%interaction_list(0) )
-    call octree%layers(ll)%lcells(i,j,k)%mp%init(octree%pexp)
-
-  enddo; enddo; enddo !layer cells i,j,k
-
-
-
-  ! == Set the interaction list
-  !the interaction list are all the children of
-  !parent which are not a neighbour of the cell
-  !cycle on the elements on the level
-  do k=1,octree%ncl(3,ll); do j=1,octree%ncl(2,ll); do i = 1,octree%ncl(1,ll)
-    !cycle on all the neighbours of the parent
-    ip_list = 0
-    do kc = -1,1; do jc = -1,1; do ic = -1,1
-      if(associated(octree%layers(ll)%lcells(i,j,k)%parent%p%&
-                                                neighbours(ic,jc,kc)%p)) then
-        !if the neighbour of the parent exists, cycle on all the childs
-        do child = 1,8
-          !Index of the child of the parent neighbour
-          indx = octree%layers(ll)%lcells(i,j,k)%parent%p%&
-                          neighbours(ic,jc,kc)%p%children(child)%p%cart_index
-          if(any(abs(indx - octree%layers(ll)%lcells(i,j,k)%cart_index)&
-                                                                 .gt.1)) then
-            !If the parent neighbour child is not a neighbour =)
-            !push it in the interaction list
-            ip_list = ip_list + 1
-            inter_list(ip_list)%p => octree%layers(ll)%lcells(i,j,k)%parent%p%&
-                   neighbours(ic,jc,kc)%p%children(child)%p
-
-          endif
-        enddo !child
-      endif
-    enddo; enddo; enddo !parents neighbours ic,jc,kc
-
-      call push_ptr(octree%layers(ll)%lcells(i,j,k)%interaction_list, &
-            inter_list(1:ip_list))
-
-  enddo; enddo; enddo !layer cells i,j,k
-
-
-  !pre-build all the kernel derivatives for cell-cell interactions
-  allocate(octree%layers(ll)%ker_der(-3:3,-3:3,-3:3))
-  !cycle on all the possible interactions (interaction list cannot go farther
-  !than +-3 cells in the same layer)
-  do k=-3,3; do j=-3,3; do i=-3,3
-    if(any(abs((/i,j,k/)) .ge. 2)) then
-      call octree%layers(ll)%ker_der(i,j,k)%&
-      compute_der(octree%layers(ll)%cell_size*real((/-i,-j,-k/),wp), &
-      octree%delta, octree%pexp_der)
-    endif
-  enddo; enddo; enddo
-
-end subroutine add_layer
-
-!----------------------------------------------------------------------
-
 !> Destroy a wake panels type by simply passing it as intent(out)
 subroutine destroy_octree(octree)
   type(t_octree), intent(out) :: octree
@@ -1191,257 +1050,6 @@ end subroutine calculate_multipole
 
 !----------------------------------------------------------------------
 
-!> Apply the local expansion and calculate interaction, and also calculate
-!! the interaction from other elements (not particles)
-subroutine apply_multipole( part, octree )
- type(t_vortpart_p), intent(in), target :: part(:)
- type(t_octree), intent(inout) :: octree
-
- integer :: i, j, k, lv, ip, ipp, m, ie, iln
- real(wp) :: Rnorm2, vel(3), pos(3), v(3), stretch(3), stretch_alone(3), str(3), alpha(3), dir(3)
- real(wp), allocatable :: velv(:,:), stretchv(:,:), rotuv(:,:)
- real(wp) :: grad(3,3)
- real(t_realtime) :: tsta , tend
- real(wp) :: turbvisc, ave_ros
- real(wp) :: rotu(3), ru(3)
-
- real(wp) :: grad_elem(3,3) , stretch_elem(3)
-
-  tsta = dust_time()
-  !for all the leaves apply the local expansion and then local interactions
-  t0 = dust_time()
-!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
-!$omp& v, stretch, stretch_alone, str, grad, alpha, dir, velv, stretchv, ave_ros, &
-!$omp& grad_elem, stretch_elem, iln, rotuv, rotu, ru) schedule(dynamic)
-  do lv = 1, octree%nleaves
-    !I am on a leaf, cycle on all the particles inside the leaf
-    allocate(velv(3,octree%leaves(lv)%p%npart),&
-             stretchv(3,octree%leaves(lv)%p%npart), &
-             rotuv(3,octree%leaves(lv)%p%npart))
-
-    ave_ros = 0.0_wp
-
-!$omp simd private(vel, stretch, stretch_alone, str, grad, pos, alpha, dir, m) reduction(+:ave_ros)
-    do ip = 1,octree%leaves(lv)%p%npart
-    if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
-
-      vel = 0.0_wp
-      stretch = 0.0_wp
-      stretch_alone = 0.0_wp
-      grad = 0.0_wp
-      rotu = 0.0_wp
-      pos = octree%leaves(lv)%p%cell_parts(ip)%p%cen
-      alpha = octree%leaves(lv)%p%cell_parts(ip)%p%mag * &
-              octree%leaves(lv)%p%cell_parts(ip)%p%dir
-      dir = octree%leaves(lv)%p%cell_parts(ip)%p%dir
-
-      !first apply the local multipole expansion
-      do m = 1,size(octree%leaves(lv)%p%mp%b,2)
-        !velocity
-        vel = vel + &
-          octree%leaves(lv)%p%mp%b(:,m)* &
-          product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
-        if(sim_param%use_vs) then
-          !stretching
-          grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
-             product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
-          !NOTE: grad_ij = d u_j / d x_i
-        endif
-      enddo
-      velv(:,ip) = vel
-      if(sim_param%use_vs)  then
-        !str = matmul(alpha, grad)
-        str = matmul(alpha, transpose(grad))
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-        stretch = stretch + str
-        !remove the parallel component
-!       stretch = stretch + str - sum(str*dir)*dir
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-        stretchv(:,ip) = stretch
-        if(sim_param%use_divfilt) then
-          rotu(1) = grad(2,3) - grad(3,2)
-          rotu(2) = grad(3,1) - grad(1,3)
-          rotu(3) = grad(1,2) - grad(2,1)
-          rotuv(:,ip) = rotu
-        endif
-      endif
-      if(sim_param%use_vd)  then
-        ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
-      endif
-    endif
-    enddo !ip in the leave
-!$omp end simd
-
-    if(sim_param%use_vd)  then
-      if(octree%leaves(lv)%p%npart .gt. 0) then
-        ave_ros = ave_ros/real(octree%leaves(lv)%p%npart,wp)
-      endif
-      !if(sim_param%use_tv) then
-      !  turbvisc = (0.11_wp*sim_param%VortexRad)**2 * &
-      !             sqrt(2.0_wp*ave_ros)
-      !else
-      !  turbvisc = 0.0_wp
-      !endif
-
-    endif
-
-    do ip = 1,octree%leaves(lv)%p%npart
-    if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
-
-      vel = velv(:,ip)
-      stretch       = stretchv(:,ip)
-      stretch_alone = stretchv(:,ip)
-      grad = 0.0_wp
-      rotu  = rotuv(:,ip)
-      pos = octree%leaves(lv)%p%cell_parts(ip)%p%cen
-      alpha = octree%leaves(lv)%p%cell_parts(ip)%p%mag * &
-              octree%leaves(lv)%p%cell_parts(ip)%p%dir
-      dir = octree%leaves(lv)%p%cell_parts(ip)%p%dir
-      if(sim_param%use_tv) then
-        !turbvisc = (0.11_wp*sim_param%VortexRad)**2 * &
-        !           sqrt(2.0_wp*ave_ros)
-        octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = &
-                      (0.11_wp*octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex)**2 * &
-                      sqrt(2.0_wp*ave_ros)
-      else
-        octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = 0.0_wp
-      endif
-      !octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc = ! turbvisc
-
-
-      !then interact with all the neighbouring cell particles
-      do k=-1,1; do j=-1,1; do i=-1,1
-        if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
-        if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
-          do ipp = 1,octree%leaves(lv)%p%neighbours(i,j,k)%p%npart
-
-            call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
-                  %compute_vel(pos, v)
-            vel = vel +v*one_4pi
-            if(sim_param%use_vs) then
-              call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
-                  %compute_stretch(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, str)
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-              stretch = stretch + str*one_4pi
-              stretch_alone = stretch_alone + str*one_4pi
-!             !removed the parallel component
-!             stretch = stretch +(str - sum(str*dir)*dir)*one_4pi
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-              if(sim_param%use_divfilt) then
-                call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
-                    %compute_rotu(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,  ru)
-                rotu = rotu + ru*one_4pi
-              endif
-            endif
-            if(sim_param%use_vd) then
-              call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
-                  %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex ,&
-                  octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-              stretch = stretch + str*(2.0_wp*sim_param%nu_inf + octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)!turbvisc)
-             ! 21/12/2023 Added factor 2 on nu_inf (see Winckelmans)
-            endif
-          enddo
-        endif
-        endif
-      enddo; enddo; enddo
-
-      !interact with the leaf neighbours
-      do iln = 1,size(octree%leaves(lv)%p%leaf_neigh)
-       do ipp = 1,octree%leaves(lv)%p%leaf_neigh(iln)%p%npart
-
-         call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
-              %compute_vel(pos, v)
-         vel = vel +v*one_4pi
-         if(sim_param%use_vs) then
-           call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
-              %compute_stretch(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,  str)
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-           stretch = stretch + str*one_4pi
-           stretch_alone = stretch_alone + str*one_4pi
-!          !removed the parallel component
-!          stretch = stretch +(str - sum(str*dir)*dir)*one_4pi
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-           if(sim_param%use_divfilt) then
-             call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
-                %compute_rotu(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, ru)
-             rotu = rotu + ru*one_4pi
-           endif
-         endif
-         if(sim_param%use_vd) then
-           call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
-              %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,&
-              octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-           stretch = stretch +str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)!turbvisc)
-            ! 21/12/2023 Added factor 2 (see Winckelmans)
-         endif
-       enddo
-      enddo
-
-      !finally interact with the particles inside the cell
-      do ipp = 1,octree%leaves(lv)%p%npart
-        if (ipp .ne. ip) then
-          call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_vel(pos, &
-                                                         v)
-          vel = vel +v*one_4pi
-          if(sim_param%use_vs) then
-            call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_stretch(pos, &
-                  alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,  str)
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-            stretch = stretch + str*one_4pi
-            stretch_alone = stretch_alone + str*one_4pi
-!           !> removed the parallel component ( proj to avoid numerical instability ? )
-!           stretch = stretch +(str - sum(str*dir)*dir)*one_4pi
-! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-            if(sim_param%use_divfilt) then
-              call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_rotu(pos, &
-                    alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, ru)
-              rotu = rotu + ru*one_4pi
-            endif
-          endif
-
-          if(sim_param%use_vd) then
-            call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_diffusion(pos, &
-                     !                             alpha, str)
-                     alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,&
-                     octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-            stretch = stretch + str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)!turbvisc)
-             ! 21/12/2023 Added factor 2 (see Winckelmans)
-          endif
-
-        endif
-      enddo
-
-      !at last, add the free stream velocity
-      vel = vel + variable_wind(pos, sim_param%time)
-      octree%leaves(lv)%p%cell_parts(ip)%p%vel = vel
- 
-      !evolve the position in time
-      if(sim_param%use_vs .or. sim_param%use_vd) then
-        !evolve the intensity in time
-        octree%leaves(lv)%p%cell_parts(ip)%p%stretch = stretch
-        octree%leaves(lv)%p%cell_parts(ip)%p%stretch_alone = stretch_alone
-        if(sim_param%use_divfilt) octree%leaves(lv)%p%cell_parts(ip)%p%rotu = rotu
-      endif
-    endif
-    enddo
-    deallocate(velv, stretchv, rotuv)
-  enddo
-!Don't ask me why, but without this pragma it is much faster!
-!$omp end parallel do
-  t1 = dust_time()
-  write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
-  tend = dust_time()
-  octree%t_lv = tend-tsta
-  if(sim_param%use_dyn_layers) then
-    if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
-        octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
-      call add_layer(octree)
-    endif
-  endif
-
-end subroutine apply_multipole
-
 subroutine apply_multipole_optimized_CPU(part, octree)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout)          :: octree
@@ -1633,7 +1241,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
   if(sim_param%use_dyn_layers) then
     if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
         octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
-      call add_layer(octree)
+      !call add_layer(octree)
     endif
   endif
 
@@ -1677,6 +1285,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   integer,  allocatable :: octree_children(:, :)
   integer,  allocatable :: octree_parents(:)
   integer, allocatable :: octree_neighbours(:,:) 
+  integer, allocatable :: octree_interaction_list(:,:)
 
   integer :: total_particles, ncells_tot
   integer, allocatable :: particle_cell_id(:)
@@ -1748,7 +1357,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   end do
 
   call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-  octree_neighbours, ncells_tot) 
+  octree_neighbours, octree_interaction_list, ncells_tot) 
 
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
@@ -1951,7 +1560,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   if(sim_param%use_dyn_layers) then
     if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
         octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
-      call add_layer(octree)
+      !call add_layer(octree)
     endif
   endif
 

@@ -294,7 +294,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   octree%degree = degree
   !polynomial tools at the multipole degree
   call octree%pexp%set_degree(degree)
-  !for the derivatives is needed 2*degree+1 degree
+  !for the derivatives is needed 2*degree + 2 degree
   call octree%pexp_der%set_degree(2*degree+2)
 
   !Count all the cells contained in the octree

@@ -84,7 +84,7 @@ use mod_hdf5_io, only: &
 
 use mod_octree_test, only: &
   t_octree, sort_particles, calculate_multipole, &
-  apply_multipole, apply_multipole_optimized_CPU, &
+  apply_multipole_optimized_CPU, &
   apply_multipole_optimized_GPU
 
 use mod_wind, only: &
@@ -342,7 +342,7 @@ subroutine update_wake_CPU(wake, octree)
         call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
-      call apply_multipole(wake%part_p, octree)
+      !call apply_multipole(wake%part_p, octree)
     endif 
     t1 = dust_time()
     write(msg,'(A,F9.3,A)') 'Multipoles calculation: ' , t1 - t0,' s.'
@@ -665,7 +665,7 @@ select case (sim_param%integrator)
         call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
-      call apply_multipole(wake%part_p, octree)
+      !call apply_multipole(wake%part_p, octree)
     endif 
 !$omp parallel do schedule(dynamic,4) private(ip, q_2, alpha_q_2, alpha_p_2, sigma_dot, r_Vortex_q_2, r_Vortex_p_2)                        
     do ip = 1, n_part
@@ -734,7 +734,7 @@ select case (sim_param%integrator)
         call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
-      call apply_multipole(wake%part_p, octree)
+      !call apply_multipole(wake%part_p, octree)
     endif 
   
 !$omp parallel do schedule(dynamic,4) private(ip, pos_p, vel_in,vel_out, q_3, &
