@@ -84,7 +84,8 @@ use mod_hdf5_io, only: &
 
 use mod_octree_test, only: &
   t_octree, sort_particles, calculate_multipole, &
-  apply_multipole, apply_multipole_optimized
+  apply_multipole, apply_multipole_optimized_CPU, &
+  apply_multipole_optimized_GPU
 
 use mod_wind, only: &
   variable_wind
@@ -335,7 +336,11 @@ subroutine update_wake_CPU(wake, octree)
   if (sim_param%use_fmm) then
     t0 = dust_time()
     if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then 
-      call apply_multipole_optimized(wake%part_p, octree)
+      if (.not. sim_param%use_gpu) then 
+        call apply_multipole_optimized_CPU(wake%part_p, octree)   
+      else
+        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+      end if
     else 
       call apply_multipole(wake%part_p, octree)
     endif 
@@ -654,7 +659,11 @@ select case (sim_param%integrator)
      
     !> 2nd stage 
     if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then 
-      call apply_multipole_optimized(wake%part_p, octree)
+      if (.not. sim_param%use_gpu) then 
+        call apply_multipole_optimized_CPU(wake%part_p, octree)   
+      else
+        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+      end if
     else 
       call apply_multipole(wake%part_p, octree)
     endif 
@@ -719,7 +728,11 @@ select case (sim_param%integrator)
 
     !> 3rd stage 
     if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then 
-      call apply_multipole_optimized(wake%part_p, octree)
+      if (.not. sim_param%use_gpu) then 
+        call apply_multipole_optimized_CPU(wake%part_p, octree)   
+      else
+        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+      end if
     else 
       call apply_multipole(wake%part_p, octree)
     endif 
