@@ -201,7 +201,8 @@ ENDIF()
 add_library(dustlibF90 OBJECT ${sources})
 add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateWake.o
                                                         ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/flowfield_test_gpu.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateVel.o)
+                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateVel.o
+                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateMultipole.o)
 target_link_libraries(dustlib PRIVATE cudart)
 
 #add executables to be compiled

@@ -1641,6 +1641,25 @@ end subroutine apply_multipole_optimized_CPU
 
 
 subroutine apply_multipole_optimized_GPU(part, octree)
+  use iso_c_binding, only: c_double, c_int, c_float, c_bool
+  interface
+      subroutine UpdateMultipole(particle_cell_id, particle_id, particle_cen, &
+                            particle_dir, particle_Vortex, particle_mag, &
+                            particle_vol, total_particles, result_vel,   &
+                            result_rotu, result_stretch, result_diff,    &
+                            use_vs, use_divfilt, use_vd) bind(C, name="UpdateWake")
+      use iso_c_binding
+      integer(c_int), value :: total_particles
+      integer(c_int), dimension(*), intent(in) :: particle_cell_id, particle_id
+      real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, &
+                                                    particle_Vortex, particle_mag, &
+                                                    particle_vol
+      real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, &
+                                                  result_stretch, result_diff
+      logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
+    end subroutine UpdateMultipole
+  end interface
+
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout)          :: octree
 
