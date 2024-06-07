@@ -1673,14 +1673,20 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   real(wp)              :: rotu(3), ru(3)
 
   real(wp)              :: grad_elem(3,3) , stretch_elem(3)
-  real(wp), allocatable :: particle_cell_id(:)
-  real(wp), allocatable :: particle_id(:)
-  real(wp), allocatable :: particle_dir(:)
-  real(wp), allocatable :: particle_r_Vortex(:)
-  real(wp), allocatable :: particle_mag(:)
-  real(wp), allocatable :: particle_vol(:)
-  integer, allocatable  :: particle_cen(:)
+  integer, allocatable :: particle_cell_id(:)
+  integer, allocatable :: particle_id(:)
+  real(c_float), allocatable :: particle_dir(:)
+  real(c_float), allocatable :: particle_r_Vortex(:)
+  real(c_float), allocatable :: particle_mag(:)
+  real(c_float), allocatable :: particle_vol(:)
+  real(c_float), allocatable :: particle_cen(:)
 
+  real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array
+  real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
+  real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
+  real(c_float), dimension(:), allocatable :: result_diff ! Declare the result array
+
+  logical(c_bool) :: use_vs, use_divfilt, use_vd 
   integer               :: total_particles
 
   tsta = dust_time()
@@ -1704,6 +1710,12 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   allocate(particle_vol(total_particles))
   allocate(particle_cen(3*total_particles))
   allocate(particle_dir(3*total_particles))
+
+  allocate(result_vel(total_particles*3));     result_vel = 0.0_wp
+  allocate(result_rotu(total_particles*3));    result_rotu = 0.0_wp
+  allocate(result_stretch(total_particles*3)); result_stretch = 0.0_wp
+  allocate(result_diff(total_particles*3));    result_diff = 0.0_wp 
+  
   ! Initialize index for filling arrays
   j = 1
   
@@ -1729,9 +1741,19 @@ subroutine apply_multipole_optimized_GPU(part, octree)
       end do
   end do
   
+  use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd = sim_param%use_vd
+
+  call UpdateMultipole(particle_cell_id, particle_id, particle_cen, &
+                            particle_dir, particle_r_Vortex, particle_mag, &
+                            particle_vol, total_particles, result_vel,   &
+                            result_rotu, result_stretch, result_diff,    &
+                            use_vs, use_divfilt,use_vd)
   ! Deallocate arrays after use
   deallocate(particle_cell_id, particle_id, particle_cen, particle_dir,&
-            particle_r_Vortex, particle_mag, particle_vol)
+            particle_r_Vortex, particle_mag, particle_vol, result_vel, &
+            result_rotu, result_stretch, result_diff)
 
 
 !!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &

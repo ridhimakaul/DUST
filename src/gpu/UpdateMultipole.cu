@@ -82,4 +82,14 @@ void UpdateMultipole(
                     bool use_divfilt, 
                     bool use_vd){
 
+    // debug print (check the data on the host side transfered from fortran)
+    /*std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
+    std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
+    std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
+    std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
+    std::cout << "vol[" << 1 << "] = " << vol[0] << std::endl; 
+    std::cout << "size = " << size << std::endl;*/
+    std::cout << "size = " << size << std::endl;
+
+
 }
