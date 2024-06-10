@@ -305,7 +305,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
   ! for the derivatives is needed 2*degree + 2 degree
   call octree%pexp_der%set_degree(2*degree+2)
-
+ 
   !Count all the cells contained in the octree
   octree%ncells_tot = product(nbox)
   do l = 2,nlevels
@@ -512,7 +512,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       call octree%layers(1)%ker_der(i,j,k)%&
         compute_der(octree%layers(1)%cell_size*real((/-i,-j,-k/),wp), &
         octree%delta, octree%pexp_der)
-      write(*,*) 'ker_der', i,j,k, octree%layers(1)%ker_der(i,j,k)%D(1,:)
+      !write(*,*) 'ker_der', i,j,k, octree%layers(1)%ker_der(i,j,k)%D(1,:)
     endif 
   enddo; enddo; enddo
 
@@ -520,14 +520,20 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   ! In all the other levels there can't be more than +-3 cells of distance
   ! in the interaction list
   do l=2, nlevels
-    allocate(octree%layers(l)%ker_der(-3:3,-3:3,-3:3))
+    allocate(octree%layers(l)%ker_der(-3:3,-3:3,-3:3)) !> 7 7 7
+    write(*,*) 'shape', l, shape(octree%layers(l)%ker_der)
     !cycle on all the possible interactions (interaction list cannot go farther
     !than +-3 cells in the same layer)
     do k=-3,3; do j=-3,3; do i=-3,3
-      if(any(abs((/i,j,k/)) .ge. 2)) then
-        call octree%layers(l)%ker_der(i,j,k)%&
+      !> check if any of |i|, |j| or |k| are greater then 2 -> belongs to the interaction list 
+      if(any(abs((/i,j,k/)) .ge. 2)) then 
+        !> create idx to ker_der
+
+        call octree%layers(l)%ker_der(i,j,k)%&    ! distance from previous cell 
         compute_der(octree%layers(l)%cell_size*real((/-i,-j,-k/),wp), &
         octree%delta, octree%pexp_der) 
+        
+        write(*,*) 'ker_der', i , j, k, octree%layers(l)%ker_der(i,j,k)%Dc(1,1,:)
       endif
     enddo; enddo; enddo
   enddo
@@ -535,7 +541,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   !unpack (just to test) 
   call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
                     octree_neighbours, octree_interaction_list, nofcell) 
-  stop 
+  !stop 
 end subroutine initialize_octree
 
 !> Unpack the octree structure in array form for the GPU kernel 
@@ -636,6 +642,7 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
 
   !> kernel derivatives 
 
+
   !> debug  
   !write(*,*) 'ncells_tot', ncells_tot 
   !!> print cen (ok)
@@ -659,9 +666,9 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   !enddo
 
   !> print interaction list (seems ok)
-  do i = 1, ncells_tot
-    write(*,*) 'interaction list', i, octree_interaction_list(i, :)
-  enddo
+  !do i = 1, ncells_tot
+  !  write(*,*) 'interaction list', i, octree_interaction_list(i, :)
+  !enddo
 
 
 end subroutine unpack_octree
@@ -904,14 +911,14 @@ subroutine unpack_sorted_particles(wparts, n_prt, octree, octree_leaves, octree_
   enddo
 
   !> print octree_particle_id 
-  !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_particle_id', octree_particles_id(i, :)
-  !enddo 
-  !
-  !!> print branch_matrix
-  !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_leaves', octree_leaves(i, :) 
-  !enddo 
+  do i = 1, octree%nleaves
+    write(*,*) 'octree_particle_id', octree_particles_id(i, :)
+  enddo 
+  
+  !> print branch_matrix
+  do i = 1, octree%nleaves
+    write(*,*) 'octree_leaves', octree_leaves(i, :) 
+  enddo 
 
 
 
@@ -926,9 +933,10 @@ subroutine calculate_multipole(part,octree)
   type(t_octree), intent(inout) :: octree
 
   integer :: i, j, k, lv, l, child, il
-  integer :: ll
+  integer :: ll, n_mp
   integer :: idx_diff(3)
   real(t_realtime) :: tsta , tend
+  real(wp), allocatable :: octree_leaves_mp_b(:,:), octree_leaves_mp_c(:,:)
 
   tsta = dust_time()
   ll = octree%nlevels
@@ -984,21 +992,23 @@ subroutine calculate_multipole(part,octree)
 
   !from the top, interact in the interaction list, then pass to the children
   !(if not already at the lowest level)
-  do l = 1,ll
+  do l = 1, ll
 
   !PROFILE
   t0 = dust_time()
     !cycle on the elements on the level
-!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
+!!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active) then
         !> if it is active perform M2L with all the interaction list
-        do il = 1,size(octree%layers(l)%lcells(i,j,k)%interaction_list)
-          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index -&
-                  (/i,j,k/) 
+        do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
+          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
+                    (/i,j,k/)
+          
+          !write(*,*) 'idx_diff', idx_diff
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
           call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
-              octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
+              octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
               octree%pexp, &
               octree%pexp_der, &
               octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
@@ -1007,7 +1017,8 @@ subroutine calculate_multipole(part,octree)
         enddo !il
       endif
     enddo; enddo; enddo !layer cells i,j,k
-!$omp end parallel do
+    
+!!$omp end parallel do
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,I0,A,F9.3,A)') 'Calculated M2L layer ',l,' in: ' , t1 - t0,' s.'
@@ -1015,9 +1026,9 @@ subroutine calculate_multipole(part,octree)
 
   !PROFILE
   t0 = dust_time()
-!$omp parallel do collapse(3) private(i,j,k,child) schedule(dynamic)
+!!$omp parallel do collapse(3) private(i,j,k,child) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
-      if(octree%layers(l)%lcells(i,j,k)%active .and. l.lt.ll) then
+      if(octree%layers(l)%lcells(i,j,k)%active .and. l.lt. ll) then
         !if active and not in the bottom layer, bring down the local expansion
         ! to the children
         do child = 1,8
@@ -1028,16 +1039,48 @@ subroutine calculate_multipole(part,octree)
                   octree%layers(l)%lcells(i,j,k)%cen, &
                   octree%pexp )
           endif
-        enddo !child 
+
+        enddo !child
+        write(*,*) 'octree%layers(l)%lcells(i,j,k)%p%mp%c(:,1)', & 
+            octree%layers(l)%lcells(i,j,k)%idx_cell, & 
+            octree%layers(l)%lcells(i,j,k)%mp%b(2, :) 
       endif
     enddo; enddo; enddo !layer cells i,j,k
-!$omp end parallel do
-
+!!$omp end parallel do
+  
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,I0,A,F9.3,A)') 'Calculated L2L layer ',l,' in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg)
   enddo ! layers  
+  
+  write(*,*) 'n_cell', octree%ncells_tot
+
+  n_mp = size(octree%leaves(1)%p%mp%b,2)
+
+  allocate(octree_leaves_mp_b(octree%nleaves, n_mp*3)); octree_leaves_mp_b = 0.0_wp
+  allocate(octree_leaves_mp_c(octree%nleaves, n_mp*3*3)); octree_leaves_mp_c = 0.0_wp
+  !> unpack mp b and c for all leaves before applying the local interactions  
+  do lv = 1, octree%nleaves
+    octree_leaves_mp_b(lv,1:n_mp) = octree%leaves(lv)%p%mp%b(1,:)
+    octree_leaves_mp_b(lv,n_mp+1:2*n_mp) = octree%leaves(lv)%p%mp%b(2,:)
+    octree_leaves_mp_b(lv,2*n_mp+1:3*n_mp) = octree%leaves(lv)%p%mp%b(3,:)  
+    octree_leaves_mp_c(lv,1:n_mp) = octree%leaves(lv)%p%mp%c(1,1,:) 
+    octree_leaves_mp_c(lv,n_mp+1:2*n_mp) = octree%leaves(lv)%p%mp%c(1,2,:)
+    octree_leaves_mp_c(lv,2*n_mp+1:3*n_mp) = octree%leaves(lv)%p%mp%c(1,3,:)
+    octree_leaves_mp_c(lv,3*n_mp+1:4*n_mp) = octree%leaves(lv)%p%mp%c(2,1,:)
+    octree_leaves_mp_c(lv,4*n_mp+1:5*n_mp) = octree%leaves(lv)%p%mp%c(2,2,:)
+    octree_leaves_mp_c(lv,5*n_mp+1:6*n_mp) = octree%leaves(lv)%p%mp%c(2,3,:)
+    octree_leaves_mp_c(lv,6*n_mp+1:7*n_mp) = octree%leaves(lv)%p%mp%c(3,1,:)
+    octree_leaves_mp_c(lv,7*n_mp+1:8*n_mp) = octree%leaves(lv)%p%mp%c(3,2,:)
+    octree_leaves_mp_c(lv,8*n_mp+1:9*n_mp) = octree%leaves(lv)%p%mp%c(3,3,:)
+  enddo 
+  !> debug
+  do lv = 1, octree%nleaves
+    write(*,*) 'octree_leaves_mp_b', lv, octree_leaves_mp_b(lv, :)
+    write(*,*) 'octree_leaves_mp_c', lv, octree_leaves_mp_c(lv, :)
+  enddo
+  stop
   ! here the output is b, c for all leaves  todo unpack them 
   tend = dust_time()
   octree%t_mp = tend-tsta
@@ -1105,7 +1148,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         !write(*,*) product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
         !in C write as 
         ! powf((pos[0] - cen[0]), pwr(0,m) ) * powf((pos[1] - cen[1]), pwr(1,m) ) * powf((pos[2] - cen[2]), pwr(2,m))
-        pause  
+        !pause  
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))

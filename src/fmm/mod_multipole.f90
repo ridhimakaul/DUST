@@ -378,7 +378,6 @@ subroutine compute_der_ker(this, diff, delta, pexp)
   
   !> From: Convergence Characteristics and Computational Cost of Two Algebraic Kernels in Vortex Methods
   !> with a Tree-Code Algorithm (WEE 2009)   
-  write(*,*) 'pexp%degree compure_der_ker', pexp%degree
   allocate(this%D(3,pexp%n_mon_d(pexp%degree-1))); this%D = 0.0_wp
   allocate(this%Dc(3,3,pexp%n_mon_d(pexp%degree-2))); this%Dc = 0.0_wp
   !> coefficients of the kernel derivatives 
@@ -463,7 +462,6 @@ subroutine compute_der_ker(this, diff, delta, pexp)
     enddo; enddo; enddo
     deallocate(bk_1, bk_3)
 #endif 
-  write(*,*) 'pexp%degree', pexp%degree
   do k=0,pexp%degree-1;  do j=0,pexp%degree-1-k; do i=0,pexp%degree-1-j-k;
     this%D(1,pexp%idx(i,j,k)) = - (1.0_wp + real(i,wp))*bk(pexp%idx(i+1, j, k))
     this%D(2,pexp%idx(i,j,k)) = - (1.0_wp + real(j,wp))*bk(pexp%idx(i, j+1, k))
