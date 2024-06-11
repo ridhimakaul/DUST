@@ -234,6 +234,37 @@ subroutine compute_rotu_vortpart (this, pos, alpha, r_Vortex_p, rotu)
 
 end subroutine compute_rotu_vortpart
 
+
+!> compute quantities of particle (when stretching, divfilter are enabled) 
+subroutine compute_quantities_vortpart_test (this_cen,this_r_Vortex,this_dir,this_mag, &
+  pos, alpha, r_Vortex_p, vel, stretch, rotu) 
+  
+  real(wp), intent(in) :: pos(:), this_cen(:), this_dir(:)
+  real(wp), intent(in) :: alpha(3)
+  real(wp), intent(in) :: r_Vortex_p,this_r_Vortex,this_mag ! vortex rad of the particle p (induced on)
+  real(wp), intent(out) :: vel(3)
+  real(wp), intent(out) :: stretch(3)
+  real(wp), intent(out) :: rotu(3) 
+  real(wp) :: dist(3), distn, c, d, r_ave, vecprod(3) 
+  
+  !> calc kernel coeffs (compute only once) 
+  dist = pos-this_cen
+  distn = norm2(dist) 
+  r_ave = (this_r_Vortex + r_Vortex_p)*0.5_wp
+  call kernel_coeffs(this_r_Vortex, distn, c, d) 
+  
+  !> compute velocity
+  vel = c * cross(dist, this_dir)*this_mag
+  !> compute stretching 
+  vecprod = cross(alpha, this_dir*this_mag) 
+  stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
+  !> compute rotu 
+  rotu = -2.0_wp * c * this_dir*this_mag + d * cross(dist, cross(dist, this_dir*this_mag)) 
+  
+  end subroutine compute_quantities_vortpart_test
+  
+  
+  
 !----------------------------------------------------------------------
 !> Compute kernel derivatives coefficients
 subroutine kernel_coeffs(r_vort, rr, c, d)

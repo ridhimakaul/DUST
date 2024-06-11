@@ -65,7 +65,7 @@ use mod_aeroel, only: &
   t_elem_p, t_pot_elem_p, c_pot_elem, c_elem
 
 use mod_vortpart, only: &
-  t_vortpart, t_vortpart_p
+  t_vortpart, t_vortpart_p, compute_quantities_vortpart_test
 
 use mod_multipole, only: &
   t_multipole, t_polyexp, t_ker_der, set_multipole_param
@@ -539,8 +539,8 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   enddo
 
   !unpack (just to test) 
-  call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-                    octree_neighbours, octree_interaction_list, nofcell) 
+  !call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
+  !                  octree_neighbours, octree_interaction_list, nofcell) 
   !stop 
 end subroutine initialize_octree
 
@@ -570,6 +570,7 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   allocate(octree_children(ncells_tot,                  8)); octree_children = 0 
   allocate(octree_neighbours(ncells_tot,               27)); octree_neighbours = 0 
   !> just to stay safe 
+  ! array troppo grande! 
   allocate(octree_interaction_list(ncells_tot, ncells_tot)); octree_interaction_list = 0
   !> first level 
   icc = 0 
@@ -1290,7 +1291,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
 
 end subroutine apply_multipole_optimized_CPU
 
-
+  
 subroutine apply_multipole_optimized_GPU(part, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
 
@@ -1313,7 +1314,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout)          :: octree
 
-  integer               :: i, j, k, lv, ip, ipp, m, ie, iln
+  integer               :: i, j, k,s,x, lv, ip, ipp, m, ie, iln
   real(wp)              :: Rnorm2, vel(3), pos(3), v(3) 
   real(wp)              :: stretch(3), stretch_alone(3), str(3), alpha(3), dir(3)
   real(wp), allocatable :: velv(:,:), stretchv(:,:), rotuv(:,:)
@@ -1324,44 +1325,49 @@ subroutine apply_multipole_optimized_GPU(part, octree)
 
   real(wp)              :: grad_elem(3,3) , stretch_elem(3)
   ! C binding variables
-  real(wp),  allocatable :: octree_cen(:,:) 
-  integer,  allocatable :: octree_children(:, :)
-  integer,  allocatable :: octree_parents(:)
-  integer, allocatable :: octree_neighbours(:,:) 
-  integer, allocatable :: octree_interaction_list(:,:)
 
-  integer :: total_particles, ncells_tot
+  integer :: total_particles, ncells_tot, nleaves, size_exp_octree
   integer, allocatable :: particle_cell_id(:)
   integer, allocatable :: particle_id(:)
+  integer(c_int), dimension(:), allocatable :: n_particle_per_cell(:)
+  logical(c_bool), dimension(:), allocatable :: particle_free(:)
 
-  real(c_float), allocatable :: particle_dir(:)
-  real(c_float), allocatable :: particle_r_Vortex(:)
-  real(c_float), allocatable :: particle_mag(:)
-  real(c_float), allocatable :: particle_vol(:)
-  real(c_float), allocatable :: particle_cen(:)
+  real(wp), allocatable :: particle_dir(:), cell_pos(:)
+  real(wp), allocatable :: particle_r_Vortex(:)
+  real(wp), allocatable :: particle_mag(:)
+  real(wp), allocatable :: particle_vol(:)
+  real(wp), allocatable :: particle_cen(:)
 
   real(c_float), dimension(:), allocatable :: result_vel
   real(c_float), dimension(:), allocatable :: result_rotu
   real(c_float), dimension(:), allocatable :: result_stretch
   real(c_float), dimension(:), allocatable :: result_diff
+  
+  real(c_float), dimension(:), allocatable :: p_mp_b, p_mp_c,p_pexp_pwr
+  logical(c_bool), dimension(:,:), allocatable :: octree_neighbours_active(:,:)
+  integer(c_int), dimension(:,:), allocatable :: octree_neighbours_cell(:,:)
 
   logical(c_bool) :: use_vs, use_divfilt, use_vd 
-
+  real(wp) :: loc_cen(3), loc_dir(3)
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
   t0 = dust_time()
 
   ! Initialize total_particles to zero
   total_particles = 0
+  nleaves = octree%nleaves
 
   ! Loop through all leaves to calculate the total number of particles
-  do i = 1, octree%nleaves
+  do i = 1, nleaves
       total_particles = total_particles + octree%leaves(i)%p%npart
   end do
   
   ! Allocate arrays based on the total number of particles
+  allocate(n_particle_per_cell(nleaves))
+  allocate(cell_pos(3*nleaves))
   allocate(particle_cell_id(total_particles))
   allocate(particle_id(total_particles))
+  allocate(particle_free(total_particles))
 
   allocate(particle_r_Vortex(total_particles))
   allocate(particle_mag(total_particles))
@@ -1376,12 +1382,21 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   
   ! Initialize index for filling arrays
   j = 1
-  
   ! Unpack the wake data into the arrays
-  do ie = 1, octree%nleaves
-      do ip = 1, octree%leaves(ie)%p%npart
+  do ie = 1, nleaves
+    !
+    n_particle_per_cell(ie) = octree%leaves(ie)%p%npart
+    !
+    !
+    cell_pos((ie-1)*3 + 1) = octree%leaves(ie)%p%cen(1)
+    cell_pos((ie-1)*3 + 1) = octree%leaves(ie)%p%cen(2)
+    cell_pos((ie-1)*3 + 1) = octree%leaves(ie)%p%cen(3)
+
+    do ip = 1, octree%leaves(ie)%p%npart
           ! id of the cell from which the particle is from
           particle_cell_id(j) = octree%leaves(ie)%p%idx_cell
+          ! if the particle is free 
+          particle_free(j) = octree%leaves(ie)%p%cell_parts(ip)%p%free
           ! id of the particle
           particle_id(j) = octree%leaves(ie)%p%cell_parts(ip)%p%id
           ! velocity of the particle, converted to real(kind=4)
@@ -1396,40 +1411,154 @@ subroutine apply_multipole_optimized_GPU(part, octree)
           particle_vol(j) = real(octree%leaves(ie)%p%cell_parts(ip)%p%vol, kind=4)
           ! Increment the index
           j = j + 1
-      end do
-  end do
+      enddo
+  enddo
 
-  call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
-  octree_neighbours, octree_interaction_list, ncells_tot) 
+  ! Size of the local multipole expansion
+  size_exp_octree = size(octree%leaves(1)%p%mp%b,2)
+
+  allocate(p_mp_b(3*size_exp_octree*nleaves))
+  allocate(p_mp_c(9*size_exp_octree*nleaves))
+  allocate(p_pexp_pwr(3*size_exp_octree*nleaves))
+
+  j = 1
+  do ie = 1, octree%nleaves
+    do i = 1, size_exp_octree
+      p_mp_b((j-1)*3 + 1) = octree%leaves(ie)%p%mp%b(1,i)
+      p_mp_b((j-1)*3 + 2) = octree%leaves(ie)%p%mp%b(2,i)
+      p_mp_b((j-1)*3 + 3) = octree%leaves(ie)%p%mp%b(3,i)
+      p_mp_c((j-1)*3 + 1) = octree%leaves(ie)%p%mp%c(1,1,i)
+      p_mp_c((j-1)*3 + 2) = octree%leaves(ie)%p%mp%c(1,2,i)
+      p_mp_c((j-1)*3 + 3) = octree%leaves(ie)%p%mp%c(1,3,i)
+      p_mp_c((j-1)*3 + 4) = octree%leaves(ie)%p%mp%c(2,1,i)
+      p_mp_c((j-1)*3 + 5) = octree%leaves(ie)%p%mp%c(2,2,i)
+      p_mp_c((j-1)*3 + 6) = octree%leaves(ie)%p%mp%c(2,3,i)
+      p_mp_c((j-1)*3 + 7) = octree%leaves(ie)%p%mp%c(3,1,i)
+      p_mp_c((j-1)*3 + 8) = octree%leaves(ie)%p%mp%c(3,2,i)
+      p_mp_c((j-1)*3 + 9) = octree%leaves(ie)%p%mp%c(3,3,i)
+      p_pexp_pwr((j-1)*3 + 1) = octree%pexp%pwr(1,i)
+      p_pexp_pwr((j-1)*3 + 2) = octree%pexp%pwr(2,i)
+      p_pexp_pwr((j-1)*3 + 3) = octree%pexp%pwr(3,i)
+      j = j + 1 
+    enddo
+  enddo
+
+  allocate(octree_neighbours_active(nleaves,27))
+  allocate(octree_neighbours_cell(nleaves,27))
+
+  j = 1
+  do i = 1, nleaves
+    do k=-1,1; do m=-1,1; do s=-1,1
+      if(associated(octree%leaves(i)%p%neighbours(s,m,k)%p)) then
+        octree_neighbours_active(i, j) = octree%leaves(i)%p%neighbours(s,m,k)%p%active
+        octree_neighbours_cell(i, j)   = octree%leaves(i)%p%neighbours(s,m,k)%p%idx_cell
+      else
+        octree_neighbours_active(i, j) = .false.
+        octree_neighbours_cell(i, j)   = -1
+      endif
+      j = j + 1
+    enddo; enddo; enddo
+    j = 1
+  enddo
 
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd = sim_param%use_vd
 
-  print *, "octree_neighbours:"
 
-    ! debug print (check the data on the host side transferred from Fortran)
-  print *, "octree_neighbours:"
-  do j = 1, 270
-      write(*,*) octree_neighbours(j,1)
-  end do
+  k = 1
+  s = 1
+  x = 1
+  !$omp parallel do private(i,j,m) schedule(dynamic)
+  do i = 1, nleaves
+    ave_ros = 0.0_wp
+    do j = 1, n_particle_per_cell(i)
+      if(.not. particle_free(k)) then
+        vel           = 0.0_wp
+        stretch       = 0.0_wp
+        stretch_alone = 0.0_wp
+        grad          = 0.0_wp
+        rotu          = 0.0_wp
+        pos(1) = particle_cen((k-1)*3 + 1)
+        pos(2) = particle_cen((k-1)*3 + 2)
+        pos(3) = particle_cen((k-1)*3 + 3)
+        alpha(1) = particle_mag(k)* particle_dir((k-1)*3 + 1)
+        alpha(2) = particle_mag(k)* particle_dir((k-1)*3 + 2)
+        alpha(3) = particle_mag(k)* particle_dir((k-1)*3 + 3)
+        dir(1) = particle_dir((k-1)*3 + 1)
+        dir(2) = particle_dir((k-1)*3 + 2)
+        dir(3) = particle_dir((k-1)*3 + 3)
+        do m = 1, size_exp_octree
+          vel(1) = vel(1) + p_mp_b((s+m-2)*3 + 1)*(pos(1)-cell_pos((i-1)*3 + 1))**p_pexp_pwr((s+m-2)*3 + 1)
+          vel(2) = vel(2) + p_mp_b((s+m-2)*3 + 2)*(pos(2)-cell_pos((i-1)*3 + 2))**p_pexp_pwr((s+m-2)*3 + 2)
+          vel(3) = vel(3) + p_mp_b((s+m-2)*3 + 3)*(pos(3)-cell_pos((i-1)*3 + 3))**p_pexp_pwr((s+m-2)*3 + 3)
+          grad(1,1) = grad(1,1) + p_mp_c((s+m-2)*3 + 1)*(pos(1)-cell_pos((i-1)*3 + 1))**p_pexp_pwr((s+m-2)*3 + 1)
+          grad(1,2) = grad(1,2) + p_mp_c((s+m-2)*3 + 2)*(pos(1)-cell_pos((i-1)*3 + 1))**p_pexp_pwr((s+m-2)*3 + 2) 
+          grad(1,3) = grad(1,3) + p_mp_c((s+m-2)*3 + 3)*(pos(1)-cell_pos((i-1)*3 + 1))**p_pexp_pwr((s+m-2)*3 + 3) 
+          grad(2,1) = grad(2,1) + p_mp_c((s+m-2)*3 + 4)*(pos(2)-cell_pos((i-1)*3 + 2))**p_pexp_pwr((s+m-2)*3 + 1) 
+          grad(2,2) = grad(2,2) + p_mp_c((s+m-2)*3 + 5)*(pos(2)-cell_pos((i-1)*3 + 2))**p_pexp_pwr((s+m-2)*3 + 2) 
+          grad(2,3) = grad(2,3) + p_mp_c((s+m-2)*3 + 6)*(pos(2)-cell_pos((i-1)*3 + 2))**p_pexp_pwr((s+m-2)*3 + 3) 
+          grad(3,1) = grad(3,1) + p_mp_c((s+m-2)*3 + 7)*(pos(3)-cell_pos((i-1)*3 + 3))**p_pexp_pwr((s+m-2)*3 + 1) 
+          grad(3,2) = grad(3,2) + p_mp_c((s+m-2)*3 + 8)*(pos(3)-cell_pos((i-1)*3 + 3))**p_pexp_pwr((s+m-2)*3 + 2) 
+          grad(3,3) = grad(3,3) + p_mp_c((s+m-2)*3 + 9)*(pos(3)-cell_pos((i-1)*3 + 3))**p_pexp_pwr((s+m-2)*3 + 3)  
+        enddo
+        str = matmul(alpha, transpose(grad))
+        rotu(1) = grad(2,3) - grad(3,2)
+        rotu(2) = grad(3,1) - grad(1,3)
+        rotu(3) = grad(1,2) - grad(2,1) 
+        ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
+      endif
+      k = k + 1
+    enddo
+    if(sim_param%use_vd)  then
+      if(n_particle_per_cell(i) .gt. 0) then
+        ave_ros = ave_ros/real(n_particle_per_cell(i),wp)
+      endif
+    endif
+    s = s + m + 1
+    do j = 1, n_particle_per_cell(i)
+      if(.not. particle_free(k)) then
+        grad = 0.0_wp
+        pos(1) = particle_cen((x-1)*3 + 1)
+        pos(2) = particle_cen((x-1)*3 + 2)
+        pos(3) = particle_cen((x-1)*3 + 3)
+        alpha(1) = particle_mag(k)* particle_dir((x-1)*3 + 1)
+        alpha(2) = particle_mag(k)* particle_dir((x-1)*3 + 2)
+        alpha(3) = particle_mag(k)* particle_dir((x-1)*3 + 3)
+        dir(1) = particle_dir((x-1)*3 + 1)
+        dir(2) = particle_dir((x-1)*3 + 2)
+        dir(3) = particle_dir((x-1)*3 + 3)
+        ! do the neighbours cell, they should be 3^3
+        do m = 1, 27
+          ! if the cell exist different from -1 
+          if(octree_neighbours_cell(i, m) .ne. -1) then
+            ! if the cell is active, so it means at it seams that is active is a sort of way to
+            ! say if the cell is in the right level as opposite of creating an array of all the cell
+            ! of all the levels
+            if(octree_neighbours_active(i, m)) then
+              do ie = 1, total_particles
+                ! if the particle is inside the cell, better way needed
+                if(particle_cell_id(ie) .eq. octree_neighbours_cell(i, m)) then
+                ! calcolate the quatities
+                  loc_cen(1) = particle_cen((ie-1)*3 + 1) 
+                  loc_cen(2) = particle_cen((ie-1)*3 + 2) 
+                  loc_cen(3) = particle_cen((ie-1)*3 + 3) 
+                  loc_dir(1) = particle_dir((ie-1)*3 + 1) 
+                  loc_dir(2) = particle_dir((ie-1)*3 + 2) 
+                  loc_dir(3) = particle_dir((ie-1)*3 + 3) 
+                  call compute_quantities_vortpart_test (loc_cen,particle_r_Vortex(ie),&
+                  loc_dir, particle_mag(ie), pos, alpha, particle_r_Vortex(x),v, str, ru) 
 
-  call UpdateMultipole(ncells_tot, octree_neighbours, &
-                            particle_cell_id, particle_id, particle_cen, &
-                            particle_dir, particle_r_Vortex, particle_mag, &
-                            particle_vol, total_particles, result_vel,   &
-                            result_rotu, result_stretch, result_diff,    &
-                            use_vs, use_divfilt, use_vd)
-
-  ! Deallocate arrays after use
-  deallocate(octree_cen, octree_children, octree_parents, & 
-            octree_neighbours)
-
-  deallocate(particle_cell_id, particle_id, particle_cen, particle_dir,&
-            particle_r_Vortex, particle_mag, particle_vol, result_vel, &
-            result_rotu, result_stretch, result_diff)
-            
-
+                endif
+              enddo
+            endif
+          endif
+        enddo
+      endif
+      x = x + 1 
+    enddo
+  enddo
+  !$omp end parallel do
 
 !!$omp parallel do private(lv, ip, ie, vel, pos, m, i, j, k, ipp, Rnorm2, &
 !!$omp& v, stretch, stretch_alone, str, grad, alpha, dir, velv, stretchv, ave_ros, &
