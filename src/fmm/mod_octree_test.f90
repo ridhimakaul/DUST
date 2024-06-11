@@ -570,8 +570,8 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   allocate(octree_children(ncells_tot,                  8)); octree_children = 0 
   allocate(octree_neighbours(ncells_tot,               27)); octree_neighbours = 0 
   !> just to stay safe 
-  ! array troppo grande! 
-  allocate(octree_interaction_list(ncells_tot, ncells_tot)); octree_interaction_list = 0
+
+  !allocate(octree_interaction_list(ncells_tot, ncells_tot)); octree_interaction_list = 0
   !> first level 
   icc = 0 
   icp = 0 
@@ -630,16 +630,16 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   enddo 
 
   !> interaction list 
-  idx_cell = 0 
-  do l = 1,nlevels      
-    do k= 1, octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
-      idx_cell = idx_cell + 1
-      do  jj = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list) 
-        octree_interaction_list(idx_cell,jj) = &
-            octree%layers(l)%lcells(i,j,k)%interaction_list(jj)%p%idx_cell
-      enddo
-    enddo; enddo; enddo
-  enddo
+  !idx_cell = 0 
+  !do l = 1,nlevels      
+  !  do k= 1, octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+  !    idx_cell = idx_cell + 1
+  !    do  jj = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list) 
+  !      octree_interaction_list(idx_cell,jj) = &
+  !          octree%layers(l)%lcells(i,j,k)%interaction_list(jj)%p%idx_cell
+  !    enddo
+  !  enddo; enddo; enddo
+  !enddo
 
   !> kernel derivatives 
 
@@ -1081,7 +1081,6 @@ subroutine calculate_multipole(part,octree)
     write(*,*) 'octree_leaves_mp_b', lv, octree_leaves_mp_b(lv, :)
     write(*,*) 'octree_leaves_mp_c', lv, octree_leaves_mp_c(lv, :)
   enddo
-  stop
   ! here the output is b, c for all leaves  todo unpack them 
   tend = dust_time()
   octree%t_mp = tend-tsta
@@ -1291,10 +1290,16 @@ subroutine apply_multipole_optimized_CPU(part, octree)
 
 end subroutine apply_multipole_optimized_CPU
 
-  
-subroutine apply_multipole_optimized_GPU(part, octree)
+subroutine apply_multipole_optimized_GPU(cen_x, &
+  cen_y, &
+  cen_z, &
+  dir_x, &
+  dir_y, &
+  dir_z, &
+  rVortex, &
+  mag, &
+  vol,idx_part, part, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
-
   interface
     subroutine UpdateMultipole(total_neighbours, octree_neighbours, particle_cell_id, particle_id, &
                                particle_cen, particle_dir, particle_Vortex, particle_mag, &
@@ -1310,8 +1315,19 @@ subroutine apply_multipole_optimized_GPU(part, octree)
     end subroutine UpdateMultipole
   end interface
 
-
   type(t_vortpart_p), intent(in), target :: part(:)
+  real(wp), intent(inout) :: cen_x(:)
+  real(wp), intent(inout) :: cen_y(:)
+  real(wp), intent(inout) :: cen_z(:)
+  real(wp), intent(inout) :: dir_x(:)
+  real(wp), intent(inout) :: dir_y(:)
+  real(wp), intent(inout) :: dir_z(:)
+  real(wp), intent(inout) :: rVortex(:)
+  real(wp), intent(inout) :: mag(:)
+  real(wp), intent(inout) :: vol(:)
+  integer, intent(inout) :: idx_part(:)
+
+
   type(t_octree), intent(inout)          :: octree
 
   integer               :: i, j, k,s,x, lv, ip, ipp, m, ie, iln
@@ -1326,7 +1342,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   real(wp)              :: grad_elem(3,3) , stretch_elem(3)
   ! C binding variables
 
-  integer :: total_particles, ncells_tot, nleaves, size_exp_octree
+  integer :: total_particles, ncells_tot, nleaves, size_exp_octree, idx
   integer, allocatable :: particle_cell_id(:)
   integer, allocatable :: particle_id(:)
   integer(c_int), dimension(:), allocatable :: n_particle_per_cell(:)
@@ -1346,6 +1362,7 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   real(c_float), dimension(:), allocatable :: p_mp_b, p_mp_c,p_pexp_pwr
   logical(c_bool), dimension(:,:), allocatable :: octree_neighbours_active(:,:)
   integer(c_int), dimension(:,:), allocatable :: octree_neighbours_cell(:,:)
+  integer(c_int), dimension(:,:), allocatable ::  octree_neighbours_npart(:,:)
 
   logical(c_bool) :: use_vs, use_divfilt, use_vd 
   real(wp) :: loc_cen(3), loc_dir(3)
@@ -1356,11 +1373,15 @@ subroutine apply_multipole_optimized_GPU(part, octree)
   ! Initialize total_particles to zero
   total_particles = 0
   nleaves = octree%nleaves
-
+  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   ! Loop through all leaves to calculate the total number of particles
   do i = 1, nleaves
-      total_particles = total_particles + octree%leaves(i)%p%npart
-  end do
+    total_particles = total_particles + octree%leaves(i)%p%npart
+  enddo
+  
+  do i = 780, 3000
+    write(*,*) "id part",  idx_part(i)
+  enddo
   
   ! Allocate arrays based on the total number of particles
   allocate(n_particle_per_cell(nleaves))

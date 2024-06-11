@@ -257,6 +257,17 @@ subroutine update_wake_CPU(wake, octree)
   integer                             :: size_old
   character(len=*), parameter         :: this_sub_name='update_wake'
 
+  real(wp), allocatable :: cen_x(:)       ! Declare cen as allocatable array for x, y, z
+  real(wp), allocatable :: cen_y(:)       ! Declare cen as allocatable array for x, y, z
+  real(wp), allocatable :: cen_z(:)       ! Declare cen as allocatable array for x, y, z
+  real(wp), allocatable :: dir_x(:)       ! Declare dir as allocatable array for x, y, z
+  real(wp), allocatable :: dir_y(:)       ! Declare dir as allocatable array for x, y, z
+  real(wp), allocatable :: dir_z(:)       ! Declare dir as allocatable array for x, y, z
+  real(wp), allocatable :: vol(:)       ! Declare vol
+  real(wp), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
+  real(wp), allocatable :: mag(:)        ! Declare mag as allocatable
+  integer, allocatable :: idx_part(:)        ! Declare mag as allocatable
+
   !==>    Particles: evolve the position in time
 
   !calculate the velocities at the points
@@ -339,7 +350,42 @@ subroutine update_wake_CPU(wake, octree)
       if (.not. sim_param%use_gpu) then 
         call apply_multipole_optimized_CPU(wake%part_p, octree)   
       else
-        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+        !> Unpack the wake data into the arrays
+        allocate(cen_x(wake%n_prt));   cen_x = 0.0_wp      
+        allocate(cen_y(wake%n_prt));   cen_y = 0.0_wp      
+        allocate(cen_z(wake%n_prt));   cen_z = 0.0_wp      
+        allocate(dir_x(wake%n_prt));   dir_x = 0.0_wp
+        allocate(dir_y(wake%n_prt));   dir_y = 0.0_wp
+        allocate(dir_z(wake%n_prt));   dir_z = 0.0_wp
+        allocate(mag(wake%n_prt));     mag = 0.0_wp
+        allocate(vol(wake%n_prt));     vol = 0.0_wp
+        allocate(rVortex(wake%n_prt)); rVortex = 0.0_wp
+        allocate(idx_part(wake%n_prt)); 
+        do ie = 1, wake%n_prt
+          cen_x(ie) = real(wake%part_p(ie)%p%cen(1), kind=4)
+          cen_y(ie) = real(wake%part_p(ie)%p%cen(2), kind=4)
+          cen_z(ie) = real(wake%part_p(ie)%p%cen(3), kind=4)
+          dir_x(ie) = real(wake%part_p(ie)%p%dir(1), kind=4)
+          dir_y(ie) = real(wake%part_p(ie)%p%dir(2), kind=4)
+          dir_z(ie) = real(wake%part_p(ie)%p%dir(3), kind=4)
+          rVortex(ie)       = real(wake%part_p(ie)%p%r_Vortex, kind=4)
+          mag(ie)           = real(wake%part_p(ie)%p%mag,     kind=4)
+          vol(ie)           = real(wake%part_p(ie)%p%vol,     kind=4)
+          idx_part(ie)    = wake%part_p(ie)%p%id
+        end do
+        call apply_multipole_optimized_GPU(cen_x, &
+        cen_y, &
+        cen_z, &
+        dir_x, &
+        dir_y, &
+        dir_z, &
+        rVortex, &
+        mag, &
+        vol, &
+        idx_part, &
+        wake%part_p, octree)   
+        deallocate(cen_x, cen_y,cen_z, dir_x, dir_y, dir_z, &
+                                        mag, rVortex, vol, idx_part)
       end if
     else 
       !call apply_multipole(wake%part_p, octree)
@@ -662,7 +708,7 @@ select case (sim_param%integrator)
       if (.not. sim_param%use_gpu) then 
         call apply_multipole_optimized_CPU(wake%part_p, octree)   
       else
-        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+        !call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
       !call apply_multipole(wake%part_p, octree)
@@ -731,7 +777,7 @@ select case (sim_param%integrator)
       if (.not. sim_param%use_gpu) then 
         call apply_multipole_optimized_CPU(wake%part_p, octree)   
       else
-        call apply_multipole_optimized_GPU(wake%part_p, octree)   
+     !   call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
       !call apply_multipole(wake%part_p, octree)
