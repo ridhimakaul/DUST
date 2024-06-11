@@ -564,11 +564,11 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
 
   ncells_tot = octree%ncells_tot
   nbox = octree%nbox 
-  nlevels = octree%nlevels 
+  nlevels = octree%nlevels
   allocate(octree_cen(ncells_tot,                       3)); octree_cen = 0.0_wp 
   allocate(octree_parents(ncells_tot                     )); octree_parents = 0
   allocate(octree_children(ncells_tot,                  8)); octree_children = 0 
-  allocate(octree_neighbours(ncells_tot,               27)); octree_neighbours = 0 
+  allocate(octree_neighbours(octree%nleaves,               27)); octree_neighbours = 0 
   !> just to stay safe 
 
   !allocate(octree_interaction_list(ncells_tot, ncells_tot)); octree_interaction_list = 0
@@ -607,27 +607,40 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   enddo
 
   !> neighbours
-  icn = 0  
-  jcn = 0 
-  do l = 1, nlevels 
-    imax=octree%ncl(1,l); jmax=octree%ncl(2,l); kmax=octree%ncl(3,l);
-    !cycle on the elements on the level
-    do k = 1,kmax; do j = 1, jmax; do i = 1,imax
-      !cycle on all the possible neighbours
-      icn = icn + 1
-      do kc = -1, 1; do jc = -1, 1; do ic = -1, 1; 
-        jcn = jcn + 1 
-        if( ((i+ic).ge.1 .and. (i+ic).le.imax) .and. &
-            ((j+jc).ge.1 .and. (j+jc).le.jmax) .and. &
-            ((k+kc).ge.1 .and. (k+kc).le.kmax) .and. &
-            .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then 
-          octree_neighbours(icn, jcn) = octree%layers(l)%lcells(i+ic,j+jc,k+kc)%idx_cell 
-        endif 
-      enddo; enddo; enddo
-      !> reset jcn 
-      jcn = 0 
+  !icn = 0  
+  !jcn = 0 
+  !do l = 1, nlevels 
+  !  imax=octree%ncl(1,l); jmax=octree%ncl(2,l); kmax=octree%ncl(3,l);
+  !  !cycle on the elements on the level
+  !  do k = 1,kmax; do j = 1, jmax; do i = 1,imax
+  !    !cycle on all the possible neighbours
+  !    icn = icn + 1
+  !    do kc = -1, 1; do jc = -1, 1; do ic = -1, 1; 
+  !      jcn = jcn + 1 
+  !      if( ((i+ic).ge.1 .and. (i+ic).le.imax) .and. &
+  !          ((j+jc).ge.1 .and. (j+jc).le.jmax) .and. &
+  !          ((k+kc).ge.1 .and. (k+kc).le.kmax) .and. &
+  !          .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then 
+  !        octree_neighbours(icn, jcn) = octree%layers(l)%lcells(i+ic,j+jc,k+kc)%idx_cell 
+  !      endif 
+  !    enddo; enddo; enddo
+  !    !> reset jcn 
+  !    jcn = 0 
+  !  enddo; enddo; enddo
+  !enddo 
+
+  j = 1
+  do i = 1, octree%nleaves
+    do kc=-1,1; do jc=-1,1; do ic=-1,1
+      if(associated(octree%leaves(i)%p%neighbours(ic,jc,kc)%p)) then
+        octree_neighbours(i, j)   = octree%leaves(i)%p%neighbours(ic,jc,kc)%p%idx_cell
+      else
+        octree_neighbours(i, j)   = -1
+      endif
+      j = j + 1
     enddo; enddo; enddo
-  enddo 
+    j = 1
+  enddo
 
   !> interaction list 
   !idx_cell = 0 
@@ -662,9 +675,9 @@ subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, &
   !enddo 
 
   !> print neighbours (seems ok)
-  !do i = 1, ncells_tot
-  !  write(*,*) 'neighbours', i, octree_neighbours(i, :)
-  !enddo
+  do i = 1, octree%nleaves
+    write(*,*) 'neighbours', i, octree_neighbours(i, :)
+  enddo
 
   !> print interaction list (seems ok)
   !do i = 1, ncells_tot
