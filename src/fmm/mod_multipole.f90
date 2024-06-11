@@ -188,7 +188,7 @@ subroutine init_multipole(this, polyexp)
 
   allocate(this%a(3, polyexp%n_mon)); this%a = 0.0_wp
   allocate(this%b(3, polyexp%n_mon)); this%b = 0.0_wp
-  write(*,*) 'polyexp%n_mon', polyexp%n_mon
+  !write(*,*) 'polyexp%n_mon', polyexp%n_mon
   if(multipole_use_vs)  then
     allocate(this%c(3, 3, polyexp%n_mon))
     this%c = 0.0_wp
@@ -484,7 +484,7 @@ subroutine set_degree_polyexp(this, deg)
   integer :: i, j, k, ipol, o
 
   this%degree = deg
-  write(*,*) 'this%degree', this%degree
+  !write(*,*) 'this%degree', this%degree
   
   allocate(this%idx(0:deg, 0:deg, 0:deg))
   allocate(this%n_mon_d(0:deg))
@@ -496,11 +496,11 @@ subroutine set_degree_polyexp(this, deg)
         k = o - j - i
         ipol = ipol + 1
         this%idx(i,j,k) = ipol 
-        write(*,*) 'this%idx(i,j,k)', i,j,k, this%idx(i,j,k)
+        !write(*,*) 'this%idx(i,j,k)', i,j,k, this%idx(i,j,k)
       enddo; 
     enddo;
     this%n_mon_d(o) = ipol
-    write(*,*) 'this%n_mon_d(o)', this%n_mon_d(o)
+    !write(*,*) 'this%n_mon_d(o)', this%n_mon_d(o)
   enddo 
 
   this%n_mon = ipol
@@ -517,11 +517,11 @@ subroutine set_degree_polyexp(this, deg)
       enddo; 
     enddo;
   enddo
-  write(*,*) 'this%n_mon', this%n_mon
+  !write(*,*) 'this%n_mon', this%n_mon
   !> debug
-  do i = 1, this%n_mon
-    write(*,*) 'this%pwr(:,i)', this%pwr(:,i)
-  enddo
+  !do i = 1, this%n_mon
+  !  write(*,*) 'this%pwr(:,i)', this%pwr(:,i)
+  !enddo
   !stop
 
   allocate(this%fact(0:deg))
