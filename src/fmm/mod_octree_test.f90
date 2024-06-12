@@ -904,8 +904,8 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   !> array where the first column is the leaf index, the second is the cell associated to the leaf
   !> and the third is the number of particles in the cell
   allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
-  allocate(octree_neighbours(octree%nleaves, 27-1)); octree_neighbours = -1
-  allocate(octree_leaf_neigh(octree%nleaves, 27-1)); octree_leaf_neigh = -1 
+  allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = -1
+  allocate(octree_leaf_neigh(octree%nleaves, 27)); octree_leaf_neigh = -1 
   npart_max = -1
   do il = 1, octree%nleaves
     octree_leaves(il, 1) = octree%leaves(il)%p%idx_leaf
@@ -932,24 +932,25 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
     enddo
   enddo
 
-  do lv = 1, octree%nleaves
-    if (lv .eq. 3005) then
-      write(*,*) octree%leaves(lv)%p%neighbours(-1,-1,-1)%p%idx_leaf
-    endif 
-  enddo 
+  !do lv = 1, octree%nleaves
+  !  if (lv .eq. 3005) then
+  !    write(*,*) octree%leaves(lv)%p%neighbours(-1,-1,-1)%p%active
+  !  endif 
+  !enddo 
   !> neighbours
   do lv = 1, octree%nleaves
     neigh = 0 
     !consider also the if condition: not needed in the apply multipole 
     do k = -1,1; do j = -1,1; do i = -1,1
+      neigh = neigh + 1
       if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
         if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then 
-          neigh = neigh + 1
           octree_neighbours(lv, neigh) = octree%leaves(lv)%p%neighbours(i,j,k)%p%idx_leaf
         endif
       endif  
     enddo; enddo; enddo
   enddo
+
 
   !> leaf_neigh 
   do lv = 1, octree%nleaves
@@ -1432,9 +1433,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   call unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, nleaves) 
 
   !> debug 
-  do i = 1, size(octree_neighbours, 1)
-    write(*,*) octree_neighbours(i, :)
-  enddo 
+  !do i = 1, size(octree_leaf_neigh, 1)
+  !  write(*,*) octree_leaf_neigh(i, :)
+  !enddo 
 
   !> some boolean flags  (they can be always true)
   !use_vs = sim_param%use_vs
@@ -1540,7 +1541,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
             do ipp = 1, n_of_particles
               !> get particles idx 
               part_q_idx = octree_particles_id(neigh_idx, ipp)    
-
+              
 
               !> get quantities of the particle 
               pos_q(1) = cen((part_q_idx + 1)*3 + 1)
@@ -2080,23 +2081,6 @@ subroutine reset_cell(cell)
  type(t_cell), intent(inout) :: cell
  integer :: i
 
- !deallocate(cell%cell_parts)
- !allocate(cell%cell_parts(0))
- !cell%npart = 0
- !deallocate(cell%cell_pans)
- !allocate(cell%cell_pans(0))
- !cell%npan = 0
- !!cell%active = .true.
- !cell%branch = .false.
- !cell%leaf = .false.
- !cell%near_wall = .false.
- !cell%ave_vortmag = 0.0_wp
- !deallocate(cell%leaf_neigh)
- !allocate(cell%leaf_neigh(0))
-
-
-
-
   do concurrent (i=1:cell%npart)
     nullify(cell%cell_parts(i)%p)
   enddo
@@ -2105,8 +2089,11 @@ subroutine reset_cell(cell)
   do concurrent (i=1:cell%npan)
     nullify(cell%cell_pans(i)%p)
   enddo
-  cell%npan = 0
-  !cell%active = .true.
+  cell%npan = 0 
+  cell%npart = 0 
+  cell%idx_cell = -1
+  cell%idx_leaf = -1 
+  
   cell%branch = .false.
   cell%leaf = .false.
   cell%near_wall = .false.
