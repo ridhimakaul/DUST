@@ -1317,16 +1317,15 @@ subroutine unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,
   integer,               intent(out) :: nleaves
 
   integer :: m, j, lv
-
-  !> Allocate multiple expasion arrays
-  allocate(p_mp_b(3*size_exp_octree*nleaves)); p_mp_b = 0.0_wp
-  allocate(p_mp_c(9*size_exp_octree*nleaves)); p_mp_c = 0.0_wp
-  allocate(p_pexp_pwr(3*size_exp_octree)); p_pexp_pwr = 0.0_wp
-  
   ! Size of the local multipole expansion
   size_exp_octree = size(octree%leaves(1)%p%mp%b,2)
 
   nleaves = octree%nleaves
+  
+  !> Allocate multiple expasion arrays
+  allocate(p_mp_b(3*size_exp_octree*nleaves)); p_mp_b = 0.0_wp
+  allocate(p_mp_c(9*size_exp_octree*nleaves)); p_mp_c = 0.0_wp
+  allocate(p_pexp_pwr(3*size_exp_octree)); p_pexp_pwr = 0.0_wp
   
   !> Unpack the multipole expansion arrays for all leaves TODO: move this to a subroutine
   do m = 1, size_exp_octree
