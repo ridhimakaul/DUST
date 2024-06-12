@@ -3186,7 +3186,8 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   end do
 
   !> Building the component type
-  p_comps(comp_id)%comp_id = vl_ind
+  p_comps(comp_id)%comp_id = vl_ind ! ORIGINAL CODE
+  !p_comps(comp_id)%comp_id = vl_ind ! NEW VERSION
   p_comps(comp_id)%ref_tag = trim(ref_tag)
   p_comps(comp_id)%comp_el_type = trim(comp_el_type)
   if (trim(coupled_str) .eq. 'true' ) then
