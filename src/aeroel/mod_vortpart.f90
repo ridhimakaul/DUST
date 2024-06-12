@@ -240,34 +240,38 @@ end subroutine compute_rotu_vortpart
 
 !> compute quantities of particle (when stretching, divfilter are enabled) 
 subroutine compute_quantities_vortpart_test(this_cen, this_r_Vortex, this_dir, this_mag, &
-  pos, alpha, r_Vortex_p, vel, stretch, rotu) 
+                              pos, alpha, r_Vortex_p, volp, volq, vel, stretch, rotu, diff) 
   
-  real(c_float), intent(in) :: pos(:), this_cen(:), this_dir(:)
-  real(c_float), intent(in) :: alpha(3)
-  real(c_float), intent(in) :: r_Vortex_p,this_r_Vortex,this_mag ! vortex rad of the particle p (induced on)
-  real(c_float), intent(out) :: vel(3)
-  real(c_float), intent(out) :: stretch(3)
-  real(c_float), intent(out) :: rotu(3) 
-  real(c_float) :: dist(3), distn, c, d, r_ave, vecprod(3) 
+  real(wp), intent(in) :: pos(:), this_cen(:), this_dir(:)
+  real(wp), intent(in) :: alpha(3), volp, volq 
+  real(wp), intent(in) :: r_Vortex_p,this_r_Vortex,this_mag ! vortex rad of the particle p (induced on)
+  real(wp), intent(out) :: vel(3)
+  real(wp), intent(out) :: stretch(3)
+  real(wp), intent(out) :: rotu(3) 
+  real(wp), intent(out) :: diff(3)
+  real(wp) :: dist(3), distn, c, d, r_ave, vecprod(3) 
   
   vel = 0.0_wp
   stretch = 0.0_wp
   rotu = 0.0_wp
+  diff = 0.0_wp 
   
-  !!> calc kernel coeffs (compute only once) 
-  !dist = pos-this_cen
-  !distn = norm2(dist) 
-  !r_ave = (this_r_Vortex + r_Vortex_p)*0.5_wp
-  !call kernel_coeffs(this_r_Vortex, distn, c, d) 
+  !> calc kernel coeffs (compute only once) 
+  dist = pos-this_cen
+  distn = norm2(dist) 
+  r_ave = (this_r_Vortex + r_Vortex_p)*0.5_wp
+  call kernel_coeffs(this_r_Vortex, distn, c, d) 
   !
-  !!> compute velocity
-  !vel = c * cross(dist, this_dir)*this_mag
-  !!> compute stretching 
-  !vecprod = cross(alpha, this_dir*this_mag) 
-  !stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
-  !!> compute rotu 
-  !rotu = -2.0_wp * c * this_dir*this_mag + d * cross(dist, cross(dist, this_dir*this_mag)) 
-  
+  !> compute velocity
+  vel = c * cross(dist, this_dir)*this_mag
+  !> compute stretching 
+  vecprod = cross(alpha, this_dir*this_mag) 
+  stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
+  !> compute rotu 
+  rotu = -2.0_wp * c * this_dir*this_mag + d * cross(dist, cross(dist, this_dir*this_mag)) 
+  !> compute diff 
+  diff = 1.0_wp/(this_r_Vortex**2.0_wp)*(volp*this_dir*this_mag - volq*alpha)*etaeps(distn, this_r_Vortex) 
+
   end subroutine compute_quantities_vortpart_test
   
   
@@ -348,7 +352,7 @@ subroutine compute_quantities_vortpart (this, pos, alpha, r_Vortex_p, vel, stret
   stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
   !> compute rotu 
   rotu = -2.0_wp * c * this%dir*this%mag + d * cross(dist, cross(dist, this%dir*this%mag)) 
-
+  
 end subroutine compute_quantities_vortpart
 !----------------------------------------------------------------------
 !> Compute the vorticity diffusion induced by a vortex particle
