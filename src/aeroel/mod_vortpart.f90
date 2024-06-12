@@ -74,6 +74,9 @@ use mod_c81, only: &
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
+
+use iso_c_binding, only: &
+  c_float
 !----------------------------------------------------------------------
 
 implicit none
@@ -236,30 +239,30 @@ end subroutine compute_rotu_vortpart
 
 
 !> compute quantities of particle (when stretching, divfilter are enabled) 
-subroutine compute_quantities_vortpart_test (this_cen,this_r_Vortex,this_dir,this_mag, &
+subroutine compute_quantities_vortpart_test(this_cen, this_r_Vortex, this_dir, this_mag, &
   pos, alpha, r_Vortex_p, vel, stretch, rotu) 
   
-  real(wp), intent(in) :: pos(:), this_cen(:), this_dir(:)
-  real(wp), intent(in) :: alpha(3)
-  real(wp), intent(in) :: r_Vortex_p,this_r_Vortex,this_mag ! vortex rad of the particle p (induced on)
-  real(wp), intent(out) :: vel(3)
-  real(wp), intent(out) :: stretch(3)
-  real(wp), intent(out) :: rotu(3) 
-  real(wp) :: dist(3), distn, c, d, r_ave, vecprod(3) 
+  real(c_float), intent(in) :: pos(:), this_cen(:), this_dir(:)
+  real(c_float), intent(in) :: alpha(3)
+  real(c_float), intent(in) :: r_Vortex_p,this_r_Vortex,this_mag ! vortex rad of the particle p (induced on)
+  real(c_float), intent(out) :: vel(3)
+  real(c_float), intent(out) :: stretch(3)
+  real(c_float), intent(out) :: rotu(3) 
+  real(c_float) :: dist(3), distn, c, d, r_ave, vecprod(3) 
   
-  !> calc kernel coeffs (compute only once) 
-  dist = pos-this_cen
-  distn = norm2(dist) 
-  r_ave = (this_r_Vortex + r_Vortex_p)*0.5_wp
-  call kernel_coeffs(this_r_Vortex, distn, c, d) 
-  
-  !> compute velocity
-  vel = c * cross(dist, this_dir)*this_mag
-  !> compute stretching 
-  vecprod = cross(alpha, this_dir*this_mag) 
-  stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
-  !> compute rotu 
-  rotu = -2.0_wp * c * this_dir*this_mag + d * cross(dist, cross(dist, this_dir*this_mag)) 
+  !!> calc kernel coeffs (compute only once) 
+  !dist = pos-this_cen
+  !distn = norm2(dist) 
+  !r_ave = (this_r_Vortex + r_Vortex_p)*0.5_wp
+  !call kernel_coeffs(this_r_Vortex, distn, c, d) 
+  !
+  !!> compute velocity
+  !vel = c * cross(dist, this_dir)*this_mag
+  !!> compute stretching 
+  !vecprod = cross(alpha, this_dir*this_mag) 
+  !stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
+  !!> compute rotu 
+  !rotu = -2.0_wp * c * this_dir*this_mag + d * cross(dist, cross(dist, this_dir*this_mag)) 
   
   end subroutine compute_quantities_vortpart_test
   
