@@ -83,7 +83,6 @@ use mod_c81, only: &
 use mod_vortpart, only: &
   t_vortpart_p
 
-
 use mod_wind, only: &
   variable_wind
 !----------------------------------------------------------------------

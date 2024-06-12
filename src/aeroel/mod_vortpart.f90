@@ -250,6 +250,10 @@ subroutine compute_quantities_vortpart_test(this_cen, this_r_Vortex, this_dir, t
   real(c_float), intent(out) :: rotu(3) 
   real(c_float) :: dist(3), distn, c, d, r_ave, vecprod(3) 
   
+  vel = 0.0_wp
+  stretch = 0.0_wp
+  rotu = 0.0_wp
+  
   !!> calc kernel coeffs (compute only once) 
   !dist = pos-this_cen
   !distn = norm2(dist) 
