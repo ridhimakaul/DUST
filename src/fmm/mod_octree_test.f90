@@ -1544,12 +1544,12 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
               
 
               !> get quantities of the particle 
-              pos_q(1) = cen((part_q_idx + 1)*3 + 1)
-              pos_q(2) = cen((part_q_idx + 1)*3 + 2)
-              pos_q(3) = cen((part_q_idx + 1)*3 + 3)
-              dir_q(1) = dir((part_q_idx + 1)*3 + 1)
-              dir_q(2) = dir((part_q_idx + 1)*3 + 2)
-              dir_q(3) = dir((part_q_idx + 1)*3 + 3)
+              pos_q(1) = cen((part_q_idx - 1)*3 + 1)
+              pos_q(2) = cen((part_q_idx - 1)*3 + 2)
+              pos_q(3) = cen((part_q_idx - 1)*3 + 3)
+              dir_q(1) = dir((part_q_idx - 1)*3 + 1)
+              dir_q(2) = dir((part_q_idx - 1)*3 + 2)
+              dir_q(3) = dir((part_q_idx - 1)*3 + 3)
               alpha_q(1) = mag(part_q_idx)*dir_q(1)
               alpha_q(2) = mag(part_q_idx)*dir_q(2)
               alpha_q(3) = mag(part_q_idx)*dir_q(3) 
