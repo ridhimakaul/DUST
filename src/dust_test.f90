@@ -264,7 +264,7 @@ do while ( ( it .lt. nstep ) )
     !  add the new particles if needed
     t0 = dust_time()
     if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then     
-      if (.not. sim_param%use_gpu .or. sim_param%use_fmm) then
+      if (.not. sim_param%use_gpu) then
         call update_wake_CPU(wake, octree)   
       else
         call update_wake_GPU(wake, octree)   
