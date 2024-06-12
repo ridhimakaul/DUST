@@ -1329,16 +1329,18 @@ subroutine unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,
       p_mp_b((j - 1)*3 + 1) = octree%leaves(lv)%p%mp%b(1,m) !real(octree%leaves(lv)%p%mp%b(1,m), kind=4)
       p_mp_b((j - 1)*3 + 2) = octree%leaves(lv)%p%mp%b(2,m) !real(octree%leaves(lv)%p%mp%b(2,m), kind=4)
       p_mp_b((j - 1)*3 + 3) = octree%leaves(lv)%p%mp%b(3,m) !real(octree%leaves(lv)%p%mp%b(3,m), kind=4)
-      !> c 
-      p_mp_c((j - 1)*3 + 1) = octree%leaves(lv)%p%mp%c(1,1,m) !real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4)
-      p_mp_c((j - 1)*3 + 2) = octree%leaves(lv)%p%mp%c(1,2,m) !real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4)
-      p_mp_c((j - 1)*3 + 3) = octree%leaves(lv)%p%mp%c(1,3,m) !real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4)
-      p_mp_c((j - 1)*3 + 4) = octree%leaves(lv)%p%mp%c(2,1,m) !real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4)
-      p_mp_c((j - 1)*3 + 5) = octree%leaves(lv)%p%mp%c(2,2,m) !real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4)
-      p_mp_c((j - 1)*3 + 6) = octree%leaves(lv)%p%mp%c(2,3,m) !real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4)
-      p_mp_c((j - 1)*3 + 7) = octree%leaves(lv)%p%mp%c(3,1,m) !real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4)
-      p_mp_c((j - 1)*3 + 8) = octree%leaves(lv)%p%mp%c(3,2,m) !real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4)
-      p_mp_c((j - 1)*3 + 9) = octree%leaves(lv)%p%mp%c(3,3,m) !real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4)    
+      !> c (if use stretch)
+      if (sim_param%use_vs) then
+        p_mp_c((j - 1)*3 + 1) = octree%leaves(lv)%p%mp%c(1,1,m) !real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4)
+        p_mp_c((j - 1)*3 + 2) = octree%leaves(lv)%p%mp%c(1,2,m) !real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4)
+        p_mp_c((j - 1)*3 + 3) = octree%leaves(lv)%p%mp%c(1,3,m) !real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4)
+        p_mp_c((j - 1)*3 + 4) = octree%leaves(lv)%p%mp%c(2,1,m) !real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4)
+        p_mp_c((j - 1)*3 + 5) = octree%leaves(lv)%p%mp%c(2,2,m) !real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4)
+        p_mp_c((j - 1)*3 + 6) = octree%leaves(lv)%p%mp%c(2,3,m) !real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4)
+        p_mp_c((j - 1)*3 + 7) = octree%leaves(lv)%p%mp%c(3,1,m) !real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4)
+        p_mp_c((j - 1)*3 + 8) = octree%leaves(lv)%p%mp%c(3,2,m) !real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4)
+        p_mp_c((j - 1)*3 + 9) = octree%leaves(lv)%p%mp%c(3,3,m) !real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4)    
+      endif 
       j = j + 1  
     enddo
   enddo

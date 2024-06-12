@@ -186,7 +186,7 @@ sim_param%part_vol       = particlesMat(:,8)
 if ( sim_param%tend .le. sim_param%t0 ) then
   write(message,*) 'The end time of the simulation',sim_param%tend,'is&
                   & lower or equal to the start time',sim_param%t0,'.&
-                  & Remembver that when restarting without resetting the&
+                  & Remember that when restarting without resetting the&
                   & time the start time is taken from the restart result!'
   call error('dust_test','',message)
 end if

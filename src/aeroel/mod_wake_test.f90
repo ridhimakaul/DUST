@@ -397,18 +397,18 @@ subroutine update_wake_GPU(wake, octree)
   wake_max = wake%nmax_prt  
   two_nu_inf = 2.0_wp*sim_param%nu_inf 
 
-  ! Allocate memory for cen and dir arrays
+  ! Allocate memory for input arrays 
   allocate(cen(3*wake_max));   cen = 0.0_wp      
   allocate(dir(3*wake_max));   dir = 0.0_wp
   allocate(mag(wake_max));     mag = 0.0_wp
   allocate(vol(wake_max));     vol = 0.0_wp
   allocate(rVortex(wake_max)); rVortex = 0.0_wp
-  
+  ! Allocate memory for output arrays (can be done only once, since the size is fixed) 
   allocate(result_vel(wake_max*3));     result_vel = 0.0_wp
   allocate(result_rotu(wake_max*3));    result_rotu = 0.0_wp
   allocate(result_stretch(wake_max*3)); result_stretch = 0.0_wp
-  allocate(result_diff(wake_max*3));    result_diff = 0.0_wp 
-  
+  allocate(result_diff(wake_max*3));    result_diff = 0.0_wp  
+
   !> Unpack the wake data into the arrays
   
   do ip = 1, size_wake
@@ -473,7 +473,9 @@ subroutine update_wake_GPU(wake, octree)
   !> Deallocate memory 
   deallocate(cen, dir, mag, rVortex, vol)
   deallocate(result_vel, result_rotu, result_stretch, result_diff)
-
+  write(msg,'(A,I0)') 'Number of particles: ' , wake%n_prt
+  if(sim_param%debug_level.ge.1) call printout(msg)
+  
 end subroutine update_wake_GPU
 
 
