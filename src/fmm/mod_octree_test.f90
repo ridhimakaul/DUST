@@ -691,35 +691,31 @@ subroutine destroy_octree(octree)
 
 end subroutine
 
-!----------------------------------------------------------------------
-
 !> Sort particles inside the octree grid
 subroutine sort_particles(wparts, n_prt, octree)
-  type(t_vortpart), intent(inout), target :: wparts(:)
-  integer, intent(inout) :: n_prt
-  type(t_octree), intent(inout), target :: octree
+ type(t_vortpart), intent(inout), target :: wparts(:)
+ integer, intent(inout) :: n_prt
+ type(t_octree), intent(inout), target :: octree
 
-  integer :: ip, ipp
-  integer :: idx(3)
-  real(wp) :: csize
-  integer :: l, i,j,k, child, ic,jc,kc
-  integer :: ll, nl
-  logical :: got_leaves, got_branches
-  integer :: nprt, iq
-
-  real(wp) :: redistr(3), vort(3)
-  character(len=*), parameter :: this_sub_name = 'sort_particles'
+ integer :: ip, ipp
+ integer :: idx(3)
+ real(wp) :: csize
+ integer :: l, i,j,k, child, ic,jc,kc
+ integer :: ll, nl
+ logical :: got_leaves, got_branches
+ integer :: nprt, iq
+ real(wp) :: redistr(3), vort(3)
+ character(len=*), parameter :: this_sub_name = 'sort_particles'
 
   !PROFILE
   t0 = dust_time()
 
-  ll = octree%nlevels 
-
-  !> get the size of the lowest level cells 
+  ll = octree%nlevels
   csize = octree%layers(ll)%cell_size
 
-  !> set all the cells to empty
-  do l = 1, ll
+
+  !set all the cells to empty
+  do l = 1,ll
     !cycle on the elements on the level
 !$omp parallel do collapse(3) private(i,j,k) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
@@ -728,7 +724,7 @@ subroutine sort_particles(wparts, n_prt, octree)
 !$omp end parallel do
   enddo
 
-  !> to stay on the safe side, nullify all the leaves pointers
+  !to stay on the safe side, nullify all the leaves pointers
 !$omp parallel do private(l)
   do l=1,size(octree%leaves)
     nullify(octree%leaves(l)%p)
@@ -738,36 +734,29 @@ subroutine sort_particles(wparts, n_prt, octree)
   !cycle on all the particles
   !TODO: make this parallel too, but pay attention to the race conditions
   ipp = 0
-  do ip = 1, n_prt
+  do ip=1,n_prt
     ipp = ipp + 1
     do while(wparts(ipp)%free)
-        ipp = ipp + 1
+        ipp = ipp +1
         if(ipp .gt. size(wparts)) &
         call internal_error(this_sub_name, this_mod_name, &
         'not enough non-free particles while sorting')
     enddo
-    
-    !check in which cell at the lowest level it is located: 
-    ! ceil of the distance from the octree origin divided by the min cell size  
-    idx = ceiling((wparts(ipp)%cen - octree%xmin)/csize)
+    !check in which cell at the lowest level it is located
+    idx = ceiling((wparts(ipp)%cen-octree%xmin)/csize)
 
     !check that we are not sorting things outside the octree
-    if(any(idx .le. 0) .or. any(idx .gt. shape(octree%layers(ll)%lcells))) then
+    if(any(idx.le.0).or.any(idx.gt.shape(octree%layers(ll)%lcells))) then
       write(msg,*) 'Sorted particle resulted outside octree box at: ',&
                     wparts(ipp)%cen
       call error(this_sub_name, this_mod_name, msg)
     endif
 
-    !add the particle to the lowest level (ll)
-    ! update total number of particles in the cell 
+    !add the particle to the lowest level
     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart = &
                     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%npart + 1
-
-    ! push the particle pointer in the cell (inherit all particles attributes) 
     call push_ptr(octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%cell_parts, &
                   wparts(ipp))
-    
-    ! update the average vorticity magnitude in the cell
     octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%ave_vortmag =  &
       octree%layers(ll)%lcells(idx(1),idx(2),idx(3))%ave_vortmag + &
       wparts(ipp)%mag
@@ -779,11 +768,10 @@ subroutine sort_particles(wparts, n_prt, octree)
 !$omp parallel do collapse(3) private(i,j,k)
   do k=1,octree%ncl(3,ll); do j=1,octree%ncl(2,ll); do i = 1,octree%ncl(1,ll)
     if( (octree%layers(ll)%lcells(i,j,k)%npart .ge. min_part_4_cell) .or. &
-        ll .eq. 1) then !if last level is first, all are leaves
-      
+         ll .eq. 1) then !if last level is first, all are leaves
       !mark as leaf
       call set_leaf(octree%layers(ll)%lcells(i,j,k), octree%leaves, nl, &
-                                                            octree%pexp) 
+                                                             octree%pexp)
     endif
   enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
@@ -804,20 +792,18 @@ subroutine sort_particles(wparts, n_prt, octree)
                                                           got_leaves = .true.
         if(octree%layers(l)%lcells(i,j,k)%children(child)%p%branch) &
                                                         got_branches = .true.
-        ! update number of particles in the cell due to children on parent 
         octree%layers(l)%lcells(i,j,k)%npart = &
               octree%layers(l)%lcells(i,j,k)%npart + &
-              octree%layers(l)%lcells(i,j,k)%children(child)%p%npart 
-        
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%npart
         !push all the particles pointers
         call push_ptr(octree%layers(l)%lcells(i,j,k)%cell_parts, &
         octree%layers(l)%lcells(i,j,k)%children(child)%p%cell_parts)
       enddo !child
 
-      !> check how we need to flag the cell
+      !check how we need to flag the cell
       if(got_leaves .or. got_branches) then
-        ! Some of the children are leaves or branches, all which is not
-        ! set becomes leaf, the cell becomes branch
+        !Some of the children are leaves or branches, all which is not
+        !set becomes leaf, the cell becomes branch
         do child = 1,8
           if(.not. octree%layers(l)%lcells(i,j,k)%children(child)%p%leaf &
           .and. .not. octree%layers(l)%lcells(i,j,k)%children(child)&
@@ -845,16 +831,17 @@ subroutine sort_particles(wparts, n_prt, octree)
   enddo
 
   !Last dive down the levels to set the leaf neighbours
-  do l = 2, ll
+  do l = 2,ll
     !cycle on the elements on the level
 !$omp parallel do collapse(3) private(i,j,k,ic,kc,jc) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
     if(octree%layers(l)%lcells(i,j,k)%active) then
-      !> 1) get the leaf neighbours from the parent if it exists
-      call push_ptr(octree%layers(l)%lcells(i,j,k)%leaf_neigh, &
+      !1) get the leaf neighbours from the parent if it exists
+      !if(associated(octree%layers(l)%lcells(i,j,k)%parent%p)) then
+        call push_ptr(octree%layers(l)%lcells(i,j,k)%leaf_neigh, &
                       octree%layers(l)%lcells(i,j,k)%parent%p%leaf_neigh)
-      
-      !> 2) If one of my parent neighbours is a leaf, push it into my leaf neigh
+      !endif
+      !2) If one of my parent neighbours is a leaf, push it into my leaf neigh
       do kc = -1,1; do jc = -1,1; do ic = -1,1
         if(associated(octree%layers(l)%lcells(i,j,k)%parent%p%&
                                               neighbours(ic,jc,kc)%p)) then
@@ -874,14 +861,11 @@ subroutine sort_particles(wparts, n_prt, octree)
 
   !PROFILE
   t1 = dust_time()
-  !call unpack_sorted_particles(wparts, n_prt, octree, octree_leaves, octree_particles_id) 
-
-  !> clean up (tmp)
-  !deallocate(octree_leaves)
-  !deallocate(octree_particles_id)
-
+  
 end subroutine sort_particles
 
+
+!----------------------------------------------------------------------
 
 subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
                                   octree_neighbours, octree_leaf_neigh, octree_cen)
@@ -905,7 +889,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   !> and the third is the number of particles in the cell
   allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
   allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = -1
-  allocate(octree_leaf_neigh(octree%nleaves, 27)); octree_leaf_neigh = -1 
+  allocate(octree_leaf_neigh(octree%nleaves, 100)); octree_leaf_neigh = -1 
   npart_max = -1
   do il = 1, octree%nleaves
     octree_leaves(il, 1) = octree%leaves(il)%p%idx_leaf
@@ -928,15 +912,12 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   allocate(octree_particles_id(octree%nleaves, npart_max)); octree_particles_id = 0 
   do il = 1, octree%nleaves
     do ip = 1, octree%leaves(il)%p%npart
-      octree_particles_id(il, ip) = octree%leaves(il)%p%cell_parts(ip)%p%id
+      if (.not. octree%leaves(il)%p%cell_parts(ip)%p%free) then
+        octree_particles_id(il, ip) = octree%leaves(il)%p%cell_parts(ip)%p%id
+      endif
     enddo
   enddo
 
-  !do lv = 1, octree%nleaves
-  !  if (lv .eq. 3005) then
-  !    write(*,*) octree%leaves(lv)%p%neighbours(-1,-1,-1)%p%active
-  !  endif 
-  !enddo 
   !> neighbours
   do lv = 1, octree%nleaves
     neigh = 0 
@@ -959,24 +940,26 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
     enddo
   enddo
 
-  !> print octree_particle_id 
+  !write(*,*) 'octree_particle_id'
   !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_particle_id', octree_particles_id(i, :)
+  !  write(*,*) octree_particles_id(i, :)
   !enddo 
-  
-  !> print branch_matrix
+  !
+  !write(*,*) 'octree_leaves'
   !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_leaves', octree_leaves(i, :) 
+  !  write(*,*) octree_leaves(i, :) 
   !enddo 
-
-  !> print octree_neighbours
+!
+  !write(*,*) 'octree_neighbours'
   !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_neighbours', octree_neighbours(i, :)
+  !  write(*,*) octree_neighbours(i, :)
   !enddo
+  !!write(*,*)
 
   !> print octree_leaf_neigh
+  !write(*,*) 'octree_leaf_neigh' 
   !do i = 1, octree%nleaves
-  !  write(*,*) 'octree_leaf_neigh', i, octree_leaf_neigh(i, :)
+  !  write(*,*) octree_leaf_neigh(i, :)
   !enddo
 
 
@@ -1431,7 +1414,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
                               octree_neighbours, octree_leaf_neigh, octree_leaf_cen) 
 
   call unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, nleaves) 
-
+  
   !> debug 
   !do i = 1, size(octree_leaf_neigh, 1)
   !  write(*,*) octree_leaf_neigh(i, :)
@@ -1444,16 +1427,15 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   do lv = 1, nleaves
     !I am on a leaf, cycle on all the particles inside the leaf
     if (octree_leaves(lv, 3) .gt. 0) then  
-    do ip = 1, octree_leaves(lv, 3) !> number of particles in the leaf 
+    do ip = 1, octree_leaves(lv, 3) !> number of particles in the leaf
+      !> get the index of the particle 
+      part_p_idx = octree_particles_id(lv, ip) 
       !> reset variable to zero 
       vel = 0.0_wp
       stretch = 0.0_wp
       stretch_alone = 0.0_wp
       grad = 0.0_wp ! 1*9 (vector form) 
       rotu = 0.0_wp
-
-      !> get the index of the particle 
-      part_p_idx = octree_particles_id(lv, ip)
       
       !> get the particle position
       pos_p(1) = cen((part_p_idx - 1)*3 + 1)  
@@ -1464,9 +1446,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       dir_p(2) = dir((part_p_idx - 1)*3 + 2)
       dir_p(3) = dir((part_p_idx - 1)*3 + 3)
       !> get the particle intensity 
-      alpha_p(1) = mag(part_p_idx)* dir_p(1)
-      alpha_p(2) = mag(part_p_idx)* dir_p(2)
-      alpha_p(3) = mag(part_p_idx)* dir_p(3)
+      alpha_p(1) = mag(part_p_idx) * dir_p(1)
+      alpha_p(2) = mag(part_p_idx) * dir_p(2)
+      alpha_p(3) = mag(part_p_idx) * dir_p(3)
       !> get the particle radius
       rVortex_p = rVortex(part_p_idx)
       !> get the particle volume
@@ -1540,9 +1522,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
           if (n_of_particles .gt. 0) then 
             do ipp = 1, n_of_particles
               !> get particles idx 
+              
               part_q_idx = octree_particles_id(neigh_idx, ipp)    
               
-
               !> get quantities of the particle 
               pos_q(1) = cen((part_q_idx - 1)*3 + 1)
               pos_q(2) = cen((part_q_idx - 1)*3 + 2)
@@ -1555,8 +1537,8 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
               alpha_q(3) = mag(part_q_idx)*dir_q(3) 
               rVortex_q = rVortex(part_q_idx)
               vol_q = vol(part_q_idx) 
-                call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-                                          dir_q, mag(part_q_idx),     & 
+              call compute_quantities_vortpart_test(pos_q, rVortex_q,           &
+                                          dir_q, mag(part_q_idx),                 & 
                                           pos_p, alpha_p, rVortex_p,              &
                                           v, str, ru)
               !write(*,*) v
@@ -1588,6 +1570,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
         neigh_idx = octree_leaf_neigh(lv, iln)
         if (neigh_idx .ne. -1) then 
           n_of_particles = octree_leaves(neigh_idx, 3)
+          if (n_of_particles .gt. 0) then
           do ipp = 1, n_of_particles
             part_q_idx = octree_particles_id(neigh_idx, ipp)
             pos_q(1) = cen((part_q_idx - 1)*3 + 1)
@@ -1625,11 +1608,14 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
             ! TODO
           enddo
         endif 
+        endif 
       enddo
-      !> interact with the particles inside the cell 
+      !> interact with the particles inside the cell
+      
       do ipp = 1, octree_leaves(lv, 3)
-        if (ipp .ne. ip) then
-          part_q_idx = octree_particles_id(lv, ipp)
+        !> get the index of the particle_q 
+        part_q_idx = octree_particles_id(lv, ipp) 
+        if (part_q_idx .ne. part_p_idx) then
           pos_q(1) = cen((part_q_idx - 1)*3 + 1)
           pos_q(2) = cen((part_q_idx - 1)*3 + 2)
           pos_q(3) = cen((part_q_idx - 1)*3 + 3)
@@ -1678,6 +1664,8 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       result_rotu((part_p_idx - 1)*3 + 1) = rotu(1)
       result_rotu((part_p_idx - 1)*3 + 2) = rotu(2)
       result_rotu((part_p_idx - 1)*3 + 3) = rotu(3)
+      ! debug
+      !write(*,*) 'Particle: ', part_p_idx, ' vel: ', result_vel((part_p_idx - 1)*3 + 1)
     enddo ! ip 
   endif 
   enddo ! lv
