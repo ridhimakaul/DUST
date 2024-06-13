@@ -464,9 +464,9 @@ subroutine update_wake_GPU(wake, octree)
     endif 
       
     if(sim_param%use_vd) then 
-      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + result_diff((id-1)*3 + 1)*two_nu_inf 
-      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((id-1)*3 + 2)*two_nu_inf 
-      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((id-1)*3 + 3)*two_nu_inf 
+      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + result_diff((id-1)*3 + 1)
+      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((id-1)*3 + 2)
+      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((id-1)*3 + 3)
     endif 
   end do
 
