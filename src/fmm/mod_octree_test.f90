@@ -1412,20 +1412,59 @@ end subroutine unpack_multipole
 
 subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
                                         result_vel, result_rotu, result_stretch, result_diff)
-  !interface
-  !  subroutine UpdateMultipole(total_neighbours, octree_neighbours, particle_cell_id, particle_id, &
-  !                            particle_cen, particle_dir, particle_Vortex, particle_mag, &
-  !                            particle_vol, total_particles, result_vel, result_rotu, &
-  !                            result_stretch, result_diff, use_vs, use_divfilt, use_vd) bind(C, name="UpdateMultipole")
-  !    use iso_c_binding
-  !    integer(c_int), value, intent(in) :: total_neighbours, total_particles
-  !    integer(c_int), dimension(total_neighbours,27), intent(in) :: octree_neighbours
-  !    integer(c_int), dimension(*), intent(in) :: particle_cell_id, particle_id
-  !    real(c_float), dimension(*), intent(in) :: particle_cen, particle_dir, particle_Vortex, particle_mag, particle_vol
-  !    real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
-  !    logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
-  !  end subroutine UpdateMultipole
-  !end interface
+  use iso_c_binding
+  interface
+    subroutine UpdateFMM(&
+        nleaves, &
+        p_octree_leaves, octree_leaves_row, octree_leaves_col, &
+        p_octree_particles_id, octree_particles_id_row, octree_particles_id_col, &
+        p_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col, &
+        size_exp_octree, &
+        p_octree_neighbours, octree_neighbours_row, octree_neighbours_col, &
+        octree_cell_start, &
+        octree_cell_npart, &
+        octree_cell_particles_id, &
+        p_octree_leaf_neigh, octree_leaf_neigh_row, octree_leaf_neigh_col, &
+        p_mp_b, &
+        p_mp_c, &
+        p_pexp_pwr, &
+        cen,& 
+        dir,& 
+        rVortex,&
+        mag, & 
+        vol, &
+        result_vel, &
+        result_rotu,&
+        result_stretch, & 
+        result_diff, &
+        use_vs, &
+        use_divfilt, & 
+        use_vd) bind(C, name="UpdateFMM")
+      use iso_c_binding
+      ! integer and bool
+      integer(c_int), value, intent(in) :: nleaves, size_exp_octree
+      logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
+      ! integer row and columns 
+      integer(c_int), value, intent(in) :: octree_leaves_row, octree_leaves_col
+      integer(c_int), value, intent(in) :: octree_particles_id_row, octree_particles_id_col
+      integer(c_int), value, intent(in) :: octree_leaf_cen_row, octree_leaf_cen_col
+      integer(c_int), value, intent(in) :: octree_neighbours_row, octree_neighbours_col
+      integer(c_int), value, intent(in) :: octree_leaf_neigh_row, octree_leaf_neigh_col
+      ! matrix 
+      type(c_ptr), intent(in), value :: p_octree_leaves
+      type(c_ptr), intent(in), value :: p_octree_particles_id
+      type(c_ptr), intent(in), value :: p_octree_leaf_cen
+      type(c_ptr), intent(in), value :: p_octree_neighbours
+      type(c_ptr), intent(in), value :: p_octree_leaf_neigh
+      ! array input
+      integer(c_int), dimension(*), intent(in) :: octree_cell_start, octree_cell_npart, &
+                                                  octree_cell_particles_id
+      real(c_float), dimension(*), intent(in) :: p_mp_b, p_mp_c, p_pexp_pwr, &
+                                                 cen,dir,rVortex,mag,vol
+      ! array output
+      real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
+    end subroutine UpdateFMM
+  end interface
 
   real(wp),           intent(in)         :: cen(:), dir(:)
   real(wp),           intent(in)         :: rVortex(:), mag(:), vol(:)
@@ -1450,14 +1489,22 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   integer, allocatable  :: particle_id(:)  
   real(wp), allocatable :: p_mp_b(:), p_mp_c(:), p_pexp_pwr(:)
 
-  integer,  allocatable :: octree_leaves(:,:), octree_particles_id(:,:)
-  real(wp), allocatable :: octree_leaf_cen(:,:)
-  integer,  allocatable :: octree_neighbours(:,:) 
-  integer,  allocatable :: octree_leaf_neigh(:,:)
+  integer,  allocatable, target :: octree_leaves(:,:)
+  integer,  allocatable, target :: octree_particles_id(:,:)
+  real(wp), allocatable, target :: octree_leaf_cen(:,:)
+  integer,  allocatable, target :: octree_neighbours(:,:) 
+  integer,  allocatable, target :: octree_leaf_neigh(:,:)
   integer,  allocatable :: octree_cell_npart(:), octree_cell_particles_id(:), octree_cell_start(:)  
   integer               :: part_q_idx, part_p_idx, n_of_particles, in, part_start_idx
   integer               :: neigh_idx
   
+  real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:), p_pexp_pwr_t(:)
+  real(c_float), allocatable :: cen_t(:),dir_t(:), rVortex_t(:)
+  real(c_float), allocatable :: mag_t(:),vol_t(:)
+  real(c_float), allocatable :: result_vel_t(:),result_rotu_t(:)
+  real(c_float), allocatable :: result_stretch_t(:),result_diff_t(:)
+  logical(c_bool) :: use_vs, use_divfilt, use_vd 
+
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
   t0 = dust_time()
@@ -1476,7 +1523,46 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   t_unpack = dust_time() - t_unpack
   write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.'
   
+  p_mp_b_t = real(p_mp_b, kind=4)
+  p_mp_c_t = real(p_mp_c, kind=4)
+  p_pexp_pwr_t = real(p_pexp_pwr, kind=4)
+  cen_t = real(cen, kind=4)
+  dir_t = real(dir, kind=4)
+  rVortex_t = real(rVortex, kind=4)
+  mag_t = real(mag, kind=4)
+  vol_t = real(vol, kind=4)
+  result_vel_t = real(result_vel, kind=4)
+  result_rotu_t = real(result_rotu, kind=4)
+  result_stretch_t = real(result_stretch, kind=4)
+  result_diff_t = real(result_diff, kind=4)
+  use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd  =sim_param%use_vd
 
+  call UpdateFMM(nleaves, c_loc(octree_leaves),  size(octree_leaves, 1), size(octree_leaves, 2), &
+    c_loc(octree_particles_id), size(octree_particles_id,1), size(octree_particles_id,2), &
+    c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
+    size_exp_octree, &
+    c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
+    octree_cell_start, &
+    octree_cell_npart, &
+    octree_cell_particles_id, &
+    c_loc(octree_leaf_neigh), size(octree_leaf_neigh,1),size( octree_leaf_neigh,2), &
+    p_mp_b_t, &
+    p_mp_c_t, &
+    p_pexp_pwr_t, &
+    cen_t,& 
+    dir_t,& 
+    rVortex_t,&
+    mag_t, & 
+    vol_t, &
+    result_vel_t, &
+    result_rotu_t,&
+    result_stretch_t, & 
+    result_diff_t, &
+    use_vs, &
+    use_divfilt, & 
+    use_vd)
   !> some boolean flags  (they can be always true)
   !use_vs = sim_param%use_vs
   !use_divfilt = sim_param%use_divfilt
