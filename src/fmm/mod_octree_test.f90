@@ -836,14 +836,11 @@ subroutine sort_particles(wparts, n_prt, octree)
   !Last dive down the levels to set the leaf neighbours
   do l = 2,ll
     !cycle on the elements on the level
-!!$omp parallel do collapse(3) private(i,j,k,ic,kc,jc) schedule(dynamic)
+!$omp parallel do collapse(3) private(i,j,k,ic,kc,jc) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
     if(octree%layers(l)%lcells(i,j,k)%active) then
       !1) get the leaf neighbours from the parent if it exists
       !if(associated(octree%layers(l)%lcells(i,j,k)%parent%p)) then
-      if (octree%layers(l)%lcells(i,j,k)%idx_cell .eq. 363) then 
-          write(*,*) 'l, i, j, k', l, i, j, k, octree%layers(l)%lcells(i,j,k)%idx_cell
-      endif
         call push_ptr(octree%layers(l)%lcells(i,j,k)%leaf_neigh, &
                       octree%layers(l)%lcells(i,j,k)%parent%p%leaf_neigh, nl)
       !endif
@@ -860,7 +857,7 @@ subroutine sort_particles(wparts, n_prt, octree)
       enddo; enddo; enddo !neighbour cells ic,jc,kc
     endif !active
     enddo; enddo; enddo !layer cells i,j,k
-!!$omp end parallel do
+!$omp end parallel do
   enddo
 
   octree%nleaves = nl
@@ -1220,7 +1217,7 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         
         !stretching: grad_ij = d u_j / d x_i (transpose) 
         grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
-                product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
+                product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m)) 
       enddo
 
       velv(:,ip) = vel
@@ -1274,18 +1271,6 @@ subroutine apply_multipole_optimized_CPU(part, octree)
           if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
             
             do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart 
-              !> debug (only particle 8 and 9 are off)
-              !if (octree%leaves(lv)%p%cell_parts(ip)%p%id .eq. 8) then 
-              !  write(*,*) 'neighbours', lv, i, j, k, octree%leaves(lv)%p%neighbours(i,j,k)%p%idx_leaf, & 
-              !                                        octree%leaves(lv)%p%neighbours(i,j,k)%p%idx_cell
-              !  write(*,*) 'id_p', octree%leaves(lv)%p%cell_parts(ip)%p%id
-              !  write(*,*) 'id_q', octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p%id
-              !  write(*,*) 'pos_q', octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p%cen
-              !  write(*,*) 'pos_p', pos 
-              !  write(*,*) 'alpha_q', octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p%mag * &
-              !                        octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p%dir
-              !  write(*,*) 'alpha_p', alpha 
-              !endif 
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_quantities(pos, alpha,  octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex , &
                                         v, str, ru)
@@ -1402,15 +1387,15 @@ subroutine unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,
       p_mp_b((j - 1)*3 + 3) = octree%leaves(lv)%p%mp%b(3,m) !real(octree%leaves(lv)%p%mp%b(3,m), kind=4)
       !> c (if use stretch)
       if (sim_param%use_vs) then
-        p_mp_c((j - 1)*3 + 1) = octree%leaves(lv)%p%mp%c(1,1,m) !real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4)
-        p_mp_c((j - 1)*3 + 2) = octree%leaves(lv)%p%mp%c(1,2,m) !real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4)
-        p_mp_c((j - 1)*3 + 3) = octree%leaves(lv)%p%mp%c(1,3,m) !real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4)
-        p_mp_c((j - 1)*3 + 4) = octree%leaves(lv)%p%mp%c(2,1,m) !real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4)
-        p_mp_c((j - 1)*3 + 5) = octree%leaves(lv)%p%mp%c(2,2,m) !real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4)
-        p_mp_c((j - 1)*3 + 6) = octree%leaves(lv)%p%mp%c(2,3,m) !real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4)
-        p_mp_c((j - 1)*3 + 7) = octree%leaves(lv)%p%mp%c(3,1,m) !real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4)
-        p_mp_c((j - 1)*3 + 8) = octree%leaves(lv)%p%mp%c(3,2,m) !real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4)
-        p_mp_c((j - 1)*3 + 9) = octree%leaves(lv)%p%mp%c(3,3,m) !real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4)    
+        p_mp_c((j - 1)*9 + 1) = octree%leaves(lv)%p%mp%c(1,1,m) !real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4)
+        p_mp_c((j - 1)*9 + 2) = octree%leaves(lv)%p%mp%c(1,2,m) !real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4)
+        p_mp_c((j - 1)*9 + 3) = octree%leaves(lv)%p%mp%c(1,3,m) !real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4)
+        p_mp_c((j - 1)*9 + 4) = octree%leaves(lv)%p%mp%c(2,1,m) !real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4)
+        p_mp_c((j - 1)*9 + 5) = octree%leaves(lv)%p%mp%c(2,2,m) !real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4)
+        p_mp_c((j - 1)*9 + 6) = octree%leaves(lv)%p%mp%c(2,3,m) !real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4)
+        p_mp_c((j - 1)*9 + 7) = octree%leaves(lv)%p%mp%c(3,1,m) !real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4)
+        p_mp_c((j - 1)*9 + 8) = octree%leaves(lv)%p%mp%c(3,2,m) !real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4)
+        p_mp_c((j - 1)*9 + 9) = octree%leaves(lv)%p%mp%c(3,3,m) !real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4)     
       endif 
       j = j + 1  
     enddo
@@ -1452,7 +1437,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   real(wp)              :: pos_p(3), pos_q(3), alpha_p(3), alpha_q(3) 
   real(wp)              :: dir_p(3), dir_q(3), dist(3) 
   real(wp)              :: vol_p, vol_q, rVortex_p, rVortex_q
-  integer               :: cen_idx, multipole_idx
+  integer               :: cen_idx, mult_vel_idx, mult_grad_idx
 
   integer               :: total_particles, ncells_tot, nleaves, size_exp_octree, idx, part_idx
   integer, allocatable  :: particle_cell_id(:)
@@ -1525,33 +1510,38 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
 
       !> apply the local multipole expansion
       do m = 1, size_exp_octree
-        multipole_idx = (lv - 1)*3*size_exp_octree + (m - 1)*3 
-        !In C++ this would be:
+        !> velocity 
+        ! In C++ this would be:
         ! multipole_idx = lv*3*size_exp_octree + m*3 
+        mult_vel_idx = (lv - 1)*3*size_exp_octree + (m - 1)*3
+        b(1) = p_mp_b(mult_vel_idx + 1)
+        b(2) = p_mp_b(mult_vel_idx + 2)
+        b(3) = p_mp_b(mult_vel_idx + 3)
 
-        b(1) = p_mp_b(multipole_idx + 1)
-        b(2) = p_mp_b(multipole_idx + 2)
-        b(3) = p_mp_b(multipole_idx + 3)
+        !> gradient 
+        mult_grad_idx = (lv - 1)*9*size_exp_octree + (m - 1)*9
+        c(1) = p_mp_c(mult_grad_idx + 1)
+        c(2) = p_mp_c(mult_grad_idx + 2)
+        c(3) = p_mp_c(mult_grad_idx + 3)
+        c(4) = p_mp_c(mult_grad_idx + 4)
+        c(5) = p_mp_c(mult_grad_idx + 5)
+        c(6) = p_mp_c(mult_grad_idx + 6)
+        c(7) = p_mp_c(mult_grad_idx + 7)
+        c(8) = p_mp_c(mult_grad_idx + 8)
+        c(9) = p_mp_c(mult_grad_idx + 9) 
         
-        c(1) = p_mp_c(multipole_idx + 1)
-        c(2) = p_mp_c(multipole_idx + 2)
-        c(3) = p_mp_c(multipole_idx + 3)
-        c(4) = p_mp_c(multipole_idx + 4)
-        c(5) = p_mp_c(multipole_idx + 5)
-        c(6) = p_mp_c(multipole_idx + 6)
-        c(7) = p_mp_c(multipole_idx + 7)
-        c(8) = p_mp_c(multipole_idx + 8)
-        c(9) = p_mp_c(multipole_idx + 9) 
-
+        !> exponents 
         pwr(1) = p_pexp_pwr((m - 1)*3 + 1)
         pwr(2) = p_pexp_pwr((m - 1)*3 + 2)
         pwr(3) = p_pexp_pwr((m - 1)*3 + 3) 
 
         prod_multipole = (dist(1)**pwr(1))*(dist(2)**pwr(2))*(dist(3)**pwr(3))  
+
         !> velocity 
         vel(1) = vel(1) + b(1)*prod_multipole 
         vel(2) = vel(2) + b(2)*prod_multipole
         vel(3) = vel(3) + b(3)*prod_multipole 
+        
         !> gradient 
         grad(1) = grad(1) + c(1)*prod_multipole 
         grad(2) = grad(2) + c(2)*prod_multipole
@@ -1562,13 +1552,15 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
         grad(7) = grad(7) + c(7)*prod_multipole
         grad(8) = grad(8) + c(8)*prod_multipole
         grad(9) = grad(9) + c(9)*prod_multipole  
+        
       enddo 
 
       !> stretch alpha*grad^T 
       stretch(1) = stretch(1) + alpha_p(1)*grad(1) + alpha_p(2)*grad(2) + alpha_p(3)*grad(3)
       stretch(2) = stretch(2) + alpha_p(1)*grad(4) + alpha_p(2)*grad(5) + alpha_p(3)*grad(6)
       stretch(3) = stretch(3) + alpha_p(1)*grad(7) + alpha_p(2)*grad(8) + alpha_p(3)*grad(9) 
-      !> grad X 
+
+      !> gradcross 
       rotu(1) = grad(6) - grad(8) ! grad(2,3) - grad(3,2) 
       rotu(2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
       rotu(3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
@@ -1703,6 +1695,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
           diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf 
         endif 
       enddo  ! ipp
+
       ! update results (fill the result arrays) 
       result_vel((part_p_idx - 1)*3 + 1) = vel(1) 
       result_vel((part_p_idx - 1)*3 + 2) = vel(2)
