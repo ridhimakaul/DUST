@@ -88,11 +88,18 @@ void UpdateFMM(
             }
         }
 
-        for (size_t i = 0; i < octree_particles_id_row; i++) {
-            for (size_t j = 0; j < octree_particles_id_col; j++) {
-                octree_particles_id[i][j] = p_octree_particles_id[i + j * octree_particles_id_row];
+        for (size_t i = 0; i < octree_neighbours_row; i++) {
+            for (size_t j = 0; j < octree_neighbours_col; j++) {
+                octree_neighbours[i][j] = p_octree_neighbours[i + j * octree_neighbours_row];
             }
         }
+        //for (size_t i = 0; i < octree_particles_id_row; i++) {
+        //    for (size_t j = 0; j < octree_particles_id_col; j++) {
+        //        octree_particles_id[i][j] = p_octree_particles_id[i + j * octree_particles_id_row];
+        //        printf("%i ", p_octree_particles_id[i + j * octree_particles_id_row]); // Column-major order
+//
+        //    }
+        //}
         /*
         for (size_t i = 0; i < octree_leaf_cen_row; i++) {
             for (size_t j = 0; j < octree_leaf_cen_col; j++) {
@@ -112,13 +119,13 @@ void UpdateFMM(
             }
         }*/
 
-        // Print the matrix
-        for (int i = 0; i < octree_leaf_cen_row; i++) {
-            for (int j = 0; j < octree_leaf_cen_col; j++) {
-                printf("%i ", octree_leaf_cen[i][j]); // Column-major order
-            }
-            printf("\n");
-        }
+        //// Print the matrix
+        //for (int i = 0; i < octree_leaf_cen_row; i++) {
+        //    for (int j = 0; j < octree_leaf_cen_col; j++) {
+        //        printf("%i ", octree_leaf_cen[i][j]); // Column-major order
+        //    }
+        //    printf("\n");
+        //}
 
 
         }

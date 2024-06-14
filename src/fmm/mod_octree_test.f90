@@ -896,7 +896,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   !> array where the first column is the leaf index, the second is the cell associated to the leaf
   !> and the third is the number of particles in the cell
   allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
-  allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = -1
+  allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = 0
   npart_max = -1
   nleaf_neigh_max = -1 
   
