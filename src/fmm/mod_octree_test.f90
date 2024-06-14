@@ -887,8 +887,8 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   integer, allocatable, intent(out)     :: octree_cell_start(:)
   real(wp), allocatable, intent(out)    :: octree_cen(:,:) 
 
-  integer, allocatable :: leaf_matrix_lower(:,:), tmp(:)
-  integer :: ip, ipp, i, j, k, idx_cell, l, child, il
+  integer, allocatable :: leaf_matrix_lower(:,:), tmp(:), tmp2(:) 
+  integer :: ip, ipp, i, j, k, idx_cell, l, child, il, old_size, new_size 
   integer :: ic, jc, kc, icc, icp, neigh, lv, iln
   integer :: idx(3), idx_max(3), ll, idx_start 
   integer :: npart_max
@@ -928,24 +928,57 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   idx_start = 0
   allocate(octree_cell_npart(octree%ncells_tot)); octree_cell_npart = 0
   allocate(octree_cell_start(octree%ncells_tot)); octree_cell_start = 0 
+  allocate(octree_cell_particles_id(0)); octree_cell_particles_id = 0 
   do l = 1, octree%nlevels
     do k = 1,octree%ncl(3,l); do j = 1,octree%ncl(2,l); do i = 1,octree%ncl(1,l) 
       idx_cell = octree%layers(l)%lcells(i,j,k)%idx_cell
       octree_cell_npart(idx_cell) = octree%layers(l)%lcells(i,j,k)%npart ! contains the number of particles in the cell 
       octree_cell_start(idx_cell) = idx_start                            ! contains the starting index of the particles in the cell 
-      allocate(tmp (octree%layers(l)%lcells(i,j,k)%npart)); tmp = 0 
-      do ip = 1, octree%layers(l)%lcells(i,j,k)%npart 
-        if (.not. octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%free) then
-          idx_start = idx_start + 1 !> id_start is the index of the particle in the octree_particles_id_cell 
-          tmp(ip) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id  
+      if (octree%layers(l)%lcells(i,j,k)%npart .gt. 0) then 
+        !> allocate the array 
+        allocate(tmp(octree%layers(l)%lcells(i,j,k)%npart)); tmp = 0 
+        do ip = 1, octree%layers(l)%lcells(i,j,k)%npart 
+          if (.not. octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%free) then
+            idx_start = idx_start + 1 !> id_start is the index of the particle in the octree_particles_id_cell 
+            tmp(ip) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id 
+            !write(*,*) 'tmp', tmp(ip) 
+          endif 
+        enddo
+        !> append tmp to octree_cell_particles_id 
+        old_size = size(octree_cell_particles_id) 
+        new_size = old_size + size(tmp)
+        if (allocated(octree_cell_particles_id)) then 
+          !> Create a temporary copy of octree_cell_particles_id
+          allocate(tmp2(old_size)); tmp2 = octree_cell_particles_id 
+          !> Reallocate octree_cell_particles_id with the new size 
+          deallocate(octree_cell_particles_id); 
+          allocate(octree_cell_particles_id(new_size)); 
+          !> Copy the old data back into octree_cell_particles_id 
+          octree_cell_particles_id(1:old_size) = tmp2
+          deallocate(tmp2) 
+        else 
+          allocate(octree_cell_particles_id(new_size)); octree_cell_particles_id = 0
         endif 
-      enddo
-      !> grow the array 
-      call move_alloc(tmp , octree_cell_particles_id)  
-      !> clean up 
-      if (allocated(tmp)) deallocate(tmp) 
+
+        !> append elements from tmp to the end of octree_cell_particles_id
+        octree_cell_particles_id(old_size+1:new_size) = tmp 
+        !> clean up 
+        if (allocated(tmp)) deallocate(tmp)
+      endif 
     enddo; enddo; enddo
   enddo
+
+  !> debug 
+  write(*,*) 'octree_cell_particles_id', size(octree_cell_particles_id)
+  do i = 1, size(octree_cell_particles_id)
+    write(*,*) octree_cell_particles_id(i)
+  enddo
+  !> debug
+  write(*,*) 'octree_cell_npart', size(octree_cell_npart) 
+  write(*,*) 'octree_cell_start', size(octree_cell_start) 
+  write(*,*) 'octree_cell_start(359)', octree_cell_start(359)
+  write(*,*) 'octree_cell_npart(359)', octree_cell_npart(359)
+
 
   allocate(octree_particles_id(octree%ncells_tot, npart_max)); octree_particles_id = 0 
   do lv = 1, octree%nleaves
@@ -1560,7 +1593,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
           n_of_particles = octree_cell_npart(neigh_idx)     !> get the number of particles in the neighbour cell
           do ipp = 1, n_of_particles
             !> get particles idx 
-            part_q_idx = octree_cell_particles_id((neigh_idx - 1) + ipp)   
+            part_q_idx = octree_cell_particles_id((part_start_idx - 1) + ipp)   
             !> get quantities of the particle 
             pos_q(1) = cen((part_q_idx - 1)*3 + 1)
             pos_q(2) = cen((part_q_idx - 1)*3 + 2)
