@@ -888,7 +888,8 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   integer :: ip, ipp, i, j, k, idx_cell, l, child, il, old_size, new_size 
   integer :: ic, jc, kc, icc, icp, neigh, lv, iln
   integer :: idx(3), idx_max(3), ll, idx_start 
-  integer :: npart_max
+  real(t_realtime) :: t_unpack
+  integer :: npart_max, nleaf_neigh_max, total_size
   character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
   
   
@@ -896,8 +897,9 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   !> and the third is the number of particles in the cell
   allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
   allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = -1
-  allocate(octree_leaf_neigh(octree%nleaves, 100)); octree_leaf_neigh = -1 
   npart_max = -1
+  nleaf_neigh_max = -1 
+  
   do lv = 1, octree%nleaves
     octree_leaves(lv, 1) = octree%leaves(lv)%p%idx_leaf
     octree_leaves(lv, 2) = octree%leaves(lv)%p%idx_cell
@@ -906,13 +908,19 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
     if(octree%leaves(lv)%p%npart .gt. npart_max) then
       npart_max = octree%leaves(lv)%p%npart 
     endif
+    !> find maximum leaf neigh
+    if (size(octree%leaves(lv)%p%leaf_neigh) .gt. nleaf_neigh_max) then 
+      nleaf_neigh_max = size(octree%leaves(lv)%p%leaf_neigh)
+    endif 
   enddo
 
   !> leaves centers
   allocate(octree_cen(octree%nleaves, 3)); octree_cen = 0.0_wp
+  !$omp parallel do private(lv)
   do lv = 1, octree%nleaves
     octree_cen(lv, :) = octree%leaves(lv)%p%cen !real(octree%leaves(lv)%p%cen, kind=4) 
   enddo
+  !$omp end parallel do 
 
   ! get the particles id of each cell
   ! to save memory we create three arrays:
@@ -925,47 +933,41 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   idx_start = 1
   allocate(octree_cell_npart(octree%ncells_tot)); octree_cell_npart = 0
   allocate(octree_cell_start(octree%ncells_tot)); octree_cell_start = 0 
-  allocate(octree_cell_particles_id(0)); octree_cell_particles_id = 0 
+  !allocate(octree_cell_particles_id(0)); octree_cell_particles_id = 0 
+  total_size = 0
+  ! profile 
+  t_unpack = dust_time() 
+  !> get particles total 
   do l = 1, octree%nlevels
     do k = 1,octree%ncl(3,l); do j = 1,octree%ncl(2,l); do i = 1,octree%ncl(1,l) 
+      total_size = total_size + octree%layers(l)%lcells(i,j,k)%npart
       idx_cell = octree%layers(l)%lcells(i,j,k)%idx_cell
-      octree_cell_npart(idx_cell) = octree%layers(l)%lcells(i,j,k)%npart ! contains the number of particles in the cell 
-      octree_cell_start(idx_cell) = idx_start                            ! contains the starting index of the particles in the cell 
+      octree_cell_npart(idx_cell) = octree%layers(l)%lcells(i,j,k)%npart ! contains the number of particles in the cell
+      octree_cell_start(idx_cell) = idx_start                            ! contains the starting index of the particles in the cell
       if (octree%layers(l)%lcells(i,j,k)%npart .gt. 0) then 
-        !> allocate the array 
-        allocate(tmp(octree%layers(l)%lcells(i,j,k)%npart)); tmp = 0 
         do ip = 1, octree%layers(l)%lcells(i,j,k)%npart 
-          if (.not. octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%free) then
-            idx_start = idx_start + 1 !> id_start is the index of the particle in the octree_particles_id_cell 
-            tmp(ip) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id 
-            !write(*,*) 'tmp', tmp(ip) 
-          endif 
+          idx_start = idx_start + 1 
         enddo
-        !> append tmp to octree_cell_particles_id 
-        old_size = size(octree_cell_particles_id) 
-        new_size = old_size + size(tmp)
-        if (allocated(octree_cell_particles_id)) then 
-          !> Create a temporary copy of octree_cell_particles_id
-          allocate(tmp2(old_size)); tmp2 = octree_cell_particles_id 
-          !> Reallocate octree_cell_particles_id with the new size 
-          deallocate(octree_cell_particles_id); 
-          allocate(octree_cell_particles_id(new_size)); 
-          !> Copy the old data back into octree_cell_particles_id 
-          octree_cell_particles_id(1:old_size) = tmp2
-          deallocate(tmp2) 
-        else 
-          allocate(octree_cell_particles_id(new_size)); octree_cell_particles_id = 0
-        endif 
-
-        !> append elements from tmp to the end of octree_cell_particles_id
-        octree_cell_particles_id(old_size+1:new_size) = tmp 
-        !> clean up 
-        if (allocated(tmp)) deallocate(tmp)
       endif 
     enddo; enddo; enddo
   enddo
+  
+  allocate(octree_cell_particles_id(total_size)); octree_cell_particles_id = 0 
+  !$OMP PARALLEL DO PRIVATE(l, k, j, i, idx_start)
+  do l = 1, octree%nlevels
+    do k = 1,octree%ncl(3,l); do j = 1,octree%ncl(2,l); do i = 1,octree%ncl(1,l) 
+      idx_start = octree_cell_start(octree%layers(l)%lcells(i,j,k)%idx_cell) 
+      if (octree%layers(l)%lcells(i,j,k)%npart .gt. 0) then 
+        do ip = 1, octree%layers(l)%lcells(i,j,k)%npart
+          octree_cell_particles_id(ip + idx_start - 1) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id 
+        enddo
+      endif
+    enddo; enddo; enddo 
+  enddo 
+  !$OMP END PARALLEL DO
 
   allocate(octree_particles_id(octree%ncells_tot, npart_max)); octree_particles_id = 0 
+  !$omp parallel do private(lv, ip)
   do lv = 1, octree%nleaves
     do ip = 1, octree%leaves(lv)%p%npart
       if (.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
@@ -973,8 +975,10 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
       endif
     enddo
   enddo
+  !$omp end parallel do 
 
   !> neighbours
+  !$omp parallel do private(lv, neigh, i, j, k)
   do lv = 1, octree%nleaves
     neigh = 0 
     !consider also the if condition: not needed in the apply multipole 
@@ -987,15 +991,17 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
       endif  
     enddo; enddo; enddo
   enddo
+  !$omp end parallel do 
 
-
+  allocate(octree_leaf_neigh(octree%nleaves, nleaf_neigh_max)); octree_leaf_neigh = -1 
   !> leaf_neigh 
+  !$omp parallel do private(lv, iln)
   do lv = 1, octree%nleaves
     do iln = 1, size(octree%leaves(lv)%p%leaf_neigh)
       octree_leaf_neigh(lv, iln) = octree%leaves(lv)%p%leaf_neigh(iln)%p%idx_leaf
     enddo
   enddo
-
+  !$omp end parallel do
   !write(*,*) 'octree_particle_id'
   !do i = 1, octree%ncells_tot
   !  write(*,*) octree_particles_id(i, :)
@@ -1432,7 +1438,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   integer               :: i, j, k, s,x, lv, ip, ipp, m, ie, iln
   real(wp)              :: grad(9), b(3), c(9), pwr(3), cen_leaf(3)
   real(wp)              :: prod_multipole
-  real(t_realtime)      :: tsta , tend
+  real(t_realtime)      :: tsta , tend, t_unpack
   real(wp)              :: rotu(3), ru(3), vel(3), v(3), stretch(3), str(3), diff(3), df(3)  
   real(wp)              :: pos_p(3), pos_q(3), alpha_p(3), alpha_q(3) 
   real(wp)              :: dir_p(3), dir_q(3), dist(3) 
@@ -1456,11 +1462,19 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   !for all the leaves apply the local expansion and then local interactions
   t0 = dust_time()
 
+  !> profile 
+  t_unpack = dust_time()
   call unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
                               octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
                               octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
-
+  t_unpack = dust_time() - t_unpack
+  write(*,*) 'Unpacked particles in: ' , t_unpack,' s.'
+  
+  !> profile
+  t_unpack = dust_time()
   call unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, nleaves) 
+  t_unpack = dust_time() - t_unpack
+  write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.'
   
 
   !> some boolean flags  (they can be always true)
