@@ -922,7 +922,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   ! 2) octree_cell_npart: contains the number of particles in the cell; has length ncells_tot 
   ! 3) octree_cell_start: contains the starting index (in vector octree_cell_particles_id) 
   !    of first particle in the cell; has length ncells_tot  
-  idx_start = 0
+  idx_start = 1
   allocate(octree_cell_npart(octree%ncells_tot)); octree_cell_npart = 0
   allocate(octree_cell_start(octree%ncells_tot)); octree_cell_start = 0 
   allocate(octree_cell_particles_id(0)); octree_cell_particles_id = 0 
@@ -1573,7 +1573,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
           n_of_particles = octree_cell_npart(neigh_idx)     !> get the number of particles in the neighbour cell
           do ipp = 1, n_of_particles
             !> get particles idx 
-            part_q_idx = octree_cell_particles_id(part_start_idx + ipp)   
+            part_q_idx = octree_cell_particles_id(part_start_idx + ipp - 1)   
             !> get quantities of the particle 
             pos_q(1) = cen((part_q_idx - 1)*3 + 1)
             pos_q(2) = cen((part_q_idx - 1)*3 + 2)
