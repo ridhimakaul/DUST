@@ -873,24 +873,24 @@ end subroutine sort_particles
 
 !----------------------------------------------------------------------
 
-subroutine unpack_sorted_particles(octree, npart_tot, octree_leaves, octree_particles_id, &  
+subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
                                   octree_neighbours, octree_leaf_neigh, octree_cen, & 
-                                  octree_particles_id_cell, octree_npart)
+                                  octree_cell_particles_id, octree_cell_npart, octree_cell_start)
 
   type(t_octree), intent(inout), target :: octree
-  integer, intent(in)                   :: npart_tot 
   integer, allocatable, intent(out)     :: octree_particles_id(:,:) 
   integer, allocatable, intent(out)     :: octree_leaves(:,:)
   integer, allocatable, intent(out)     :: octree_neighbours(:,:)
   integer, allocatable, intent(out)     :: octree_leaf_neigh(:,:)
-  integer, allocatable, intent(out)     :: octree_particles_id_cell(:,:)
-  integer, allocatable, intent(out)     :: octree_npart(:) 
+  integer, allocatable, intent(out)     :: octree_cell_particles_id(:)
+  integer, allocatable, intent(out)     :: octree_cell_npart(:) 
+  integer, allocatable, intent(out)     :: octree_cell_start(:)
   real(wp), allocatable, intent(out)    :: octree_cen(:,:) 
 
-  integer, allocatable :: leaf_matrix_lower(:,:)
+  integer, allocatable :: leaf_matrix_lower(:,:), tmp(:)
   integer :: ip, ipp, i, j, k, idx_cell, l, child, il
   integer :: ic, jc, kc, icc, icp, neigh, lv, iln
-  integer :: idx(3), idx_max(3), ll
+  integer :: idx(3), idx_max(3), ll, idx_start 
   integer :: npart_max
   character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
   
@@ -917,25 +917,36 @@ subroutine unpack_sorted_particles(octree, npart_tot, octree_leaves, octree_part
     octree_cen(lv, :) = octree%leaves(lv)%p%cen !real(octree%leaves(lv)%p%cen, kind=4) 
   enddo
 
-
-  !> find id of particles in the octree in cell (find a better way to do this) the size is ncellxnpart_tot 
-  !> the first column is the cell index, the second is the particle index  
-
-  allocate(octree_particles_id_cell(octree%ncells_tot, npart_tot)); octree_particles_id_cell = 0 
-  allocate(octree_npart(octree%ncells_tot)); octree_npart = 0 
+  ! get the particles id of each cell
+  ! to save memory we create three arrays:
+  ! 1) octree_cell_particles_id: constains the id of the particles in the cell 
+  !       form by a series of arrays (tmp) each of them has the length of npart in the cell.
+  !       in the end we move all the particles id in a single array (move_alloc) 
+  ! 2) octree_cell_npart: contains the number of particles in the cell; has length ncells_tot 
+  ! 3) octree_cell_start: contains the starting index (in vector octree_cell_particles_id) 
+  !    of first particle in the cell; has length ncells_tot  
+  idx_start = 0
+  allocate(octree_cell_npart(octree%ncells_tot)); octree_cell_npart = 0
+  allocate(octree_cell_start(octree%ncells_tot)); octree_cell_start = 0 
   do l = 1, octree%nlevels
     do k = 1,octree%ncl(3,l); do j = 1,octree%ncl(2,l); do i = 1,octree%ncl(1,l) 
       idx_cell = octree%layers(l)%lcells(i,j,k)%idx_cell
-      octree_npart(idx_cell) = octree%layers(l)%lcells(i,j,k)%npart
-      if (octree%layers(l)%lcells(i,j,k)%npart .gt. 0) then
-        do ip = 1, octree%layers(l)%lcells(i,j,k)%npart 
-          if (.not. octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%free) then
-            octree_particles_id_cell(idx_cell, ip) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id
-          endif 
-        enddo
-      endif  
+      octree_cell_npart(idx_cell) = octree%layers(l)%lcells(i,j,k)%npart ! contains the number of particles in the cell 
+      octree_cell_start(idx_cell) = idx_start                            ! contains the starting index of the particles in the cell 
+      allocate(tmp (octree%layers(l)%lcells(i,j,k)%npart)); tmp = 0 
+      do ip = 1, octree%layers(l)%lcells(i,j,k)%npart 
+        if (.not. octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%free) then
+          idx_start = idx_start + 1 !> id_start is the index of the particle in the octree_particles_id_cell 
+          tmp(ip) = octree%layers(l)%lcells(i,j,k)%cell_parts(ip)%p%id  
+        endif 
+      enddo
+      !> grow the array 
+      call move_alloc(tmp , octree_cell_particles_id)  
+      !> clean up 
+      if (allocated(tmp)) deallocate(tmp) 
     enddo; enddo; enddo
   enddo
+
   allocate(octree_particles_id(octree%ncells_tot, npart_max)); octree_particles_id = 0 
   do lv = 1, octree%nleaves
     do ip = 1, octree%leaves(lv)%p%npart
@@ -1431,18 +1442,17 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   real(wp), allocatable :: octree_leaf_cen(:,:)
   integer,  allocatable :: octree_neighbours(:,:) 
   integer,  allocatable :: octree_leaf_neigh(:,:)
-  integer,  allocatable :: octree_npart(:), octree_particles_id_cell(:,:) 
-  integer               :: part_q_idx, part_p_idx, n_of_particles, in 
-  integer               :: neigh_idx, npart_tot
+  integer,  allocatable :: octree_cell_npart(:), octree_cell_particles_id(:), octree_cell_start(:)  
+  integer               :: part_q_idx, part_p_idx, n_of_particles, in, part_start_idx
+  integer               :: neigh_idx
   
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
   t0 = dust_time()
 
-  npart_tot = size(mag) 
-  call unpack_sorted_particles(octree, npart_tot, octree_leaves, octree_particles_id, &  
+  call unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
                               octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
-                              octree_particles_id_cell, octree_npart) 
+                              octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
 
   call unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, nleaves) 
   
@@ -1545,47 +1555,46 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       !> interact with all the neighbouring cell particles 
       do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
         neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
-        if (neigh_idx .ne. -1) then                    !> check if the neighbour cell is valid 
-          n_of_particles = octree_npart(neigh_idx)     !> get the number of particles in the neighbour cell
-          if (n_of_particles .gt. 0) then 
-            do ipp = 1, n_of_particles
-              !> get particles idx 
-              part_q_idx = octree_particles_id_cell(neigh_idx, ipp)   
-              !> get quantities of the particle 
-              pos_q(1) = cen((part_q_idx - 1)*3 + 1)
-              pos_q(2) = cen((part_q_idx - 1)*3 + 2)
-              pos_q(3) = cen((part_q_idx - 1)*3 + 3)
-              dir_q(1) = dir((part_q_idx - 1)*3 + 1)
-              dir_q(2) = dir((part_q_idx - 1)*3 + 2)
-              dir_q(3) = dir((part_q_idx - 1)*3 + 3)
-              alpha_q(1) = mag(part_q_idx)*dir_q(1)
-              alpha_q(2) = mag(part_q_idx)*dir_q(2)
-              alpha_q(3) = mag(part_q_idx)*dir_q(3) 
-              rVortex_q = rVortex(part_q_idx)
-              vol_q = vol(part_q_idx) 
-              call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-                                          dir_q, mag(part_q_idx),     & 
-                                          pos_p, alpha_p, rVortex_p,  &
-                                          vol_p, vol_q, & 
-                                          v, str, ru, df)
-              !> update velocity 
-              vel(1) = vel(1) + v(1)*one_4pi
-              vel(2) = vel(2) + v(2)*one_4pi
-              vel(3) = vel(3) + v(3)*one_4pi
-              !> update stretch
-              stretch(1) = stretch(1) + str(1)*one_4pi
-              stretch(2) = stretch(2) + str(2)*one_4pi
-              stretch(3) = stretch(3) + str(3)*one_4pi
-              !> update rotu
-              rotu(1) = rotu(1) + ru(1)*one_4pi
-              rotu(2) = rotu(2) + ru(2)*one_4pi
-              rotu(3) = rotu(3) + ru(3)*one_4pi
-              !> update diffusion
-              diff(1) = diff(1) + df(1)*2.0*sim_param%nu_inf 
-              diff(2) = diff(2) + df(2)*2.0*sim_param%nu_inf
-              diff(3) = diff(3) + df(3)*2.0*sim_param%nu_inf 
-            enddo ! ipp
-          endif 
+        if (neigh_idx .ne. -1) then 
+          part_start_idx = octree_cell_start(neigh_idx) !> get the index of the first particle in the neighbour cell 
+          n_of_particles = octree_cell_npart(neigh_idx)     !> get the number of particles in the neighbour cell
+          do ipp = 1, n_of_particles
+            !> get particles idx 
+            part_q_idx = octree_cell_particles_id((neigh_idx - 1) + ipp)   
+            !> get quantities of the particle 
+            pos_q(1) = cen((part_q_idx - 1)*3 + 1)
+            pos_q(2) = cen((part_q_idx - 1)*3 + 2)
+            pos_q(3) = cen((part_q_idx - 1)*3 + 3)
+            dir_q(1) = dir((part_q_idx - 1)*3 + 1)
+            dir_q(2) = dir((part_q_idx - 1)*3 + 2)
+            dir_q(3) = dir((part_q_idx - 1)*3 + 3)
+            alpha_q(1) = mag(part_q_idx)*dir_q(1)
+            alpha_q(2) = mag(part_q_idx)*dir_q(2)
+            alpha_q(3) = mag(part_q_idx)*dir_q(3) 
+            rVortex_q = rVortex(part_q_idx)
+            vol_q = vol(part_q_idx) 
+            call compute_quantities_vortpart_test(pos_q, rVortex_q, &
+                                        dir_q, mag(part_q_idx),     & 
+                                        pos_p, alpha_p, rVortex_p,  &
+                                        vol_p, vol_q, & 
+                                        v, str, ru, df)
+            !> update velocity 
+            vel(1) = vel(1) + v(1)*one_4pi
+            vel(2) = vel(2) + v(2)*one_4pi
+            vel(3) = vel(3) + v(3)*one_4pi
+            !> update stretch
+            stretch(1) = stretch(1) + str(1)*one_4pi
+            stretch(2) = stretch(2) + str(2)*one_4pi
+            stretch(3) = stretch(3) + str(3)*one_4pi
+            !> update rotu
+            rotu(1) = rotu(1) + ru(1)*one_4pi
+            rotu(2) = rotu(2) + ru(2)*one_4pi
+            rotu(3) = rotu(3) + ru(3)*one_4pi
+            !> update diffusion
+            diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
+            diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
+            diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf 
+          enddo ! ipp
         endif 
       enddo ! in
 
@@ -1626,9 +1635,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
             rotu(2) = rotu(2) + ru(2)*one_4pi
             rotu(3) = rotu(3) + ru(3)*one_4pi
             !> update diffusion
-            diff(1) = diff(1) + df(1)*2.0*sim_param%nu_inf 
-            diff(2) = diff(2) + df(2)*2.0*sim_param%nu_inf
-            diff(3) = diff(3) + df(3)*2.0*sim_param%nu_inf  
+            diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
+            diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
+            diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf  
           enddo
         endif 
         endif 
@@ -1668,9 +1677,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
           rotu(2) = rotu(2) + ru(2)*one_4pi
           rotu(3) = rotu(3) + ru(3)*one_4pi
           !> update diffusion
-          diff(1) = diff(1) + df(1)*2.0*sim_param%nu_inf 
-          diff(2) = diff(2) + df(2)*2.0*sim_param%nu_inf
-          diff(3) = diff(3) + df(3)*2.0*sim_param%nu_inf 
+          diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
+          diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
+          diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf 
         endif 
       enddo  ! ipp
       ! update results (fill the result arrays) 
@@ -1693,7 +1702,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   !> deallocate the arrays
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
   deallocate(octree_leaves, octree_particles_id, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
-            octree_particles_id_cell, octree_npart) 
+            octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
 
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
