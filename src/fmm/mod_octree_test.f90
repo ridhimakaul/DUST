@@ -1478,7 +1478,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   real(wp), allocatable :: p_mp_b(:), p_mp_c(:), p_pexp_pwr(:)
 
   integer,  allocatable, target :: octree_leaves(:,:)
-  real(wp), allocatable, target :: octree_leaf_cen(:,:)
+  real(wp), allocatable :: octree_leaf_cen(:,:)
   integer,  allocatable, target :: octree_neighbours(:,:) 
   integer,  allocatable, target :: octree_leaf_neigh(:,:)
   integer,  allocatable :: octree_cell_npart(:), octree_cell_particles_id(:), octree_cell_start(:)  
@@ -1486,6 +1486,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   integer               :: neigh_idx, cell_idx, cell_n_particles, cell_neigh_idx
   integer               :: part_p_start_idx, part_q_start_idx
   
+  real(c_float), allocatable, target :: p_octree_leaf_cen(:,:)
   real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:)
   integer(c_int), allocatable :: p_pexp_pwr_t(:)
   real(c_float), allocatable :: cen_t(:),dir_t(:), rVortex_t(:)
@@ -1513,6 +1514,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   t_unpack = dust_time() - t_unpack
   write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.'
   
+  p_octree_leaf_cen = real(octree_leaf_cen, kind=4)
   p_mp_b_t = real(p_mp_b, kind=4)
   p_mp_c_t = real(p_mp_c, kind=4)
   p_pexp_pwr_t = int(p_pexp_pwr)
@@ -1532,7 +1534,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   t_gpu = dust_time()
 
   call UpdateFMM(nleaves, c_loc(octree_leaves),  size(octree_leaves, 1), size(octree_leaves, 2), &
-    c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
+    c_loc(p_octree_leaf_cen),  size(p_octree_leaf_cen,1),  size(p_octree_leaf_cen,2), &
     size_exp_octree, &
     c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
     size(octree_cell_start), &
@@ -1638,7 +1640,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
         pwr(3) = p_pexp_pwr((m - 1)*3 + 3) 
 
         prod_multipole = (dist(1)**pwr(1))*(dist(2)**pwr(2))*(dist(3)**pwr(3))  
-        write(*,*) prod_multipole
+
         !> velocity 
         vel(1) = vel(1) + b(1)*prod_multipole 
         vel(2) = vel(2) + b(2)*prod_multipole
