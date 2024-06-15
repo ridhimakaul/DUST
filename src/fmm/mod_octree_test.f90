@@ -1533,7 +1533,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
     size_exp_octree, &
     c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
-    ncells_tot, &
+    size(octree_cell_start), &
     octree_cell_start, &
     octree_cell_npart, &
     size(octree_cell_particles_id), &
