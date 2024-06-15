@@ -1404,7 +1404,6 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
     subroutine UpdateFMM(&
         nleaves, &
         p_octree_leaves, octree_leaves_row, octree_leaves_col, &
-        octree_particles_id_row, octree_particles_id_col, &
         p_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col, &
         size_exp_octree, &
         p_octree_neighbours, octree_neighbours_row, octree_neighbours_col, &
@@ -1433,7 +1432,6 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
       ! integer row and columns 
       integer(c_int), value, intent(in) :: octree_leaves_row, octree_leaves_col
-      integer(c_int), value, intent(in) :: octree_particles_id_row, octree_particles_id_col
       integer(c_int), value, intent(in) :: octree_leaf_cen_row, octree_leaf_cen_col
       integer(c_int), value, intent(in) :: octree_neighbours_row, octree_neighbours_col
       integer(c_int), value, intent(in) :: octree_leaf_neigh_row, octree_leaf_neigh_col
@@ -1462,7 +1460,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   integer               :: i, j, k, s,x, lv, ip, ipp, m, ie, iln
   real(wp)              :: grad(9), b(3), c(9), pwr(3), cen_leaf(3)
   real(wp)              :: prod_multipole
-  real(t_realtime)      :: tsta , tend, t_unpack
+  real(t_realtime)      :: tsta , tend, t_unpack, t_gpu
   real(wp)              :: rotu(3), ru(3), vel(3), v(3), stretch(3), str(3), diff(3), df(3)  
   real(wp)              :: pos_p(3), pos_q(3), alpha_p(3), alpha_q(3) 
   real(wp)              :: dir_p(3), dir_q(3), dist(3) 
@@ -1524,6 +1522,8 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   use_divfilt = sim_param%use_divfilt
   use_vd  =sim_param%use_vd
 
+  t_gpu = dust_time()
+
   call UpdateFMM(nleaves, c_loc(octree_leaves),  size(octree_leaves, 1), size(octree_leaves, 2), &
     c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
     size_exp_octree, &
@@ -1547,6 +1547,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
     use_vs, &
     use_divfilt, & 
     use_vd)
+  
+  t_gpu = dust_time() - t_gpu
+  write(*,*) 'GPU calculation in: ' , t_gpu,' s.'
   !> some boolean flags  (they can be always true)
   !use_vs = sim_param%use_vs
   !use_divfilt = sim_param%use_divfilt
