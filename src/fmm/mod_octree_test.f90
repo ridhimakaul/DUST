@@ -1397,7 +1397,7 @@ subroutine unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,
 end subroutine unpack_multipole
 
 
-subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
+subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag, vol, octree, &
                                         result_vel, result_rotu, result_stretch, result_diff)
   use iso_c_binding
   interface
@@ -1407,13 +1407,16 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
         p_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col, &
         size_exp_octree, &
         p_octree_neighbours, octree_neighbours_row, octree_neighbours_col, &
+        ncells_tot, &
         octree_cell_start, &
         octree_cell_npart, &
+        octree_cell_particles_id_size, & 
         octree_cell_particles_id, &
         p_octree_leaf_neigh, octree_leaf_neigh_row, octree_leaf_neigh_col, &
         p_mp_b, &
         p_mp_c, &
         p_pexp_pwr, &
+        total_particles, &
         cen,& 
         dir,& 
         rVortex,&
@@ -1428,7 +1431,8 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
         use_vd) bind(C, name="UpdateFMM")
       use iso_c_binding
       ! integer and bool
-      integer(c_int), value, intent(in) :: nleaves, size_exp_octree
+      integer(c_int), value, intent(in) :: nleaves, size_exp_octree, total_particles, ncells_tot, &
+                                           octree_cell_particles_id_size
       logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
       ! integer row and columns 
       integer(c_int), value, intent(in) :: octree_leaves_row, octree_leaves_col
@@ -1467,7 +1471,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   real(wp)              :: vol_p, vol_q, rVortex_p, rVortex_q
   integer               :: cen_idx, mult_vel_idx, mult_grad_idx
 
-  integer               :: total_particles, ncells_tot, nleaves, size_exp_octree, idx, part_idx
+  integer               :: ncells_tot, nleaves, size_exp_octree, idx, part_idx
   integer, allocatable  :: particle_cell_id(:)
   integer, allocatable  :: particle_id(:)  
   real(wp), allocatable :: p_mp_b(:), p_mp_c(:), p_pexp_pwr(:)
@@ -1487,6 +1491,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   real(c_float), allocatable :: result_vel_t(:),result_rotu_t(:)
   real(c_float), allocatable :: result_stretch_t(:),result_diff_t(:)
   logical(c_bool) :: use_vs, use_divfilt, use_vd 
+  integer(c_int) :: total_particles
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
@@ -1528,13 +1533,16 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
     c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
     size_exp_octree, &
     c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
+    ncells_tot, &
     octree_cell_start, &
     octree_cell_npart, &
+    size(octree_cell_particles_id), &
     octree_cell_particles_id, &
     c_loc(octree_leaf_neigh), size(octree_leaf_neigh,1),size( octree_leaf_neigh,2), &
     p_mp_b_t, &
     p_mp_c_t, &
     p_pexp_pwr_t, &
+    total_particles, &
     cen_t,& 
     dir_t,& 
     rVortex_t,&

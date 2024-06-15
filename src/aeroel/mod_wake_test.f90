@@ -366,7 +366,7 @@ subroutine update_wake_GPU(wake, octree)
     end subroutine UpdateWake
   end interface
 
-  integer(wp) :: size_wake
+  integer(c_int) :: size_wake
   real(wp), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(wp), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(wp), allocatable :: vol(:)       ! Declare vol
@@ -434,7 +434,7 @@ subroutine update_wake_GPU(wake, octree)
   !                result_vel, result_rotu, result_stretch, result_diff,&
   !                use_vs,use_divfilt, use_vd)
   else 
-    call apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
+    call apply_multipole_optimized_GPU(size_wake, cen, dir, rVortex, mag, vol, octree, &
                 result_vel, result_rotu, result_stretch, result_diff)
   endif 
   
