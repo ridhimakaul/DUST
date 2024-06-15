@@ -1576,7 +1576,6 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     do ip = 1, cell_n_particles !> number of particles in the leaf
       !> get the index of the particle 
       part_p_idx = octree_cell_particles_id(part_p_start_idx + ip - 1) 
-      write(*,*) lv, part_p_idx
       !> reset variable to zero 
       vel     = 0.0_wp
       stretch = 0.0_wp
@@ -1668,6 +1667,8 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
       rotu(1) = grad(6) - grad(8) ! grad(2,3) - grad(3,2) 
       rotu(2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
       rotu(3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
+
+      write(*,*) lv, part_p_idx
       !> interact with all the neighbouring cell particles 
       do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
         neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
