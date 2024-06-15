@@ -1,6 +1,7 @@
 #include <iostream>
 #include <cuda.h>
 #include <math.h>
+#include <cuda_runtime.h>
 
 __device__ __constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);
 __device__ __constant__ float const_105_8pi = 105.0f/(8.0f*M_PI);
@@ -35,7 +36,7 @@ extern "C" {
         // multipole expansion
         float p_mp_b[],
         float p_mp_c[],
-        float p_pexp_pwr[],
+        int p_pexp_pwr[],
         // Particle quantities
         int npart,
         float particle_cen[], 
@@ -119,7 +120,7 @@ __global__ void ComputeVelGPU(
     int *octree_leaf_neigh, int leaf_neigh_rows, int leaf_neigh_cols,
     int *octree_cell_start, int ncells_tot,
     int *octree_cell_npart, int *octree_cell_particles_id, int octree_cell_particles_id_size,
-    float *mp_b, float *mp_c, float *pexp_pwr,
+    float *mp_b, float *mp_c, int *pexp_pwr,
     float *cen, float *dir, float *Vortex, float *mag, float *vol,
     float *vel, float *rotu, float *stretch, float *diff) {
     
@@ -133,12 +134,6 @@ __global__ void ComputeVelGPU(
     int part_start_idx = 0;
     int n_of_particles = 0;
     int part_q_idx = 0;
-
-    float alpha_p[3] = {0.0f, 0.0f, 0.0f};
-    float cen_leaf[3] = {0.0f, 0.0f, 0.0f};
-    float dist[3] = {0.0f, 0.0f, 0.0f};
-    float rVortex_p[1] = {0.0f};
-    float vol_p = 0.0f;
     
     float pos_q[3] = {0.0f, 0.0f, 0.0f};
     float dir_q[3] = {0.0f, 0.0f, 0.0f};
@@ -166,7 +161,12 @@ __global__ void ComputeVelGPU(
 
                 float pos_p[3] = {0.0f, 0.0f, 0.0f};
                 float dir_p[3] = {0.0f, 0.0f, 0.0f};
-                
+                float alpha_p[3] = {0.0f, 0.0f, 0.0f};
+                float cen_leaf[3] = {0.0f, 0.0f, 0.0f};
+                float dist[3] = {0.0f, 0.0f, 0.0f};
+                float rVortex_p[1] = {0.0f};
+                float vol_p = 0.0f;
+    
                 // get the particle position
                 pos_p[0] = cen[part_p_idx*3    ];  
                 pos_p[1] = cen[part_p_idx*3 + 1];
@@ -194,21 +194,23 @@ __global__ void ComputeVelGPU(
                 dist[2] = pos_p[2] - cen_leaf[2];
                 
                 for (int k = 0; k < size_exp_octree; k++){
-                    prod_multipole = (powf(dist[0],pexp_pwr[(k - 1)*3]))*(powf(dist[0],pexp_pwr[(k - 1)*3 + 1]))*(powf(dist[0],pexp_pwr[(k - 1)*3 + 2]));
+                    // can't use powf for the numerical precision, it gives nan
+                    prod_multipole = __dmul_rz(__dmul_rz(pow(dist[0], pexp_pwr[k *3]),pow(dist[1], pexp_pwr[k *3 + 1])),pow(dist[2], pexp_pwr[k *3 + 2]));
+                    printf("%.8f\n",     prod_multipole);
                     // velocity 
-                    vel_tmp[0] = vel_tmp[0] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3    ]*prod_multipole;
-                    vel_tmp[1] = vel_tmp[1] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3 + 1]*prod_multipole;
-                    vel_tmp[2] = vel_tmp[2] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3 + 2]*prod_multipole;
+                    vel_tmp[0] = vel_tmp[0] + mp_b[i*3*size_exp_octree + k*3    ]*prod_multipole;
+                    vel_tmp[1] = vel_tmp[1] + mp_b[i*3*size_exp_octree + k*3 + 1]*prod_multipole;
+                    vel_tmp[2] = vel_tmp[2] + mp_b[i*3*size_exp_octree + k*3 + 2]*prod_multipole;
                     // gradient 
-                    grad_tmp[0] = grad_tmp[0] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9    ]*prod_multipole; 
-                    grad_tmp[1] = grad_tmp[1] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 1]*prod_multipole;
-                    grad_tmp[2] = grad_tmp[2] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 2]*prod_multipole;
-                    grad_tmp[3] = grad_tmp[3] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 3]*prod_multipole;
-                    grad_tmp[4] = grad_tmp[4] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 4]*prod_multipole;
-                    grad_tmp[5] = grad_tmp[5] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 5]*prod_multipole;
-                    grad_tmp[6] = grad_tmp[6] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 6]*prod_multipole;
-                    grad_tmp[7] = grad_tmp[7] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 7]*prod_multipole;
-                    grad_tmp[8] = grad_tmp[8] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 8]*prod_multipole;  
+                    grad_tmp[0] = grad_tmp[0] + mp_c[i*9*size_exp_octree + k*9    ]*prod_multipole; 
+                    grad_tmp[1] = grad_tmp[1] + mp_c[i*9*size_exp_octree + k*9 + 1]*prod_multipole;
+                    grad_tmp[2] = grad_tmp[2] + mp_c[i*9*size_exp_octree + k*9 + 2]*prod_multipole;
+                    grad_tmp[3] = grad_tmp[3] + mp_c[i*9*size_exp_octree + k*9 + 3]*prod_multipole;
+                    grad_tmp[4] = grad_tmp[4] + mp_c[i*9*size_exp_octree + k*9 + 4]*prod_multipole;
+                    grad_tmp[5] = grad_tmp[5] + mp_c[i*9*size_exp_octree + k*9 + 5]*prod_multipole;
+                    grad_tmp[6] = grad_tmp[6] + mp_c[i*9*size_exp_octree + k*9 + 6]*prod_multipole;
+                    grad_tmp[7] = grad_tmp[7] + mp_c[i*9*size_exp_octree + k*9 + 7]*prod_multipole;
+                    grad_tmp[8] = grad_tmp[8] + mp_c[i*9*size_exp_octree + k*9 + 8]*prod_multipole;  
                 }
                 // stretch alpha*grad^T 
                 stretch_tmp[0] = stretch_tmp[0] + alpha_p[0]*grad_tmp[0] + alpha_p[1]*grad_tmp[1] + alpha_p[2]*grad_tmp[2];
@@ -218,8 +220,10 @@ __global__ void ComputeVelGPU(
                 rotu_tmp[0] = grad_tmp[5] - grad_tmp[7]; 
                 rotu_tmp[1] = grad_tmp[6] - grad_tmp[2]; 
                 rotu_tmp[2] = grad_tmp[1] - grad_tmp[3]; 
+                //printf("%f\n",    rotu_tmp[1]);
                 // interact with all the neighbouring cell particles 
                 
+            /*
                 for (int k = 0; k < 27; k++){
                     // get the index of the neighbour cell
                     neigh_idx = octree_neighbours[i +  k*neighbours_rows];
@@ -269,7 +273,7 @@ __global__ void ComputeVelGPU(
                     }
                 } 
             } 
-           
+           */
         }
     //if (idx < leaves_rows && idy < leaves_cols) {
     //    printf("octree_leaves[%d][%d] = %d\n", idx, idy, d_octree_leaves[idx + idy * leaves_rows]);
@@ -305,7 +309,7 @@ void UpdateFMM(
         // multipole expansion
         float p_mp_b[],
         float p_mp_c[],
-        float p_pexp_pwr[],
+        int p_pexp_pwr[],
         // Particle quantities
         int npart,
         float particle_cen[], 
@@ -350,7 +354,8 @@ void UpdateFMM(
         }
     }*/
 
-    float *d_mp_b, *d_mp_c, *d_pexp_pwr;
+    float *d_mp_b, *d_mp_c;
+    int *d_pexp_pwr;
 
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
 
@@ -373,7 +378,7 @@ void UpdateFMM(
     // Allocate multiple expasion arrays
     cudaMalloc(&d_mp_b, 3*size_exp_octree*nleaves * sizeof(float));
     cudaMalloc(&d_mp_c, 9*size_exp_octree*nleaves * sizeof(float));
-    cudaMalloc(&d_pexp_pwr, 3*size_exp_octree * sizeof(float));
+    cudaMalloc(&d_pexp_pwr, 3*size_exp_octree * sizeof(int));
     // Allocate quantities arrays 
     cudaMalloc(&d_octree_cell_start,       sizeof(int) * ncells_tot);
     cudaMalloc(&d_octree_cell_npart,       sizeof(int) * ncells_tot);
@@ -396,7 +401,7 @@ void UpdateFMM(
     // Copy the multiple expasion arrays from host to device
     cudaMemcpy(d_mp_b, p_mp_b,3*size_exp_octree*nleaves * sizeof(float),cudaMemcpyHostToDevice);
     cudaMemcpy(d_mp_c, p_mp_c,9*size_exp_octree*nleaves * sizeof(float),cudaMemcpyHostToDevice);
-    cudaMemcpy(d_pexp_pwr, p_pexp_pwr,3*size_exp_octree * sizeof(float),cudaMemcpyHostToDevice);
+    cudaMemcpy(d_pexp_pwr, p_pexp_pwr,3*size_exp_octree * sizeof(int),cudaMemcpyHostToDevice);
     // copy the data from the host to the device (input)
     cudaMemcpy(d_octree_cell_start, octree_cell_start, sizeof(int) * ncells_tot,cudaMemcpyHostToDevice);
     cudaMemcpy(d_octree_cell_npart,octree_cell_npart , sizeof(int) * ncells_tot,cudaMemcpyHostToDevice);

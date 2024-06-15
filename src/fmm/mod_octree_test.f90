@@ -1446,8 +1446,9 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
       type(c_ptr), intent(in), value :: p_octree_leaf_neigh
       ! array input
       integer(c_int), dimension(*), intent(in) :: octree_cell_start, octree_cell_npart, &
-                                                  octree_cell_particles_id
-      real(c_float), dimension(*), intent(in) :: p_mp_b, p_mp_c, p_pexp_pwr, &
+                                                  octree_cell_particles_id, p_pexp_pwr
+                                                  
+      real(c_float), dimension(*), intent(in) :: p_mp_b, p_mp_c, &
                                                  cen,dir,rVortex,mag,vol
       ! array output
       real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
@@ -1485,7 +1486,8 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   integer               :: neigh_idx, cell_idx, cell_n_particles, cell_neigh_idx
   integer               :: part_p_start_idx, part_q_start_idx
   
-  real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:), p_pexp_pwr_t(:)
+  real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:)
+  integer(c_int), allocatable :: p_pexp_pwr_t(:)
   real(c_float), allocatable :: cen_t(:),dir_t(:), rVortex_t(:)
   real(c_float), allocatable :: mag_t(:),vol_t(:)
   real(c_float), allocatable :: result_vel_t(:),result_rotu_t(:)
@@ -1513,7 +1515,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   
   p_mp_b_t = real(p_mp_b, kind=4)
   p_mp_c_t = real(p_mp_c, kind=4)
-  p_pexp_pwr_t = real(p_pexp_pwr, kind=4)
+  p_pexp_pwr_t = int(p_pexp_pwr)
   cen_t = real(cen, kind=4)
   dir_t = real(dir, kind=4)
   rVortex_t = real(rVortex, kind=4)
@@ -1636,7 +1638,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
         pwr(3) = p_pexp_pwr((m - 1)*3 + 3) 
 
         prod_multipole = (dist(1)**pwr(1))*(dist(2)**pwr(2))*(dist(3)**pwr(3))  
-
+        write(*,*) prod_multipole
         !> velocity 
         vel(1) = vel(1) + b(1)*prod_multipole 
         vel(2) = vel(2) + b(2)*prod_multipole
@@ -1664,7 +1666,6 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
       rotu(1) = grad(6) - grad(8) ! grad(2,3) - grad(3,2) 
       rotu(2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
       rotu(3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
-
       !> interact with all the neighbouring cell particles 
       do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
         neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
