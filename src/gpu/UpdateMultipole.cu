@@ -56,7 +56,7 @@ extern "C" {
 
 
 __global__ void ComputeVelGPU(
-    int nleaves,
+    int nleaves, int size_exp_octree,
     int *octree_leaves, int leaves_rows, int leaves_cols,
     float *octree_leaf_cen, int cen_rows, int cen_cols,
     int *octree_neighbours, int neighbours_rows, int neighbours_cols,
@@ -68,9 +68,88 @@ __global__ void ComputeVelGPU(
     float *vel, float *rotu, float *stretch, float *diff) {
     
     int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+    int cell_idx = 0;
+    int part_p_start_idx = 0;
+    int cell_n_particles = 0;
+    int part_p_idx = 0;
+
+    float pos_p[3] = {0.0f, 0.0f, 0.0f};
+    float dir_p[3] = {0.0f, 0.0f, 0.0f};
+    float alpha_p[3] = {0.0f, 0.0f, 0.0f};
+    float cen_leaf[3] = {0.0f, 0.0f, 0.0f};
+    float dist[3] = {0.0f, 0.0f, 0.0f};
+    float rVortex_p = 0.0f;
+    float vol_p = 0.0f;
+    float prod_multipole = 0.0f; 
+
     if (i < nleaves){
-        
-    }
+        cell_idx = octree_leaves[i + 2*leaves_rows];
+        part_p_start_idx = octree_cell_start[cell_idx];
+        cell_n_particles = octree_cell_npart[cell_idx];      
+        if (cell_n_particles > 0){
+            for (int i = 0; i < cell_n_particles; i++) 
+                // to check if from 1 or 0 becouse fortran start from 1 
+                part_p_idx = octree_cell_particles_id[part_p_start_idx + i - 1];
+
+                float vel_tmp[3]     = {0.0f, 0.0f, 0.0f};
+                float stretch_tmp[3] = {0.0f, 0.0f, 0.0f};
+                float diff_tmp[3]    = {0.0f, 0.0f, 0.0f};
+                float grad_tmp[9]    = {0.0f, 0.0f, 0.0f,0.0f, 0.0f, 0.0f,0.0f, 0.0f, 0.0f};
+                float rotu_tmp[3]    = {0.0f, 0.0f, 0.0f};
+                
+                // get the particle position
+                pos_p[0] = cen[(part_p_idx - 1)*3    ];  
+                pos_p[1] = cen[(part_p_idx - 1)*3 + 1];
+                pos_p[2] = cen[(part_p_idx - 1)*3 + 2]; 
+                // get the particle direction
+                dir_p[0] = dir[(part_p_idx - 1)*3    ]; 
+                dir_p[1] = dir[(part_p_idx - 1)*3 + 1];
+                dir_p[2] = dir[(part_p_idx - 1)*3 + 2]; 
+                // get the particle intensity 
+                alpha_p[0] = mag[part_p_idx] * dir_p[0];
+                alpha_p[1] = mag[part_p_idx] * dir_p[1];
+                alpha_p[2] = mag[part_p_idx] * dir_p[2];      
+                // get the particle radius
+                rVortex_p = Vortex[part_p_idx];
+                // get the particle volume
+                vol_p = vol[part_p_idx];
+                // get center of leaf
+                cen_leaf[0] = octree_leaf_cen[i + 1*cen_rows];  
+                cen_leaf[1] = octree_leaf_cen[i + 2*cen_rows];
+                cen_leaf[2] = octree_leaf_cen[i + 3*cen_rows];
+                // distance between particle and leaf cen 
+                dist[0] = pos_p[0] - cen_leaf[0];
+                dist[1] = pos_p[1] - cen_leaf[1];
+                dist[2] = pos_p[2] - cen_leaf[2];
+                for (int k = 0; k < size_exp_octree; k++){
+                    prod_multipole = (powf(dist[0],pexp_pwr[(k - 1)*3]))*(powf(dist[0],pexp_pwr[(k - 1)*3 + 1]))*(powf(dist[0],pexp_pwr[(k - 1)*3 + 2]));
+                    // velocity 
+                    vel_tmp[0] = vel_tmp[0] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3    ]*prod_multipole;
+                    vel_tmp[1] = vel_tmp[1] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3 + 1]*prod_multipole;
+                    vel_tmp[2] = vel_tmp[2] + mp_b[(i - 1)*3*size_exp_octree + (k - 1)*3 + 2]*prod_multipole;
+                    // gradient 
+                    grad_tmp[0] = grad_tmp[0] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9    ]*prod_multipole; 
+                    grad_tmp[1] = grad_tmp[1] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 1]*prod_multipole;
+                    grad_tmp[2] = grad_tmp[2] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 2]*prod_multipole;
+                    grad_tmp[3] = grad_tmp[3] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 3]*prod_multipole;
+                    grad_tmp[4] = grad_tmp[4] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 4]*prod_multipole;
+                    grad_tmp[5] = grad_tmp[5] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 5]*prod_multipole;
+                    grad_tmp[6] = grad_tmp[6] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 6]*prod_multipole;
+                    grad_tmp[7] = grad_tmp[7] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 7]*prod_multipole;
+                    grad_tmp[8] = grad_tmp[8] + mp_c[(i - 1)*9*size_exp_octree + (k - 1)*9 + 8]*prod_multipole;  
+                }
+                // stretch alpha*grad^T 
+                stretch_tmp[0] = stretch_tmp[0] + alpha_p[0]*grad_tmp[0] + alpha_p[1]*grad_tmp[1] + alpha_p[2]*grad_tmp[2];
+                stretch_tmp[1] = stretch_tmp[1] + alpha_p[0]*grad_tmp[3] + alpha_p[1]*grad_tmp[4] + alpha_p[2]*grad_tmp[5];
+                stretch_tmp[2] = stretch_tmp[2] + alpha_p[0]*grad_tmp[6] + alpha_p[1]*grad_tmp[7] + alpha_p[2]*grad_tmp[8]; 
+                // gradcross 
+                rotu_tmp[0] = grad_tmp[5] - grad_tmp[7]; 
+                rotu_tmp[1] = grad_tmp[6] - grad_tmp[2]; 
+                rotu_tmp[2] = grad_tmp[1] - grad_tmp[3]; 
+    
+            } 
+        }
     //if (idx < leaves_rows && idy < leaves_cols) {
     //    printf("octree_leaves[%d][%d] = %d\n", idx, idy, d_octree_leaves[idx + idy * leaves_rows]);
     //}
@@ -232,7 +311,7 @@ void UpdateFMM(
     int blocksPerGrid = (nleaves + threadsPerBlock - 1) / threadsPerBlock;
 
     ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>(
-        nleaves,
+        nleaves,size_exp_octree,
         d_octree_leaves, octree_leaves_row, octree_leaves_col,
         d_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col,
         d_octree_neighbours, octree_neighbours_row, octree_neighbours_col,
