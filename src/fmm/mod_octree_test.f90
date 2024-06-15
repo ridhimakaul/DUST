@@ -1668,7 +1668,6 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
       rotu(2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
       rotu(3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
 
-      write(*,*) lv, part_p_idx
       !> interact with all the neighbouring cell particles 
       do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
         neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
@@ -1825,7 +1824,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
   deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
             octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
-  stop
+            
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg) 
