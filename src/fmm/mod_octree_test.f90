@@ -1824,7 +1824,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
   deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
             octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
-            
+
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
   if(sim_param%debug_level.ge.5) call printout(msg) 

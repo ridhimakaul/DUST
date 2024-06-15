@@ -129,7 +129,7 @@ __global__ void ComputeVelGPU(
     int *octree_leaves, int leaves_rows, int leaves_cols,
     float *octree_leaf_cen, int cen_rows, int cen_cols,
     int *octree_neighbours, int neighbours_rows, int neighbours_cols,
-    int *octree_leaf_neigh, int leaf_neigh_rows, int leaf_neigh_cols,
+    int *octree_leaf_neigh, int leaf_neigh_rows, int leaf_neigh_cols, 
     int *octree_cell_start, int ncells_tot,
     int *octree_cell_npart, int *octree_cell_particles_id, int octree_cell_particles_id_size,
     float *mp_b, float *mp_c, int *pexp_pwr,
@@ -142,6 +142,8 @@ __global__ void ComputeVelGPU(
     if (i < nleaves){
         int cell_idx = 0;
         int part_p_start_idx = 0;
+
+        int cell_neigh_idx = 0;
 
         int part_p_idx = 0;
         int neigh_idx = 0;
@@ -247,9 +249,9 @@ __global__ void ComputeVelGPU(
                
                 //*********************WIP*****************//
                 // interact with all the neighbouring cell particles 
-                for (int k = 0; k < neighbouring_size; k++){
+                for (int h = 0; h < neighbouring_size; h++){
                     // get the index of the neighbour cell
-                    neigh_idx = octree_neighbours[i-1 +  k*neighbours_rows];
+                    neigh_idx = octree_neighbours[i-1 +  h*neighbours_rows];
                     if (neigh_idx > 0){
                         part_start_idx = octree_cell_start[neigh_idx-1]; // get the index of the first particle in the neighbour cell 
                         n_of_particles = octree_cell_npart[neigh_idx-1]; // get the number of particles in the neighbour cell
@@ -273,11 +275,75 @@ __global__ void ComputeVelGPU(
                             ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
                                             vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
                                             vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
-                            //ComputeQuantites(pos_p, pos_q, rVortex_p, rVortex_q,
-                            //                vel_p,vel_q, dir_q);
+                        }
+                    }
+                } 
+                int neigh_idx = 0 ;
+                // interact with the leaf neighbours 
+                for (int ie = 0; ie < leaf_neigh_cols; ie++){
+                    neigh_idx = octree_leaf_neigh[i-1 + ie*leaf_neigh_rows];
+                    if (neigh_idx > 0){
+                        cell_neigh_idx = octree_leaves[neigh_idx +  1*leaves_rows];
+                        part_start_idx = octree_cell_start[cell_neigh_idx - 1];
+                        n_of_particles = octree_cell_npart[cell_neigh_idx - 1];
+                        if (n_of_particles > 0){
+                            for (int ip = 0; ip < n_of_particles; ip++){
+                                part_q_idx = octree_cell_particles_id[part_start_idx + ip - 1];
+                                // get quantities of the particle 
+                                pos_q[0] = cen[part_q_idx*3    ];
+                                pos_q[1] = cen[part_q_idx*3 + 1];
+                                pos_q[2] = cen[part_q_idx*3 + 2];
+                                dir_q[0] = dir[part_q_idx*3    ];
+                                dir_q[1] = dir[part_q_idx*3 + 1];
+                                dir_q[2] = dir[part_q_idx*3 + 2];
+                                mag_q[0] = mag[part_q_idx];
+                                alpha_q[0] = mag_q[0]*dir_q[0];
+                                alpha_q[1] = mag_q[0]*dir_q[1];
+                                alpha_q[2] = mag_q[0]*dir_q[2]; 
+                                rVortex_q[0] = Vortex[part_q_idx];
+                                vol_q[0] = vol[part_q_idx]; 
+                                ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
+                                            vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
+                                            vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
+                            }
                         }
                     }
                 }
+                // interact with the particles inside the cell      
+                for (int is = 0; is < octree_leaves[i-1 + 2*leaves_rows]; is++){
+                    // get the index of the particle_q 
+                    part_q_idx = octree_cell_particles_id[part_start_idx + is - 1];
+                    if (part_q_idx != part_p_idx){
+                        // get quantities of the particle 
+                        pos_q[0] = cen[part_q_idx*3    ];
+                        pos_q[1] = cen[part_q_idx*3 + 1];
+                        pos_q[2] = cen[part_q_idx*3 + 2];
+                        dir_q[0] = dir[part_q_idx*3    ];
+                        dir_q[1] = dir[part_q_idx*3 + 1];
+                        dir_q[2] = dir[part_q_idx*3 + 2];
+                        mag_q[0] = mag[part_q_idx];
+                        alpha_q[0] = mag_q[0]*dir_q[0];
+                        alpha_q[1] = mag_q[0]*dir_q[1];
+                        alpha_q[2] = mag_q[0]*dir_q[2]; 
+                        rVortex_q[0] = Vortex[part_q_idx];
+                        vol_q[0] = vol[part_q_idx]; 
+                        ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
+                            vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
+                            vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
+                    }
+                }
+                vel[part_p_idx*3    ]     = vel_tmp[0]; 
+                vel[part_p_idx*3 + 1]     = vel_tmp[1];
+                vel[part_p_idx*3 + 2]     = vel_tmp[2]; 
+                stretch[part_p_idx*3    ] = stretch_tmp[0];
+                stretch[part_p_idx*3 + 1] = stretch_tmp[1];
+                stretch[part_p_idx*3 + 2] = stretch_tmp[2];      
+                rotu[part_p_idx*3    ]    = rotu_tmp[0];
+                rotu[part_p_idx*3 + 1]    = rotu_tmp[1];
+                rotu[part_p_idx*3 + 2]    = rotu_tmp[2];
+                diff[part_p_idx*3    ]    = diff_tmp[0];  
+                diff[part_p_idx*3 + 1]    = diff_tmp[1];
+                diff[part_p_idx*3 + 2]    = diff_tmp[2]; 
             }
         }
     }
@@ -439,6 +505,11 @@ void UpdateFMM(
         d_vels, d_rotu, d_stretch, d_diff);
 
     //cudaDeviceSynchronize();
+    // copy the result back to the host (CPU)
+    cudaMemcpy(result_vel, d_vels,        sizeof(float) * 3 * npart, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_rotu, d_rotu,       sizeof(float) * 3 * npart, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_stretch, d_stretch, sizeof(float) * 3 * npart, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_diff, d_diff,       sizeof(float) * 3 * npart, cudaMemcpyDeviceToHost);
 
     // Free the allocated device memory
     cudaFree(d_octree_leaves);
