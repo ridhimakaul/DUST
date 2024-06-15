@@ -870,12 +870,11 @@ end subroutine sort_particles
 
 !----------------------------------------------------------------------
 
-subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
+subroutine unpack_sorted_particles(octree, octree_leaves,  &  
                                   octree_neighbours, octree_leaf_neigh, octree_cen, & 
                                   octree_cell_particles_id, octree_cell_npart, octree_cell_start)
 
   type(t_octree), intent(inout), target :: octree
-  integer, allocatable, intent(out)     :: octree_particles_id(:,:) 
   integer, allocatable, intent(out)     :: octree_leaves(:,:)
   integer, allocatable, intent(out)     :: octree_neighbours(:,:)
   integer, allocatable, intent(out)     :: octree_leaf_neigh(:,:)
@@ -899,7 +898,6 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = 0
   npart_max = -1
   nleaf_neigh_max = -1 
-  
   do lv = 1, octree%nleaves
     octree_leaves(lv, 1) = octree%leaves(lv)%p%idx_leaf
     octree_leaves(lv, 2) = octree%leaves(lv)%p%idx_cell
@@ -953,7 +951,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   enddo
   
   allocate(octree_cell_particles_id(total_size)); octree_cell_particles_id = 0 
-  !$OMP PARALLEL DO PRIVATE(l, k, j, i, idx_start)
+  !$omp parallel do private(l, k, j, i, idx_start)
   do l = 1, octree%nlevels
     do k = 1,octree%ncl(3,l); do j = 1,octree%ncl(2,l); do i = 1,octree%ncl(1,l) 
       idx_start = octree_cell_start(octree%layers(l)%lcells(i,j,k)%idx_cell) 
@@ -964,18 +962,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
       endif
     enddo; enddo; enddo 
   enddo 
-  !$OMP END PARALLEL DO
-
-  allocate(octree_particles_id(octree%ncells_tot, npart_max)); octree_particles_id = 0 
-  !$omp parallel do private(lv, ip)
-  do lv = 1, octree%nleaves
-    do ip = 1, octree%leaves(lv)%p%npart
-      if (.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
-        octree_particles_id(lv, ip) = octree%leaves(lv)%p%cell_parts(ip)%p%id ! particles in the leaf 
-      endif
-    enddo
-  enddo
-  !$omp end parallel do 
+  !$omp end parallel do
 
   !> neighbours
   !$omp parallel do private(lv, neigh, i, j, k)
@@ -993,7 +980,7 @@ subroutine unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &
   enddo
   !$omp end parallel do 
 
-  allocate(octree_leaf_neigh(octree%nleaves, nleaf_neigh_max)); octree_leaf_neigh = -1 
+  allocate(octree_leaf_neigh(octree%nleaves, nleaf_neigh_max)); octree_leaf_neigh = 0
   !> leaf_neigh 
   !$omp parallel do private(lv, iln)
   do lv = 1, octree%nleaves
@@ -1417,7 +1404,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
     subroutine UpdateFMM(&
         nleaves, &
         p_octree_leaves, octree_leaves_row, octree_leaves_col, &
-        p_octree_particles_id, octree_particles_id_row, octree_particles_id_col, &
+        octree_particles_id_row, octree_particles_id_col, &
         p_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col, &
         size_exp_octree, &
         p_octree_neighbours, octree_neighbours_row, octree_neighbours_col, &
@@ -1452,7 +1439,6 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       integer(c_int), value, intent(in) :: octree_leaf_neigh_row, octree_leaf_neigh_col
       ! matrix 
       type(c_ptr), intent(in), value :: p_octree_leaves
-      type(c_ptr), intent(in), value :: p_octree_particles_id
       type(c_ptr), intent(in), value :: p_octree_leaf_cen
       type(c_ptr), intent(in), value :: p_octree_neighbours
       type(c_ptr), intent(in), value :: p_octree_leaf_neigh
@@ -1465,7 +1451,6 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
     end subroutine UpdateFMM
   end interface
-
   real(wp),           intent(in)         :: cen(:), dir(:)
   real(wp),           intent(in)         :: rVortex(:), mag(:), vol(:)
   type(t_octree),     intent(inout)      :: octree
@@ -1490,13 +1475,13 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   real(wp), allocatable :: p_mp_b(:), p_mp_c(:), p_pexp_pwr(:)
 
   integer,  allocatable, target :: octree_leaves(:,:)
-  integer,  allocatable, target :: octree_particles_id(:,:)
   real(wp), allocatable, target :: octree_leaf_cen(:,:)
   integer,  allocatable, target :: octree_neighbours(:,:) 
   integer,  allocatable, target :: octree_leaf_neigh(:,:)
   integer,  allocatable :: octree_cell_npart(:), octree_cell_particles_id(:), octree_cell_start(:)  
   integer               :: part_q_idx, part_p_idx, n_of_particles, in, part_start_idx
-  integer               :: neigh_idx
+  integer               :: neigh_idx, cell_idx, cell_n_particles, cell_neigh_idx
+  integer               :: part_p_start_idx, part_q_start_idx
   
   real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:), p_pexp_pwr_t(:)
   real(c_float), allocatable :: cen_t(:),dir_t(:), rVortex_t(:)
@@ -1511,7 +1496,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
 
   !> profile 
   t_unpack = dust_time()
-  call unpack_sorted_particles(octree, octree_leaves, octree_particles_id, &  
+  call unpack_sorted_particles(octree, octree_leaves, &  
                               octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
                               octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
   t_unpack = dust_time() - t_unpack
@@ -1540,7 +1525,6 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   use_vd  =sim_param%use_vd
 
   call UpdateFMM(nleaves, c_loc(octree_leaves),  size(octree_leaves, 1), size(octree_leaves, 2), &
-    c_loc(octree_particles_id), size(octree_particles_id,1), size(octree_particles_id,2), &
     c_loc(octree_leaf_cen),  size(octree_leaf_cen,1),  size(octree_leaf_cen,2), &
     size_exp_octree, &
     c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
@@ -1569,10 +1553,15 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
   !use_vd = sim_param%use_vd
   do lv = 1, nleaves
     !I am on a leaf, cycle on all the particles inside the leaf
-    if (octree_leaves(lv, 3) .gt. 0) then  
-    do ip = 1, octree_leaves(lv, 3) !> number of particles in the leaf
+    ! get corresponding cell 
+    cell_idx = octree_leaves(lv, 2) 
+    part_p_start_idx = octree_cell_start(cell_idx) !> get the index of the first particle in the neighbour cell 
+    cell_n_particles = octree_cell_npart(cell_idx) !> get the number of particles in the neighbour cell      
+    if (cell_n_particles .gt. 0) then  
+    do ip = 1, cell_n_particles !> number of particles in the leaf
       !> get the index of the particle 
-      part_p_idx = octree_particles_id(lv, ip) 
+      part_p_idx = octree_cell_particles_id(part_p_start_idx + ip - 1) 
+
       !> reset variable to zero 
       vel     = 0.0_wp
       stretch = 0.0_wp
@@ -1668,9 +1657,9 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       !> interact with all the neighbouring cell particles 
       do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
         neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
-        if (neigh_idx .ne. -1) then 
+        if (neigh_idx .ne. 0) then 
           part_start_idx = octree_cell_start(neigh_idx) !> get the index of the first particle in the neighbour cell 
-          n_of_particles = octree_cell_npart(neigh_idx)     !> get the number of particles in the neighbour cell
+          n_of_particles = octree_cell_npart(neigh_idx) !> get the number of particles in the neighbour cell
           do ipp = 1, n_of_particles
             !> get particles idx 
             part_q_idx = octree_cell_particles_id(part_start_idx + ipp - 1)   
@@ -1714,11 +1703,14 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       !> interact with the leaf neighbours 
       do iln = 1, size(octree_leaf_neigh, 2) !> number of col 
         neigh_idx = octree_leaf_neigh(lv, iln)
-        if (neigh_idx .ne. -1) then 
-          n_of_particles = octree_leaves(neigh_idx, 3)
+
+        if (neigh_idx .ne. 0) then 
+          cell_neigh_idx = octree_leaves(neigh_idx, 2)
+          part_start_idx = octree_cell_start(cell_neigh_idx)     !> get the index of the first particle in the neighbour cell 
+          n_of_particles = octree_cell_npart(cell_neigh_idx)     !> get the number of particles in the neighbour cell
           if (n_of_particles .gt. 0) then
           do ipp = 1, n_of_particles
-            part_q_idx = octree_particles_id(neigh_idx, ipp)
+            part_q_idx = octree_cell_particles_id(part_start_idx + ipp - 1)   
             pos_q(1) = cen((part_q_idx - 1)*3 + 1)
             pos_q(2) = cen((part_q_idx - 1)*3 + 2)
             pos_q(3) = cen((part_q_idx - 1)*3 + 3)
@@ -1757,9 +1749,10 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
       enddo
 
       !> interact with the particles inside the cell      
+
       do ipp = 1, octree_leaves(lv, 3)
         !> get the index of the particle_q 
-        part_q_idx = octree_particles_id(lv, ipp) 
+        part_q_idx = octree_cell_particles_id(part_p_start_idx + ipp - 1) 
         if (part_q_idx .ne. part_p_idx) then
           pos_q(1) = cen((part_q_idx - 1)*3 + 1)
           pos_q(2) = cen((part_q_idx - 1)*3 + 2)
@@ -1815,7 +1808,7 @@ subroutine apply_multipole_optimized_GPU(cen, dir, rVortex, mag, vol, octree, &
 
   !> deallocate the arrays
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
-  deallocate(octree_leaves, octree_particles_id, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
+  deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
             octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
 
   t1 = dust_time()

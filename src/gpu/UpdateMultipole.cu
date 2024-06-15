@@ -8,7 +8,6 @@ extern "C" {
         // Octree Matrix
         int nleaves,
         int *p_octree_leaves, int octree_leaves_row, int octree_leaves_col,
-        int *p_octree_particles_id, int octree_particles_id_row, int octree_particles_id_col,
         float *p_octree_leaf_cen, int octree_leaf_cen_row, int octree_leaf_cen_col,
         int size_exp_octree,
         int *p_octree_neighbours, int octree_neighbours_row, int octree_neighbours_col,
@@ -41,7 +40,6 @@ void UpdateFMM(
         // Octree Matrix
         int nleaves,
         int *p_octree_leaves, int octree_leaves_row, int octree_leaves_col,
-        int *p_octree_particles_id, int octree_particles_id_row, int octree_particles_id_col,
         float *p_octree_leaf_cen, int octree_leaf_cen_row, int octree_leaf_cen_col,
         int size_exp_octree,
         int *p_octree_neighbours, int octree_neighbours_row, int octree_neighbours_col,
@@ -71,7 +69,6 @@ void UpdateFMM(
 
         // Convert the column-major order array to a 2D array
         int octree_leaves[octree_leaves_row][octree_leaves_col];
-        int octree_particles_id[octree_particles_id_row][octree_particles_id_col];
         float octree_leaf_cen[octree_leaf_cen_row][octree_leaf_cen_col];
         int octree_neighbours[octree_neighbours_row][octree_neighbours_col];
         int octree_leaf_neigh[octree_leaf_neigh_row][octree_leaf_neigh_col];
