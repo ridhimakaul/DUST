@@ -1561,7 +1561,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     use_vd)
   t_gpu = dust_time() - t_gpu
 
-  do i = 1, total_particles
+  do i = 1, 20
     write(*,*) result_vel_t((i - 1)*3 + 1)
   enddo
   
@@ -1823,7 +1823,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     enddo ! ip 
   endif 
   enddo ! lv
-  do i = 1, total_particles
+  do i = 1, 20
     write(*,*) result_vel((i - 1)*3 + 1)
   enddo
   stop

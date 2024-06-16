@@ -55,9 +55,11 @@ extern "C" {
         bool use_vd);
 }
 
-__device__ void ComputeQuantites(float *pos_p,float *pos_q, float *rVortex_p,float *rVortex_q,float *vol_p,float *vol_q,
-                                 float *dir_p,float *dir_q,float *mag_p, float *mag_q,
-                                 float *vels, float *stretch,float *rotu, float *diff){
+__device__ void ComputeQuantites(float *pos_q, float *rVortex_q, 
+                                         float *dir_q,  float *mag_q,
+                                        float *pos_p, float *alpha_p, float *rVortex_p,
+                                        float *vol_p, float *vol_q,
+                                        float *vels, float *stretch,float *rotu, float *diff){
     float dist[3] = {0.0f, 0.0f, 0.0f};
     float cross_v[3] = {0.0f, 0.0f, 0.0f};
     float vecprod_2[3] = {0.0f, 0.0f, 0.0f};
@@ -76,29 +78,29 @@ __device__ void ComputeQuantites(float *pos_p,float *pos_q, float *rVortex_p,flo
     dist[1] = pos_p[1] - pos_q[1];
     dist[2] = pos_p[2] - pos_q[2];
 
-    alpha[0] = mag_p[0]*dir_p[0];
-    alpha[1] = mag_p[1]*dir_p[1];
-    alpha[2] = mag_p[2]*dir_p[2];
-    
-    distn = norm3df(dist[0], dist[1], dist[2]);
+    distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
     r_squared = distn * distn;
     r_vort_squared = rVortex_q[0] * rVortex_q[0];
     distn = sqrtf(r_squared + r_vort_squared);
+
+   c = -1.0f/powf(distn,3.0f);
+   d = 3.0f/powf(distn,5.0f);
+
     // HOA Kernel 
-    c =     -(r_squared + 2.5f*r_vort_squared)*powf(distn, -5.0f);
-    d = 3.0f*(r_squared + 3.5f*r_vort_squared)*powf(distn, -7.0f); 
-    // ** update velocity **
+    //c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
+    //d = 3.0f*(r_squared + 3.5f*r_vort_squared)/powf(distn, 7.0f); 
+    //// ** update velocity **
     cross(dist, &dir_q[0], cross_v);
-    vels[0]=vels[0] + (c * cross_v[0] * mag_q[0]) * const_one_4pi;
-    vels[1]=vels[1] + (c * cross_v[1] * mag_q[0]) * const_one_4pi;
-    vels[2]=vels[2] + (c * cross_v[2] * mag_q[0]) * const_one_4pi;
+    vels[0]=vels[0]+(c * cross_v[0] * mag_q[0]) * const_one_4pi;
+    vels[1]=vels[1]+(c * cross_v[1] * mag_q[0]) * const_one_4pi;
+    vels[2]=vels[2]+(c * cross_v[2] * mag_q[0]) * const_one_4pi;
     // ** update stretch **
     this_alpha[0] = mag_q[0] * dir_q[0];
     this_alpha[1] = mag_q[0] * dir_q[1];
     this_alpha[2] = mag_q[0] * dir_q[2];
     // ** update stretch **
     if (d_use_vs) {
-        cross(alpha, this_alpha, cross_v);
+        cross(alpha_p, this_alpha, cross_v);
         dot_product(dist, cross_v, dot_prod);
         stretch[0]=stretch[0]-(c * cross_v[0] + d * dist[0] * dot_prod[0]) * const_one_4pi;
         stretch[1]=stretch[1]-(c * cross_v[1] + d * dist[1] * dot_prod[0]) * const_one_4pi;
@@ -116,7 +118,7 @@ __device__ void ComputeQuantites(float *pos_p,float *pos_q, float *rVortex_p,flo
     if (d_use_vd) {
         //diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
-        eta = eta*powf(rVortex_q[0], -3);
+        eta = eta*1/powf(rVortex_q[0], 3);
         //check volumes 
         diff[0]=diff[0] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[0] - vol_q[0] * alpha[0]) * eta;
         diff[1]=diff[1] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[1] - vol_q[0] * alpha[1]) * eta;
@@ -246,18 +248,17 @@ __global__ void ComputeVelGPU(
 
                 //printf("%i %f\n", i,  rotu_tmp[0]);
                 //printf("%f\n",    rotu_tmp[0]);
-                //////////////////// WIP ////////////////////
                 
                 // interact with all the neighbouring cell particles 
                 for (int h = 0; h < neighbouring_size; h++){
                     // get the index of the neighbour cell
-                    neigh_idx = octree_neighbours[i-1 +  h*neighbours_rows];
+                    neigh_idx = octree_neighbours[i +  h*neighbours_rows];
                     if (neigh_idx > 0){
                         part_start_idx = octree_cell_start[neigh_idx-1]; // get the index of the first particle in the neighbour cell 
                         n_of_particles = octree_cell_npart[neigh_idx-1]; // get the number of particles in the neighbour cell
                         for (int m = 0; m < n_of_particles; m++){
                             // get particles idx 
-                            part_q_idx = octree_cell_particles_id[part_start_idx + m - 1];   
+                            part_q_idx = octree_cell_particles_id[part_start_idx + m - 1]-1;   
                             // get quantities of the particle 
                             pos_q[0] = cen[part_q_idx*3    ];
                             pos_q[1] = cen[part_q_idx*3 + 1];
@@ -271,13 +272,15 @@ __global__ void ComputeVelGPU(
                             alpha_q[2] = mag_q[0]*dir_q[2]; 
                             rVortex_q[0] = Vortex[part_q_idx];
                             vol_q[0] = vol[part_q_idx]; 
-
-                            ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
-                                            vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
-                                            vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
+                            ComputeQuantites(pos_q, rVortex_q, dir_q, mag_q,
+                                        pos_p, alpha_p, rVortex_p, vol_p, vol_q, 
+                                        vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
                         }
                     }
                 } 
+                
+                //////////////////// WIP ////////////////////
+                
                 int neigh_idx = 0 ;
                 // interact with the leaf neighbours 
                 for (int ie = 0; ie < leaf_neigh_cols; ie++){
@@ -302,9 +305,9 @@ __global__ void ComputeVelGPU(
                                 alpha_q[2] = mag_q[0]*dir_q[2]; 
                                 rVortex_q[0] = Vortex[part_q_idx];
                                 vol_q[0] = vol[part_q_idx]; 
-                                ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
-                                            vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
-                                            vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
+                                ComputeQuantites(pos_q, rVortex_q, dir_q, mag_q,
+                                        pos_p, alpha_p, rVortex_p, vol_p, vol_q, 
+                                        vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
                             }
                         }
                     }
@@ -327,9 +330,9 @@ __global__ void ComputeVelGPU(
                         alpha_q[2] = mag_q[0]*dir_q[2]; 
                         rVortex_q[0] = Vortex[part_q_idx];
                         vol_q[0] = vol[part_q_idx]; 
-                        ComputeQuantites(pos_p,pos_q, rVortex_p,rVortex_q,
-                            vol_p, vol_q, dir_p, dir_q,mag_p, mag_q, 
-                            vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
+                        ComputeQuantites(pos_q, rVortex_q, dir_q, mag_q,
+                                        pos_p, alpha_p, rVortex_p, vol_p, vol_q, 
+                                        vel_tmp, stretch_tmp, rotu_tmp, diff_tmp);
                     }
                 }
                 vel[part_p_idx*3    ]     = vel_tmp[0]; 
