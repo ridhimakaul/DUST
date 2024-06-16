@@ -165,13 +165,12 @@ __global__ void ComputeVelGPU(
 
         int neighbouring_size = 27; 
 
-        cell_idx = octree_leaves[i-1 + 1*leaves_rows];
+        cell_idx = octree_leaves[i + 1*leaves_rows];
         part_p_start_idx = octree_cell_start[cell_idx - 1];
 
         if (octree_cell_npart[cell_idx - 1] > 0){
-            for (int j = 0; j < octree_cell_npart[cell_idx - 1]; j++){
-
-                part_p_idx = octree_cell_particles_id[part_p_start_idx + j-1];
+            for (int j = 0; j < octree_cell_npart[cell_idx - 1]+1; j++){
+                part_p_idx = octree_cell_particles_id[part_p_start_idx + j-2]-1;
                 float vel_tmp[3]     = {0.0f, 0.0f, 0.0f};
                 float stretch_tmp[3] = {0.0f, 0.0f, 0.0f};
                 float diff_tmp[3]    = {0.0f, 0.0f, 0.0f};
@@ -207,15 +206,16 @@ __global__ void ComputeVelGPU(
                 mag_p[0] = mag[part_p_idx];
 
                 // get center of leaf
-                cen_leaf[0] = octree_leaf_cen[i - 1 + 0*cen_rows];  
-                cen_leaf[1] = octree_leaf_cen[i - 1 + 1*cen_rows];
-                cen_leaf[2] = octree_leaf_cen[i - 1 + 2*cen_rows];
+                cen_leaf[0] = octree_leaf_cen[i + 0*cen_rows];  
+                cen_leaf[1] = octree_leaf_cen[i + 1*cen_rows];
+                cen_leaf[2] = octree_leaf_cen[i + 2*cen_rows];
 
                 // distance between particle and leaf cen 
                 dist[0] = pos_p[0] - cen_leaf[0];
                 dist[1] = pos_p[1] - cen_leaf[1];
                 dist[2] = pos_p[2] - cen_leaf[2];
-                
+                //////////////////// WIP ////////////////////
+
                 for (int k = 0; k < size_exp_octree; k++){
                     // can't use powf for the numerical precision, it gives nan
                     prod_multipole =  __dmul_rn( __dmul_rn(pow(dist[0], pexp_pwr[k *3]),pow(dist[1], pexp_pwr[k *3 + 1])),pow(dist[2], pexp_pwr[k *3 + 2]));
@@ -247,7 +247,7 @@ __global__ void ComputeVelGPU(
 
                 //printf("%f\n",    rotu_tmp[0]);
                
-                //*********************WIP*****************//
+                
                 // interact with all the neighbouring cell particles 
                 for (int h = 0; h < neighbouring_size; h++){
                     // get the index of the neighbour cell
@@ -394,6 +394,7 @@ void UpdateFMM(
             octree_leaves[i][j] = p_octree_leaves[i + j * octree_leaves_row];
         }
     }
+       /*
     for (size_t i = 0; i < octree_leaf_cen_row; i++) {
         for (size_t j = 0; j < octree_leaf_cen_col; j++) {
             octree_leaf_cen[i][j] = p_octree_leaf_cen[i + j * octree_leaf_cen_row];
