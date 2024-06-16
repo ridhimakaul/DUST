@@ -1560,11 +1560,6 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     use_divfilt, & 
     use_vd)
   t_gpu = dust_time() - t_gpu
-
-  do i = 1, 20
-    write(*,*) result_vel_t((i - 1)*3 + 1)
-  enddo
-  
   write(*,*) 'GPU calculation in: ' , t_gpu,' s.'
   !> some boolean flags  (they can be always true)
   !use_vs = sim_param%use_vs
@@ -1823,10 +1818,6 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     enddo ! ip 
   endif 
   enddo ! lv
-  do i = 1, 20
-    write(*,*) result_vel((i - 1)*3 + 1)
-  enddo
-  stop
   !> deallocate the arrays
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
   deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
