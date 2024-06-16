@@ -279,19 +279,17 @@ __global__ void ComputeVelGPU(
                     }
                 } 
                 
-                //////////////////// WIP ////////////////////
-                
                 int neigh_idx = 0 ;
                 // interact with the leaf neighbours 
                 for (int ie = 0; ie < leaf_neigh_cols; ie++){
-                    neigh_idx = octree_leaf_neigh[i-1 + ie*leaf_neigh_rows];
+                    neigh_idx = octree_leaf_neigh[i + ie*leaf_neigh_rows]-1;
                     if (neigh_idx > 0){
                         cell_neigh_idx = octree_leaves[neigh_idx +  1*leaves_rows];
                         part_start_idx = octree_cell_start[cell_neigh_idx - 1];
                         n_of_particles = octree_cell_npart[cell_neigh_idx - 1];
                         if (n_of_particles > 0){
                             for (int ip = 0; ip < n_of_particles; ip++){
-                                part_q_idx = octree_cell_particles_id[part_start_idx + ip - 1];
+                                part_q_idx = octree_cell_particles_id[part_start_idx + ip - 1]-1;
                                 // get quantities of the particle 
                                 pos_q[0] = cen[part_q_idx*3    ];
                                 pos_q[1] = cen[part_q_idx*3 + 1];
@@ -312,10 +310,12 @@ __global__ void ComputeVelGPU(
                         }
                     }
                 }
-                // interact with the particles inside the cell      
-                for (int is = 0; is < octree_leaves[i-1 + 2*leaves_rows]; is++){
+                // interact with the particles inside the cell 
+                int cell_idx_part =  octree_leaves[i + 2*leaves_rows];
+                for (int is = 0; is < cell_idx_part; is++){
                     // get the index of the particle_q 
-                    part_q_idx = octree_cell_particles_id[part_start_idx + is - 1];
+                    part_start_idx = octree_cell_start[cell_idx - 1];
+                    part_q_idx = octree_cell_particles_id[part_start_idx + is-1]-1;
                     if (part_q_idx != part_p_idx){
                         // get quantities of the particle 
                         pos_q[0] = cen[part_q_idx*3    ];
