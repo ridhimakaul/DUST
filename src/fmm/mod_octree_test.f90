@@ -1428,12 +1428,14 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
         result_diff, &
         use_vs, &
         use_divfilt, & 
-        use_vd) bind(C, name="UpdateFMM")
+        use_vd, &
+        nu_inf) bind(C, name="UpdateFMM")
       use iso_c_binding
       ! integer and bool
       integer(c_int), value, intent(in) :: nleaves, size_exp_octree, total_particles, ncells_tot, &
                                            octree_cell_particles_id_size
       logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
+      real(c_float), value, intent(in) :: nu_inf
       ! integer row and columns 
       integer(c_int), value, intent(in) :: octree_leaves_row, octree_leaves_col
       integer(c_int), value, intent(in) :: octree_leaf_cen_row, octree_leaf_cen_col
@@ -1495,6 +1497,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   real(c_float), allocatable :: result_stretch_t(:),result_diff_t(:)
   logical(c_bool) :: use_vs, use_divfilt, use_vd 
   integer(c_int) :: total_particles
+  real(c_float) :: nu_inf
 
   tsta = dust_time()
   !for all the leaves apply the local expansion and then local interactions
@@ -1530,6 +1533,7 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd  =sim_param%use_vd
+  nu_inf =sim_param%nu_inf
 
   t_gpu = dust_time()
 
@@ -1558,9 +1562,15 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     result_diff_t, &
     use_vs, &
     use_divfilt, & 
-    use_vd)
+    use_vd, &
+    nu_inf)
   t_gpu = dust_time() - t_gpu
   write(*,*) 'GPU calculation in: ' , t_gpu,' s.'
+
+
+  do i = 1,20
+    write(*,*) result_diff_t((i - 1)*3 + 1)
+  enddo
   !> some boolean flags  (they can be always true)
   !use_vs = sim_param%use_vs
   !use_divfilt = sim_param%use_divfilt
@@ -1818,6 +1828,10 @@ subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag
     enddo ! ip 
   endif 
   enddo ! lv
+
+  do i = 1,20
+    write(*,*) result_diff((i - 1)*3 + 1)
+  enddo
   !> deallocate the arrays
   deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
   deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &

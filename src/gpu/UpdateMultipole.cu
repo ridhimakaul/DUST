@@ -4,10 +4,11 @@
 #include <cuda_runtime.h>
 
 __device__ __constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);
-__device__ __constant__ float const_105_8pi = 105.0f/(8.0f*M_PI);
+__device__ __constant__ float const_15_8pi = 15.0f/(4.0f*M_PI);
 __device__ __constant__  bool d_use_vs;  
 __device__ __constant__  bool d_use_divfilt;  
 __device__ __constant__  bool d_use_vd;  
+__device__ __constant__ float d_nu_inf;
 
 __device__ void cross(const float* a, const float* b, float* cross_v) {
     cross_v[0] = a[1] * b[2] - a[2] * b[1];
@@ -52,7 +53,8 @@ extern "C" {
         // Boolean
         bool use_vs, 
         bool use_divfilt, 
-        bool use_vd);
+        bool use_vd,
+        float nu_inf);
 }
 
 __device__ void ComputeQuantites(float *pos_q, float *rVortex_q, 
@@ -67,6 +69,7 @@ __device__ void ComputeQuantites(float *pos_q, float *rVortex_q,
     float alpha[3] = {0.0f, 0.0f, 0.0f};
     float dot_prod[1] = {0.0f};
     float distn = 0.0f;
+    float distn_r = 0.0f;
     float r_squared = 0.0f;
     float r_vort_squared = 0.0f;
     float eta = 0.0f;
@@ -81,10 +84,10 @@ __device__ void ComputeQuantites(float *pos_q, float *rVortex_q,
     distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
     r_squared = distn * distn;
     r_vort_squared = rVortex_q[0] * rVortex_q[0];
-    distn = sqrtf(r_squared + r_vort_squared);
+    distn_r = sqrtf(r_squared + r_vort_squared);
 
-   c = -1.0f/powf(distn,3.0f);
-   d = 3.0f/powf(distn,5.0f);
+   c = -1.0f/powf(distn_r,3.0f);
+   d = 3.0f/powf(distn_r,5.0f);
 
     // HOA Kernel 
     //c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
@@ -117,12 +120,12 @@ __device__ void ComputeQuantites(float *pos_q, float *rVortex_q,
     // ** update diffusion **
     if (d_use_vd) {
         //diffusion (PSE) ** (careful with signularities! if l.306 mod_wake_test not implemented yet)
-        eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
-        eta = eta*1/powf(rVortex_q[0], 3);
+        eta = const_15_8pi / (powf(powf((distn /rVortex_q[0]), 2) + 1.0f, 3.5f));
+        eta = eta/powf(rVortex_q[0], 3);
         //check volumes 
-        diff[0]=diff[0] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[0] - vol_q[0] * alpha[0]) * eta;
-        diff[1]=diff[1] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[1] - vol_q[0] * alpha[1]) * eta;
-        diff[2]=diff[2] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[2] - vol_q[0] * alpha[2]) * eta;
+        diff[0]=diff[0] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[0] - vol_q[0] * alpha_p[0]) * eta*2*d_nu_inf;
+        diff[1]=diff[1] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[1] - vol_q[0] * alpha_p[1]) * eta*2*d_nu_inf;
+        diff[2]=diff[2] + 1.0f / r_vort_squared * (vol_p[0] * this_alpha[2] - vol_q[0] * alpha_p[2]) * eta*2*d_nu_inf;
     };
 };
 
@@ -162,8 +165,6 @@ __global__ void ComputeVelGPU(
 
         float prod_multipole = 0.0f;
 
-        float vel_p[3] = {0.0f, 0.0f, 0.0f};
-        float vel_q[3] = {0.0f, 0.0f, 0.0f};
 
         int neighbouring_size = 27; 
 
@@ -206,7 +207,6 @@ __global__ void ComputeVelGPU(
                 // get the particle volume
                 vol_p[0] = vol[part_p_idx];
                 mag_p[0] = mag[part_p_idx];
-
                 // get center of leaf
                 cen_leaf[0] = octree_leaf_cen[i + 0*cen_rows];  
                 cen_leaf[1] = octree_leaf_cen[i + 1*cen_rows];
@@ -384,7 +384,8 @@ void UpdateFMM(
         // Boolean
         bool use_vs, 
         bool use_divfilt, 
-        bool use_vd){
+        bool use_vd,
+        float nu_inf){
     /*
     // Convert the column-major order array to a 2D array
     int octree_leaves[octree_leaves_row][octree_leaves_col];
@@ -429,6 +430,7 @@ void UpdateFMM(
     cudaMemcpyToSymbol(d_use_vs, &use_vs, sizeof(bool));    
     cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
     cudaMemcpyToSymbol(d_use_vd, &use_vd, sizeof(bool)); 
+    cudaMemcpyToSymbol(d_nu_inf, &nu_inf, sizeof(float));    
 
     // Allocate 2D arrays on the GPU
     cudaMalloc(&d_octree_leaves, octree_leaves_row * octree_leaves_col * sizeof(int));
