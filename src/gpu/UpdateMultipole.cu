@@ -243,10 +243,10 @@ __global__ void ComputeVelGPU(
                 rotu_tmp[0] = grad_tmp[5] - grad_tmp[7]; 
                 rotu_tmp[1] = grad_tmp[6] - grad_tmp[2]; 
                 rotu_tmp[2] = grad_tmp[1] - grad_tmp[3]; 
-                //printf("%i %f\n", i,  rotu_tmp[0]);
 
+                //printf("%i %f\n", i,  rotu_tmp[0]);
                 //printf("%f\n",    rotu_tmp[0]);
-               
+                //////////////////// WIP ////////////////////
                 
                 // interact with all the neighbouring cell particles 
                 for (int h = 0; h < neighbouring_size; h++){
