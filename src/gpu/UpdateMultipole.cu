@@ -86,12 +86,12 @@ __device__ void ComputeQuantites(float *pos_q, float *rVortex_q,
     r_vort_squared = rVortex_q[0] * rVortex_q[0];
     distn_r = sqrtf(r_squared + r_vort_squared);
 
-   c = -1.0f/powf(distn_r,3.0f);
-   d = 3.0f/powf(distn_r,5.0f);
+    //c = -1.0f/powf(distn_r,3.0f);
+    //d = 3.0f/powf(distn_r,5.0f);
 
     // HOA Kernel 
-    //c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
-    //d = 3.0f*(r_squared + 3.5f*r_vort_squared)/powf(distn, 7.0f); 
+    c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
+    d = 3.0f*(r_squared + 3.5f*r_vort_squared)/powf(distn, 7.0f); 
     //// ** update velocity **
     cross(dist, &dir_q[0], cross_v);
     vels[0]=vels[0]+(c * cross_v[0] * mag_q[0]) * const_one_4pi;
@@ -258,7 +258,7 @@ __global__ void ComputeVelGPU(
                         n_of_particles = octree_cell_npart[neigh_idx-1]; // get the number of particles in the neighbour cell
                         for (int m = 0; m < n_of_particles; m++){
                             // get particles idx 
-                            part_q_idx = octree_cell_particles_id[part_start_idx + m - 1]-1;   
+                            part_q_idx = octree_cell_particles_id[part_start_idx + m - 1] -1;   
                             // get quantities of the particle 
                             pos_q[0] = cen[part_q_idx*3    ];
                             pos_q[1] = cen[part_q_idx*3 + 1];
@@ -540,146 +540,3 @@ void UpdateFMM(
 }
 
 
-
-
-
-
-/*****************************************WIP*******************************************
-
-__global__ void PrintMatrix(int* matrix, size_t pitch, int rows, int cols) {
-    int row = blockIdx.y * blockDim.y + threadIdx.y;
-    int col = blockIdx.x * blockDim.x + threadIdx.x;
-
-    if (row < rows && col < cols) {
-        int* row_ptr = (int*)((char*)matrix + row * pitch);
-        printf("matrix[%d][%d] = %d\n", row, col, row_ptr[col]);
-    }
-}
-
-void UpdateFMM(
-        // Octree Matrix
-        int nleaves,
-        int *p_octree_leaves, int octree_leaves_row, int octree_leaves_col,
-        float *p_octree_leaf_cen, int octree_leaf_cen_row, int octree_leaf_cen_col,
-        int size_exp_octree,
-        int *p_octree_neighbours, int octree_neighbours_row, int octree_neighbours_col,
-        int octree_cell_start[],
-        int octree_cell_npart[],
-        int octree_cell_particles_id[],
-        int *p_octree_leaf_neigh, int octree_leaf_neigh_row, int octree_leaf_neigh_col,
-        // multipole expansion
-        float p_mp_b[],
-        float p_mp_c[],
-        float p_pexp_pwr[],
-        // Particle quantities
-        float particle_cen[], 
-        float particle_dir[], 
-        float particle_Vortex[],
-        float particle_mag[], 
-        float particle_vol[],
-        // Output quantities
-        float* result_vel, 
-        float* result_rotu, 
-        float* result_stretch, 
-        float* result_diff,
-        // Boolean
-        bool use_vs, 
-        bool use_divfilt, 
-        bool use_vd){
-    
-    // Convert the column-major order array to a 2D array
-    int octree_leaves[octree_leaves_row][octree_leaves_col];
-    float octree_leaf_cen[octree_leaf_cen_row][octree_leaf_cen_col];
-    int octree_neighbours[octree_neighbours_row][octree_neighbours_col];
-    int octree_leaf_neigh[octree_leaf_neigh_row][octree_leaf_neigh_col];
-
-    for (size_t i = 0; i < octree_leaves_row; i++) {
-        for (size_t j = 0; j < octree_leaves_col; j++) {
-            octree_leaves[i][j] = p_octree_leaves[i + j * octree_leaves_row];
-        }
-    }
-    for (size_t i = 0; i < octree_leaf_cen_row; i++) {
-        for (size_t j = 0; j < octree_leaf_cen_col; j++) {
-            octree_leaf_cen[i][j] = p_octree_leaf_cen[i + j * octree_leaf_cen_row];
-        }
-    }
-    for (size_t i = 0; i < octree_neighbours_row; i++) {
-        for (size_t j = 0; j < octree_neighbours_col; j++) {
-            octree_neighbours[i][j] = p_octree_neighbours[i + j * octree_neighbours_row];
-        }
-    }
-    for (size_t i = 0; i < octree_leaf_neigh_row; i++) {
-        for (size_t j = 0; j < octree_leaf_neigh_col; j++) {
-            octree_leaf_neigh[i][j] = p_octree_leaf_neigh[i + j * octree_leaf_neigh_row];
-        }
-    }
-
-    float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
-
-    cudaError_t cudaStatus;
-    // Copy data from host to constantArray
-    cudaMemcpyToSymbol(d_use_vs, &use_vs, sizeof(bool));    
-    cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
-    cudaMemcpyToSymbol(d_use_vd, &use_vd, sizeof(bool)); 
-
-    int *dev_CONNEC;
-    size_t pitch_CONNEC;
-    int connrow, conncol;
-    // Initialize connrow and conncol with appropriate values
-
-    // Allocate pitched memory for dev_CONNEC
-    
-    int *d_octree_leaves, *d_octree_neighbours, *d_octree_leaf_neigh;
-    float *d_octree_leaf_cen;
-    size_t pitch_octree_leaves, pitch_octree_neighbours, pitch_octree_leaf_neigh, pitch_octree_leaf_cen;
-
-    // Allocate pitched memory for 2D arrays
-    if (cudaMallocPitch(&d_octree_leaves, &pitch_octree_leaves, octree_leaves_col * sizeof(int), octree_leaves_row) != cudaSuccess) {
-        std::cout << "Error allocating memory in the GPU for d_octree_leaves!" << std::endl;
-    }
-    if (cudaMallocPitch(&d_octree_leaf_cen, &pitch_octree_leaf_cen, octree_leaf_cen_col * sizeof(float), octree_leaf_cen_row) != cudaSuccess) {
-        std::cout << "Error allocating memory in the GPU for d_octree_leaf_cen!" << std::endl;
-        cudaFree(d_octree_leaves);
-    }
-    if (cudaMallocPitch(&d_octree_neighbours, &pitch_octree_neighbours, octree_neighbours_col * sizeof(int), octree_neighbours_row) != cudaSuccess) {
-        std::cout << "Error allocating memory in the GPU for d_octree_neighbours!" << std::endl;
-        cudaFree(d_octree_leaves);
-        cudaFree(d_octree_leaf_cen);
-    }
-    if (cudaMallocPitch(&d_octree_leaf_neigh, &pitch_octree_leaf_neigh, octree_leaf_neigh_col * sizeof(int), octree_leaf_neigh_row) != cudaSuccess) {
-        std::cout << "Error allocating memory in the GPU for d_octree_leaf_neigh!" << std::endl;
-        cudaFree(d_octree_leaves);
-        cudaFree(d_octree_leaf_cen);
-        cudaFree(d_octree_neighbours);
-    }
-
-    // Copying the 2D arrays from host to device using cudaMemcpy2D
-    if (cudaMemcpy2D(d_octree_leaves, pitch_octree_leaves, octree_leaves, octree_leaves_col * sizeof(int), octree_leaves_col * sizeof(int), octree_leaves_row, cudaMemcpyHostToDevice) != cudaSuccess || 
-        cudaMemcpy2D(d_octree_leaf_cen, pitch_octree_leaf_cen, octree_leaf_cen, octree_leaf_cen_col * sizeof(float), octree_leaf_cen_col * sizeof(float), octree_leaf_cen_row, cudaMemcpyHostToDevice) != cudaSuccess || 
-        cudaMemcpy2D(d_octree_neighbours, pitch_octree_neighbours, octree_neighbours, octree_neighbours_col * sizeof(int), octree_neighbours_col * sizeof(int), octree_neighbours_row, cudaMemcpyHostToDevice) != cudaSuccess || 
-        cudaMemcpy2D(d_octree_leaf_neigh, pitch_octree_leaf_neigh, octree_leaf_neigh, octree_leaf_neigh_col * sizeof(int), octree_leaf_neigh_col * sizeof(int), octree_leaf_neigh_row, cudaMemcpyHostToDevice) != cudaSuccess) {
-        std::cout << "Error copying memory from the CPU to the GPU!" << std::endl;
-        // Free allocated device memory in case of error
-        cudaFree(d_octree_leaves);
-        cudaFree(d_octree_leaf_cen);
-        cudaFree(d_octree_neighbours);
-        cudaFree(d_octree_leaf_neigh);
-    }
-
-	cudaStatus = cudaGetLastError();
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "1---kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
-    }
-
-    //// Kernel invocation
-    dim3 threadsPerBlock(16, 16);
-    dim3 numBlocks(nleaves / threadsPerBlock.x, nleaves/ threadsPerBlock.y);
-
-    ComputeVelGPU<<<numBlocks, threadsPerBlock>>>(d_octree_leaves, pitch_octree_leaves, octree_leaves_row, octree_leaves_col);
-
-    
-    cudaFree(d_octree_leaves);
-    cudaFree(d_octree_leaf_cen);
-    cudaFree(d_octree_neighbours);
-    cudaFree(d_octree_leaf_neigh);
-}*/

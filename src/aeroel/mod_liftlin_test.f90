@@ -938,21 +938,21 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
 
   ! Arrays definition
   do ie = 1, size_wake
-     cen((ie-1)*3 + 1) = part(ie)%p%cen(1) 
-     cen((ie-1)*3 + 2) = part(ie)%p%cen(2) 
-     cen((ie-1)*3 + 3) = part(ie)%p%cen(3)
-     dir((ie-1)*3 + 1) = part(ie)%p%dir(1) 
-     dir((ie-1)*3 + 2) = part(ie)%p%dir(2) 
-     dir((ie-1)*3 + 3) = part(ie)%p%dir(3)  
-     rVortex(ie)       = part(ie)%p%r_Vortex
-     mag(ie)           = part(ie)%p%mag    
+    cen((ie-1)*3 + 1) = part(ie)%p%cen(1) 
+    cen((ie-1)*3 + 2) = part(ie)%p%cen(2) 
+    cen((ie-1)*3 + 3) = part(ie)%p%cen(3)
+    dir((ie-1)*3 + 1) = part(ie)%p%dir(1) 
+    dir((ie-1)*3 + 2) = part(ie)%p%dir(2) 
+    dir((ie-1)*3 + 3) = part(ie)%p%dir(3)  
+    rVortex(ie)       = part(ie)%p%r_Vortex
+    mag(ie)           = part(ie)%p%mag    
   end do
 
   ! Lifting line control points definition
   do ie = 1, size_cens
-      elem_cen((ie-1)*3 + 1) = elems_ll(ie)%p%cen(1)
-      elem_cen((ie-1)*3 + 2) = elems_ll(ie)%p%cen(2)
-      elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
+    elem_cen((ie-1)*3 + 1) = elems_ll(ie)%p%cen(1)
+    elem_cen((ie-1)*3 + 2) = elems_ll(ie)%p%cen(2)
+    elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
   end do
 
 
