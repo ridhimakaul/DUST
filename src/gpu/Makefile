@@ -5,7 +5,7 @@ NVCC = nvcc
 NVCCFLAGS = -use_fast_math -c -O3 -Xcompiler -fPIC
 
 # Source files
-SRC = UpdateWake.cu flowfield_test_gpu.cu UpdateVel.cu UpdateMultipole.cu
+SRC = apply_multipole_gpu.cu UpdateWake.cu flowfield_test_gpu.cu UpdateVel.cu UpdateMultipole.cu
 
 # Object files
 OBJ = $(SRC:.cu=.o)

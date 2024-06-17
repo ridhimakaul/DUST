@@ -1353,7 +1353,7 @@ subroutine unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_
 
   
   !> Allocate multiple expasion arrays
-  allocate(p_mp_b(3*size_exp_octree*n_prt)); p_mp_b = 0.0_wp
+  allocate(p_mp_b(in)); p_mp_b = 0.0_wp
   allocate(p_mp_c(9*size_exp_octree*n_prt)); p_mp_c = 0.0_wp
   allocate(p_pexp_pwr(3*size_exp_octree)); p_pexp_pwr = 0.0_wp
   
