@@ -2,7 +2,7 @@
 NVCC = nvcc
 
 # Compiler flags
-NVCCFLAGS = -use_fast_math -c -O3 -Xcompiler -fPIC
+NVCCFLAGS = -use_fast_math -c -Xcompiler -fPIC
 
 # Source files
 SRC = apply_multipole_gpu.cu UpdateWake.cu flowfield_test_gpu.cu UpdateVel.cu UpdateMultipole.cu

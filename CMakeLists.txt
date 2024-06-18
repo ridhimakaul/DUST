@@ -178,8 +178,8 @@ execute_process(COMMAND
   OUTPUT_VARIABLE GIT_BRAN
   ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-configure_file( "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90.in" 
-                "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90")
+#configure_file( "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90.in" 
+#                "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90")
 
 
 #add files
@@ -202,6 +202,7 @@ add_library(dustlibF90 OBJECT ${sources})
 add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateWake.o
                                                         ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/flowfield_test_gpu.o
                                                         ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateVel.o
+                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/apply_multipole_gpu.o
                                                         ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/UpdateMultipole.o)
 target_link_libraries(dustlib PRIVATE cudart)
 

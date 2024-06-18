@@ -89,7 +89,7 @@ __global__ void ComputeVelGPU(float* cen, float* dir, float* mag, float* rVortex
                 // ** update rotu **
                 if (d_use_divfilt) {
                     cross(dist, this_alpha, vecprod_1);
-                    cross(dist,vecprod_1,vecprod_2);
+                    cross(dist,  vecprod_1, vecprod_2);
                     atomicAdd(&rotu[i * 3],     (-2.0f * c * this_alpha[0] + d * vecprod_2[0]) * const_one_4pi);
                     atomicAdd(&rotu[i * 3 + 1], (-2.0f * c * this_alpha[1] + d * vecprod_2[1]) * const_one_4pi);
                     atomicAdd(&rotu[i * 3 + 2], (-2.0f * c * this_alpha[2] + d * vecprod_2[2]) * const_one_4pi);
