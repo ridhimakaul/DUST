@@ -206,7 +206,7 @@ __global__ void apply_multipole_kernel(
                                                         pow(dist[1], pwr[1])), 
                                                         pow(dist[2], pwr[2])); 
             // velocity: vel = vel + b * product_multipole 
-            vel[p_idx_vec]   += __dmul_rn(b[0], product_multipole);
+            vel[p_idx_vec  ] += __dmul_rn(b[0], product_multipole);
             vel[p_idx_vec+1] += __dmul_rn(b[1], product_multipole);
             vel[p_idx_vec+2] += __dmul_rn(b[2], product_multipole);
 
@@ -234,7 +234,7 @@ __global__ void apply_multipole_kernel(
                                 __dmul_rn(alpha_p[2], grad[9]));
         
         // curl = gradcross 
-        rotu[p_idx_vec] = grad[5] - grad[7];
+        rotu[p_idx_vec  ] = grad[5] - grad[7];
         rotu[p_idx_vec+1] = grad[6] - grad[2];
         rotu[p_idx_vec+2] = grad[1] - grad[3];
         
@@ -264,7 +264,7 @@ __global__ void apply_multipole_kernel(
                                 rVortex_p, rVortex_q,
                                 v, str, ru, df); 
 
-            vel[p_idx_vec] += v[0];
+            vel[p_idx_vec  ] += v[0];
             vel[p_idx_vec+1] += v[1];
             vel[p_idx_vec+2] += v[2];
 
