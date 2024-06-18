@@ -902,7 +902,7 @@ subroutine calculate_multipole(part,octree)
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated multipoles in leaves in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
+  call printout(msg)
 
 
   !layer by layer (except the last, in which are only leaves or inactive)
@@ -933,16 +933,15 @@ subroutine calculate_multipole(part,octree)
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated M2M in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
+  call printout(msg)
 
 
   !from the top, interact in the interaction list, then pass to the children
   !(if not already at the lowest level)
+  t0 = dust_time()
   do l = 1, ll
 
   !PROFILE
-  t0 = dust_time()
-    !cycle on the elements on the level
 !$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active) then
@@ -966,12 +965,16 @@ subroutine calculate_multipole(part,octree)
     
 !$omp end parallel do
   !PROFILE
-  t1 = dust_time()
-  write(msg,'(A,I0,A,F9.3,A)') 'Calculated M2L layer ',l,' in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
+  enddo 
 
-  !PROFILE
+  t1 = dust_time()
+  write(msg,'(A, F9.3,A)') 'Calculated M2L layer in: ' , t1 - t0,' s.'
+  !if(sim_param%debug_level.ge.5) 
+  call printout(msg)
+
   t0 = dust_time()
+  !PROFILE
+  do l = 1, ll
 !$omp parallel do collapse(3) private(i,j,k,child) schedule(dynamic)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active .and. l.lt. ll) then
@@ -995,10 +998,10 @@ subroutine calculate_multipole(part,octree)
 !$omp end parallel do
   
   !PROFILE
-  t1 = dust_time()
-  write(msg,'(A,I0,A,F9.3,A)') 'Calculated L2L layer ',l,' in: ' , t1 - t0,' s.'
-  if(sim_param%debug_level.ge.5) call printout(msg)
   enddo ! layers  
+  t1 = dust_time()
+  write(msg,'(A,F9.3,A)') 'Calculated L2L layer  in: ' , t1 - t0,' s.'
+  call printout(msg)
   
   
   ! here the output is b, c for all leaves  todo unpack them 
@@ -1359,9 +1362,9 @@ subroutine unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_
   
   !> Unpack the multipole expansion arrays for all leaves TODO: move this to a subroutine
   do m = 1, size_exp_octree
-    p_pexp_pwr((m - 1)*3 + 1) = real(octree%pexp%pwr(1,m), kind=4) !octree%pexp%pwr(1,m) !
-    p_pexp_pwr((m - 1)*3 + 2) = real(octree%pexp%pwr(2,m), kind=4) !octree%pexp%pwr(2,m) !
-    p_pexp_pwr((m - 1)*3 + 3) = real(octree%pexp%pwr(3,m), kind=4) !octree%pexp%pwr(3,m) !
+    p_pexp_pwr((m - 1)*3 + 1) = octree%pexp%pwr(1,m) !real(octree%pexp%pwr(1,m), kind=4) !
+    p_pexp_pwr((m - 1)*3 + 2) = octree%pexp%pwr(2,m) !real(octree%pexp%pwr(2,m), kind=4) !
+    p_pexp_pwr((m - 1)*3 + 3) = octree%pexp%pwr(3,m) !real(octree%pexp%pwr(3,m), kind=4) !
   enddo
 
   j = 1
@@ -1370,20 +1373,20 @@ subroutine unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_
     do ip = 1, octree%leaves(lv)%p%npart
       do m = 1, size_exp_octree
         !> b 
-        p_mp_b((j - 1)*3 + 1) = real(octree%leaves(lv)%p%mp%b(1,m), kind=4) !octree%leaves(lv)%p%mp%b(1,m) 
-        p_mp_b((j - 1)*3 + 2) = real(octree%leaves(lv)%p%mp%b(2,m), kind=4) !octree%leaves(lv)%p%mp%b(2,m) 
-        p_mp_b((j - 1)*3 + 3) = real(octree%leaves(lv)%p%mp%b(3,m), kind=4) !octree%leaves(lv)%p%mp%b(3,m) 
+        p_mp_b((j - 1)*3 + 1) = real(octree%leaves(lv)%p%mp%b(1,m), kind=4) !octree%leaves(lv)%p%mp%b(1,m) ! 
+        p_mp_b((j - 1)*3 + 2) = real(octree%leaves(lv)%p%mp%b(2,m), kind=4) !octree%leaves(lv)%p%mp%b(2,m) ! 
+        p_mp_b((j - 1)*3 + 3) = real(octree%leaves(lv)%p%mp%b(3,m), kind=4) !octree%leaves(lv)%p%mp%b(3,m) ! 
         !> c (if use stretch)
         if (sim_param%use_vs) then
-          p_mp_c((j - 1)*9 + 1) = real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4) !octree%leaves(lv)%p%mp%c(1,1,m) 
-          p_mp_c((j - 1)*9 + 2) = real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4) !octree%leaves(lv)%p%mp%c(1,2,m) 
-          p_mp_c((j - 1)*9 + 3) = real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4) !octree%leaves(lv)%p%mp%c(1,3,m) 
-          p_mp_c((j - 1)*9 + 4) = real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4) !octree%leaves(lv)%p%mp%c(2,1,m) 
-          p_mp_c((j - 1)*9 + 5) = real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4) !octree%leaves(lv)%p%mp%c(2,2,m) 
-          p_mp_c((j - 1)*9 + 6) = real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4) !octree%leaves(lv)%p%mp%c(2,3,m) 
-          p_mp_c((j - 1)*9 + 7) = real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4) !octree%leaves(lv)%p%mp%c(3,1,m) 
-          p_mp_c((j - 1)*9 + 8) = real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4) !octree%leaves(lv)%p%mp%c(3,2,m) 
-          p_mp_c((j - 1)*9 + 9) = real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4) !octree%leaves(lv)%p%mp%c(3,3,m)      
+          p_mp_c((j - 1)*9 + 1) = real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4) !octree%leaves(lv)%p%mp%c(1,1,m)  ! 
+          p_mp_c((j - 1)*9 + 2) = real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4) !octree%leaves(lv)%p%mp%c(1,2,m)  ! 
+          p_mp_c((j - 1)*9 + 3) = real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4) !octree%leaves(lv)%p%mp%c(1,3,m)  ! 
+          p_mp_c((j - 1)*9 + 4) = real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4) !octree%leaves(lv)%p%mp%c(2,1,m)  ! 
+          p_mp_c((j - 1)*9 + 5) = real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4) !octree%leaves(lv)%p%mp%c(2,2,m)  ! 
+          p_mp_c((j - 1)*9 + 6) = real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4) !octree%leaves(lv)%p%mp%c(2,3,m)  ! 
+          p_mp_c((j - 1)*9 + 7) = real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4) !octree%leaves(lv)%p%mp%c(3,1,m)  ! 
+          p_mp_c((j - 1)*9 + 8) = real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4) !octree%leaves(lv)%p%mp%c(3,2,m)  ! 
+          p_mp_c((j - 1)*9 + 9) = real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4) !octree%leaves(lv)%p%mp%c(3,3,m)  !      
         endif 
 !!$omp critical
         j = j + 1 

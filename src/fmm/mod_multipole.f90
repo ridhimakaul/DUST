@@ -236,16 +236,9 @@ subroutine leaf_M_multipole(this, cen, parts, nparts,  pexp)
   if(nparts .gt. 0) then
     do m=1,size(this%a,2)
       do i=1,nparts
-        if(.not. parts(i)%p%free) then
-          this%a(:,m) = this%a(:,m) + &
-          parts(i)%p%mag*product((parts(i)%p%cen-cen)**pexp%pwr(:,m))* &
-          parts(i)%p%dir
-        else
-          !Transitional error:
-          !IF NEVER TRIGGERED CONSIDER REMOVING
-          call internal_error('leaf_M_multipole','mod_multipole',&
-          'attempt to calculate M on a free particle')
-        endif
+        this%a(:,m) = this%a(:,m) + &
+                      parts(i)%p%mag*product((parts(i)%p%cen-cen)**pexp%pwr(:,m))* &
+                      parts(i)%p%dir
       enddo
     enddo
   endif
@@ -256,14 +249,14 @@ end subroutine
 
 !this should be called for all the children
 subroutine M2M_multipole(this, cen, child, child_cen, pexp)
- class(t_multipole) :: this
- real(wp), intent(in) :: cen(3)
- type(t_multipole), intent(in) :: child
- real(wp), intent(in) :: child_cen(3)
- type(t_polyexp), intent(in) :: pexp
+  class(t_multipole) :: this
+  real(wp), intent(in) :: cen(3)
+  type(t_multipole), intent(in) :: child
+  real(wp), intent(in) :: child_cen(3)
+  type(t_polyexp), intent(in) :: pexp
 
- integer :: m, idx(3), s
- integer :: is, js, ks
+  integer :: m, idx(3), s
+  integer :: is, js, ks
 
   do m=1,size(this%a,2)
     idx = pexp%pwr(:,m)
@@ -283,9 +276,9 @@ end subroutine
 
 subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
   class(t_multipole) :: this
-  type(t_ker_der), intent(in) :: ker_der
-  type(t_polyexp), intent(in) :: pexp
-  type(t_polyexp), intent(in) :: pexp_der
+  type(t_ker_der), intent(in)   :: ker_der
+  type(t_polyexp), intent(in)   :: pexp
+  type(t_polyexp), intent(in)   :: pexp_der
   type(t_multipole), intent(in) :: multipol_int
 
   real(wp) :: sum_v(3), sum_g(3,3), mult
@@ -326,6 +319,7 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
         sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
       endif
     enddo
+
     !> (-1)^|m| * sum_v 
     this%b(:,m) = this%b(:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_v
     if(multipole_use_vs) &
