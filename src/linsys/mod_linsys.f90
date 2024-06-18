@@ -52,7 +52,7 @@ module mod_linsys
 
 
 use mod_param, only: &
-  wp, nl, max_char_len, pi
+  wp, nl, max_char_len, pi, one_4pi
 
 use mod_sim_param, only: &
   sim_param
@@ -83,7 +83,7 @@ use mod_wake, only: &
 
 implicit none
 
-public :: initialize_linsys, assemble_linsys, solve_linsys, &
+public :: initialize_linsys, assemble_linsys, assemble_linsys_GPU, solve_linsys, &
           factorize_kutta, destroy_linsys, dump_linsys
 
 private
@@ -378,6 +378,157 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 !$omp end parallel
 
 end subroutine assemble_linsys
+
+subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake) 
+
+  !> FORTRAN - CUDA_C++ Binding
+    use iso_c_binding, only: c_double, c_int, c_float
+      interface
+      subroutine UpdateVel(cen, elem_cen, dir, mag, rVortex, size_wake, &
+        size_cens, result_vel) & 
+        bind(C, name="UpdateVel")
+        use iso_c_binding
+        real(c_float), dimension(*), intent(in) :: elem_cen, cen, dir, mag, rVortex
+        integer(c_int), value :: size_wake, size_cens
+        real(c_float), dimension(size_cens*3), intent(out) :: result_vel
+      end subroutine UpdateVel
+    end interface
+  
+    real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
+    real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
+    real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
+    real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
+    real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
+    real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
+    
+    real(wp)                   :: pos(3), v(3), vel(3)        ! Declare end-vortex subroutine arrays
+
+    type(t_linsys), intent(inout)      :: linsys
+    type(t_geo), intent(in)            :: geo
+    type(t_impl_elem_p), intent(inout) :: elems(:)
+    type(t_expl_elem_p), intent(in)    :: expl_elems(:)
+    type(t_wake), intent(in)           :: wake
+    real(wp)                           :: rhoinf, Pinf
+    integer                            :: ie, ie_i, nst, ntot
+    integer                            :: size_wake, size_cens
+  
+    !> Free-stream conditions
+    Pinf   = sim_param%P_inf
+    rhoinf = sim_param%rho_inf
+  
+    !> Linear system definition
+    nst  = linsys%nstatic
+    ntot = linsys%rank
+  
+    !> Particles number and control points number
+    size_wake = wake%n_prt
+    size_cens = size(elems) ! center control points on implicit elements panels
+  
+    !> 1) Compute vortex induced velocity on control points
+    !> 1.1) Allocate memory for the arrays needed to CUDA
+    allocate(cen(3*size_wake));            cen = 0.0_wp      
+    allocate(dir(3*size_wake));            dir = 0.0_wp
+    allocate(mag(size_wake));              mag = 0.0_wp
+    allocate(rVortex(size_wake));          rVortex = 0.0_wp
+    allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
+    allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
+    
+    !> 1.2) Arrays definition
+    do ie = 1, size_wake
+      cen((ie-1)*3 + 1) = wake%part_p(ie)%p%cen(1) 
+      cen((ie-1)*3 + 2) = wake%part_p(ie)%p%cen(2) 
+      cen((ie-1)*3 + 3) = wake%part_p(ie)%p%cen(3) 
+      dir((ie-1)*3 + 1) = wake%part_p(ie)%p%dir(1) 
+      dir((ie-1)*3 + 2) = wake%part_p(ie)%p%dir(2) 
+      dir((ie-1)*3 + 3) = wake%part_p(ie)%p%dir(3) 
+      rVortex(ie)       = wake%part_p(ie)%p%r_Vortex
+      mag(ie)           = wake%part_p(ie)%p%mag    
+    end do
+  
+    do ie = 1, size_cens
+      elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
+      elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
+      elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
+    end do
+  
+    !> 1.3) Compute the vortex particle induced velocity with GPU
+    call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
+    size_wake, size_cens, result_vel)
+  
+    !> 1.4) Update vortex induced velocity on elements control points
+    do ie = 1, ntot
+
+      ! Add end-vortex contributions:
+      vel = 0.0_wp
+      pos = elems(ie)%p%cen
+
+      do ie_i=1,size(wake%end_vorts)
+        call wake%end_vorts(ie_i)%compute_vel(pos,  v)
+        vel = vel+ v*one_4pi
+      enddo
+      
+      ! Update induced velocity
+      elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
+      elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
+      elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
+    end do
+    
+   !> 1.5) Deallocate the arrays
+    deallocate(cen, dir, mag, rVortex, elem_cen, result_vel) 
+  
+    !> 2) Generate the matrix without the wake correction
+    !>    First all the static ones (passing as start and end only the dynamic part)
+  !$omp parallel private(ie) firstprivate(nst, ntot)
+  !$omp do schedule(dynamic)
+    do ie = 1, nst
+      call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
+    enddo
+  !$omp end do nowait
+    !>    Then all the dynamic ones (passing as start and end the whole system)
+  !$omp do
+    do ie = nst+1, ntot
+      call elems(ie)%p%build_row(elems,linsys,ie,1,ntot)
+    enddo
+  !$omp end do
+  !$omp end parallel
+  
+    if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
+        linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
+                          linsys%A(1:linsys%nstatic, linsys%nstatic+1:linsys%rank)
+        linsys%A_wake_free(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic) = &
+                          linsys%A(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic)
+        linsys%A_wake_free(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)  = & 
+                        linsys%A(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)
+    endif 
+  
+    !> 3) Copy the non modified dynamic part of the matrix into the pressure one
+    linsys%A_pres(1:linsys%nstatic_sp,linsys%nstatic_sp+1:linsys%n_sp) = &
+                          linsys%A( geo%idSurfPan(1:linsys%nstatic_sp) , &
+                          geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) )
+    
+    linsys%A_pres(linsys%nstatic_sp+1:linsys%n_sp,1:linsys%n_sp) = &
+                  linsys%A( geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) , &
+                                            geo%idSurfPan(1:linsys%n_sp))
+  
+    !> 4) Correct the matrix with the wake contributions
+    !>    First all the static ones (passing as start and end only the dynamic part)
+  !$omp parallel private(ie) firstprivate(nst, ntot)
+  !$omp do schedule(dynamic)
+    do ie = 1,nst
+      call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,nst+1,ntot)
+      call elems(ie)%p%add_expl(expl_elems, linsys,ie,linsys%nstatic_expl+1,linsys%n_expl)
+    enddo
+  !$omp end do nowait
+    !> Then all the dynamic ones (passing as start and end the whole system)
+  !$omp do
+    do ie = nst+1, ntot
+      call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,1,ntot)
+      call elems(ie)%p%add_expl(expl_elems, linsys,ie,1,linsys%n_expl)
+    enddo
+  !$omp end do
+  !$omp end parallel
+  
+  end subroutine assemble_linsys_GPU
 
 
 !> Solve the linear system. The system is solved using an LU decomposition.
