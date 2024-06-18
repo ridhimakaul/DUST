@@ -26,7 +26,7 @@ module mod_new_post_aa
       check_dset_hdf5
     
     use mod_stringtools, only: &
-      LowCase, isInList, isempty
+      LowCase, isInList, isempty, strip_mult_appendix
     
     use mod_post_load, only: &
       load_refs, load_res, load_wake_viz , check_if_components_exist
@@ -120,7 +120,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
   type(t_geo_component), allocatable  :: p_comps(:)
   real(wp), allocatable               :: p_points(:,:)
-  integer, allocatable                :: vl_ind(:)
+  integer, allocatable                :: vl_ind(:), comp_mult(:), c_ind(:)
   real(wp), allocatable               :: ar_up(:,:), ar_l(:,:) 
   real(wp), allocatable               :: pnor_up(:,:,:), pnor_l(:,:,:) ! decomposition of normals
   real(wp), allocatable               :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
@@ -142,7 +142,7 @@ subroutine new_post_aeroacoustics( sbprms, basename, data_basename, an_name, ia,
 
   !building the p_components for profile pannelization of vl commponents
   ! vl = vortex lattice element type
-  call call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, req_comps)
+  call call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, req_comps, comp_mult, c_ind)
 
   if( average ) call error(this_sub_name, this_mod_name, &
     'Cannot output an averaged aeroacoustics analysis')
@@ -277,7 +277,7 @@ end subroutine new_post_aeroacoustics
 
 ! --------------------------------------------------------------------------------------------
 
-subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, req_comps)
+subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, req_comps, comp_mult, c_ind)
   ! Subroutine that sets up the computation of the pannel component for each
   ! vortex lattice component
 
@@ -296,8 +296,12 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, re
   real(wp), allocatable , intent(inout)              :: p_points(:,:)
   type(t_geo_component), intent(in)                  :: comps(:)
   integer, intent(inout)                             :: pc_ind
-  integer, intent(out), allocatable                  :: vl_ind(:)
+  integer, intent(out), allocatable                  :: vl_ind(:), c_ind(:)
   integer, allocatable                               :: ind_req(:) ! Filtering vector for required components vs all components
+  character(len=max_char_len)                        :: component_stripped
+  integer, intent(inout), allocatable                :: comp_mult(:)
+  
+
 
   input_file_name = input_file_name_def
   call create_param_pre(prms)
@@ -319,7 +323,6 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, re
     ref_tags(i)   = getstr(prms, 'ref_tag')
   enddo
 
-  ! ----------- NEW PART for FILTERING----------------------
   ! Filtering the components: Selecting (and ordering) only the components we are interested in from dust_post
   allocate(ind_req(size(req_comps)))
   do i = 1, n_geo
@@ -331,13 +334,30 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, re
   enddo
   n_geo = size(req_comps) ! From now on n_geo is no more the number of all components but only those we are interested in from dust_post
 
-  ! ----------- END NEW PART for FILTERING----------------------
+  ! multiplicity of required components
+  allocate(comp_mult(n_geo))
+  do i_geo = 1, n_geo
+    comp_mult(i_geo) = 0
+    do i = 1,size(comps)
+      call strip_mult_appendix(comps(i)%comp_name, component_stripped, '__')
+      if (component_stripped .eq. req_comps(i_geo)) then
+        comp_mult(i_geo) = comp_mult(i_geo) + 1
+      endif
+    enddo
+  enddo
 
-! --------------- ORIGINAL CODE --------------------------------
+  allocate(c_ind(n_geo))
+  do i_geo = 1, n_geo
+    c_ind(i_geo) = 1 ! index for the components that keeps track of multiplicity
+    do i = 1, i_geo - 1
+      c_ind(i_geo) = c_ind(i_geo) + comp_mult(i)
+    enddo
+  enddo
+
   ! Allocating p_components for each vl component
   pc_ind = 0
   do i_geo = 1, n_geo
-    if (comps(i_geo)%comp_el_type .eq. 'v') then
+    if (comps(c_ind(i_geo))%comp_el_type .eq. 'v') then
       pc_ind = pc_ind + 1
     endif
   enddo
@@ -347,70 +367,19 @@ subroutine call_for_build_component(p_points, p_comps, comps, vl_ind, pc_ind, re
   ! Building a p_component for each vl component and its link
   pc_ind = 0
   do i_geo = 1,n_geo
-    if (comps(i_geo)%comp_el_type .eq. 'v') then
+    if (comps(c_ind(i_geo))%comp_el_type .eq. 'v') then
 
       pc_ind = pc_ind + 1
-      vl_ind(pc_ind) = i_geo
+      vl_ind(pc_ind) = c_ind(i_geo)
       p_comps(pc_ind)%comp_name = comp_names(ind_req(i_geo))
       p_comps(pc_ind)%ref_tag = ref_tags(ind_req(i_geo))
 
-      ! New calling (FILTERED)
+      ! call for build component
       call build_component_aa(trim(geo_files(ind_req(i_geo))), &
                           trim(ref_tags(ind_req(i_geo))), trim(comp_names(ind_req(i_geo))), pc_ind , &
                           tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
-
-      ! Old calling (NOT FILTERED)
-      !call build_component_aa(trim(geo_files(i_geo)), &
-      !                    trim(ref_tags(i_geo)), trim(comp_names(i_geo)), pc_ind , &
-      !                    tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
-
     endif
   enddo
-
-! --------------- END ORIGINAL CODE --------------------------------
-
-  !! ---------------- NEW VERSION ------------------------
-!
-  !! Allocating all possible p_components required
-  !allocate(p_comps(size(comps)))
-  !! Building all possible p_components required
-  !do i_geo = 1,n_geo
-!
-  !  p_comps(i_geo)%comp_name = comp_names(ind_req(i_geo))
-  !  p_comps(i_geo)%ref_tag = ref_tags(ind_req(i_geo))
-  !  ! New calling (FILTERED)
-  !  call build_component_aa(trim(geo_files(ind_req(i_geo))), &
-  !                      trim(ref_tags(ind_req(i_geo))), trim(comp_names(ind_req(i_geo))), i_geo , &
-  !                      tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
-!
-  !  print *, "Element size of p_", trim(comp_names(ind_req(i_geo))), " is ", size(p_comps(i_geo)%el)
-  !  ! Old calling (NOT FILTERED)
-  !  !call build_component_aa(trim(geo_files(i_geo)), &
-  !  !                    trim(ref_tags(i_geo)), trim(comp_names(i_geo)), pc_ind , &
-  !  !                    tol_sew , inner_prod_thr, p_comps, p_points, i_geo)
-!
-  !enddo
-!
-  !! Selecting ONLY p_components for vl components
-  !n_geo = size(comps)
-  !!print *, "Size of comp = ", size(comps)
-  !!print *, "Size of p_comp = ", size(p_comps)
-  !allocate(vl_ind(n_geo))
-  !!pc_ind = 0
-  !do i_geo = 1,n_geo
-  !  print *, "Element size of ", comps(i_geo)%comp_name, " is ", size(comps(i_geo)%el)
-  !!  print *, "i_geo = ", i_geo
-  !!  if (comps(i_geo)%comp_el_type .eq. 'v') then
-  !!    pc_ind = pc_ind + 1
-  !!    vl_ind(pc_ind) = i_geo
-  !  vl_ind(i_geo) = i_geo
-  !  !print *, "p_comp name = ", p_comps(i_geo)%comp_name
-  !!  endif
-  !enddo
-  !!
-  !!  p_comps = p_comps(vl_ind)
-!
-  !! ---------------- ! NEW VERSION ------------------------
 
   ! Prepare_geometry_postpro for p_components
   call prepare_geometry_postpro(p_comps)
@@ -475,8 +444,6 @@ end subroutine update_post_aa_geo
 
 ! --------------------------------------------------------------------------------------------
 
-!subroutine compute_deltas(p_comps, comps, vl_ind, dscen_up, dacen_up, dscen_l, dacen_l, dan_up, &
-!                        & dan_l, ar_up, ar_l)
 subroutine compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen_l, ar_up, ar_l)
   ! Subroutine that compute the deltas necessary for the reconstruction on the profile
 
@@ -491,7 +458,7 @@ subroutine compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen
   real(wp), allocatable, intent(inout)                         :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
   real(wp)                                                     :: e1(3), e2(3), e3(3), an(3)
 
-  !allocating deltas:
+  ! allocating deltas:
   n_geo = 0
   do i_geo = 1, size(p_comps)
     n_geo = max(n_geo, size(comps(vl_ind(i_geo))%el))
@@ -505,8 +472,6 @@ subroutine compute_deltas(p_comps, comps, vl_ind, pnor_up, pcen_up, pnor_l, pcen
 
   do i_geo = 1, size(p_comps)
     associate(p_comp => p_comps(i_geo), comp => comps(vl_ind(i_geo)))
-      print *, " ------ Doing pan component ", p_comp%comp_name
-      print *, " Combined with component ", comp%comp_name
 
       ns = comp%parametric_nelems_span
       nc = comp%parametric_nelems_chor
@@ -570,8 +535,6 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
   real(wp), allocatable, intent(in)                 :: pcen_up(:,:,:), pcen_l(:,:,:) ! decomposition of delta centers
   real(wp)                                          :: e1(3), e2(3), e3(3)
 
-  !print *, " ------ Doing component ", comp%comp_name
-
   ! Link the vl component to its p_component counterpart
   if (comp%comp_el_type .eq. 'v') then
     do ie = 1,size(pcen_up,1)
@@ -585,63 +548,63 @@ subroutine write_long_aa_output (fid_out, comp, vl_ind, rho_inf,i_comp, &
   nc = comp%parametric_nelems_chor
 
   ! cycle on elements
+  if (comp%comp_el_type .eq. 'v') then ! vl components
   do ies = 1, ns ! cycle on the span
     ! for each section:
     i_om = (ies - 1) * nc
-    !print *, "v2 - v1 = ", comp%el(i_om + 2)%ub - comp%el(i_om + 1)%ub
-    !print *, "p2 - p1 = ", comp%el(i_om + 2)%cen - comp%el(i_om + 1)%cen
     omega  = comp_omega(comp%el(i_om + 1)%ub, comp%el(i_om + 1)%cen, comp%el(i_om + nc)%ub, comp%el(i_om + nc)%cen)
-    !print *, "omega = ", omega, ' '
     do ie = 1, nc ! cycle on the chord
 
       i_v = nc*(ies - 1) + ie ! vl element index
 
-      if (comp%comp_el_type .eq. 'v') then
-        e1 = comp%el(i_v)%tang(:,2)
-        e2 = comp%el(i_v)%nor
-        e3 = comp%el(i_v)%tang(:,1)
+      e1 = comp%el(i_v)%tang(:,2)
+      e2 = comp%el(i_v)%nor
+      e3 = comp%el(i_v)%tang(:,1)
 
-        ! Upper elements: center
-        !print *, " Element coords = ", comp%el(i_v)%cen
-        cen_up = apply_comp(pcen_up(pc_ind, i_v, :), e1, e2, e3)
-        ub_up = rigid_vel2(comp%el(i_v)%ub, cen_up, omega)
-        cen_up = comp%el(i_v)%cen + cen_up
-        ! Normals
-        n_up = apply_comp(pnor_up(pc_ind, i_v, :), e1, e2, e3)
-        ! Areas
-        area_up = ar_up(pc_ind, i_v) * comp%el(i_v)%area
-        ! Velocity
-        !ub_up = rigid_vel(comp%el(i_om +1)%ub, comp%el(i_om +1)%cen, cen_up, omega)
+      ! Upper elements: center
+      cen_up = apply_comp(pcen_up(pc_ind, i_v, :), e1, e2, e3)
+      ub_up = rigid_vel2(comp%el(i_v)%ub, cen_up, omega)
+      cen_up = comp%el(i_v)%cen + cen_up
+      ! Normals
+      n_up = apply_comp(pnor_up(pc_ind, i_v, :), e1, e2, e3)
+      ! Areas
+      area_up = ar_up(pc_ind, i_v) * comp%el(i_v)%area
+      ! Velocity
+      !ub_up = rigid_vel(comp%el(i_om +1)%ub, comp%el(i_om +1)%cen, cen_up, omega)
         
-        ! Lower elements: center
-        cen_l = apply_comp(pcen_l(pc_ind, i_v, :), e1, e2, e3)
-        ub_l = rigid_vel2(comp%el(i_v)%ub, cen_l, omega)
-        cen_l = comp%el(i_v)%cen + cen_l
-        ! Normals
-        n_l = apply_comp(pnor_l(pc_ind, i_v, :), e1, e2, e3)
-        ! Areas
-        area_l = ar_l(pc_ind, i_v) * comp%el(i_v)%area
-        ! Velocity
-        !ub_l = rigid_vel(comp%el(i_om + 1)%ub, comp%el(i_om +1)%cen, cen_l, omega)
+      ! Lower elements: center
+      cen_l = apply_comp(pcen_l(pc_ind, i_v, :), e1, e2, e3)
+      ub_l = rigid_vel2(comp%el(i_v)%ub, cen_l, omega)
+      cen_l = comp%el(i_v)%cen + cen_l
+      ! Normals
+      n_l = apply_comp(pnor_l(pc_ind, i_v, :), e1, e2, e3)
+      ! Areas
+      area_l = ar_l(pc_ind, i_v) * comp%el(i_v)%area
+      ! Velocity
+      !ub_l = rigid_vel(comp%el(i_om + 1)%ub, comp%el(i_om +1)%cen, cen_l, omega)
 
-      else
-        ! for non vl element assign zeros
-        cen_up = (/0._wp, 0._wp, 0._wp/)
-        n_up = (/0._wp, 0._wp, 0._wp/)
-        ub_up = (/0._wp, 0._wp, 0._wp/)
-        area_up = 0._wp
-        cen_l = (/0._wp, 0._wp, 0._wp/)
-        n_l = (/0._wp, 0._wp, 0._wp/)
-        ub_l = (/0._wp, 0._wp, 0._wp/)
-        area_l = 0._wp
-
-      end if
-      ! effective output file writing
+      ! effective output file writing (vl component)
       call long_dat_out_aa ( fid_out, comp%el(i_v)%cen, comp%el(i_v)%nor, comp%el(i_v)%ub, comp%el(i_v)%area, &
                             & comp%el(i_v)%pres, rho_inf, cen_up, n_up, ub_up, &
                             & area_up, cen_l, n_l, ub_l, area_l)
     enddo
   enddo
+  else
+    do ie = 1, size(comp%el) ! non vl components
+      ! for non vl element assign zeros
+      cen_up = (/0._wp, 0._wp, 0._wp/)
+      n_up = (/0._wp, 0._wp, 0._wp/)
+      ub_up = (/0._wp, 0._wp, 0._wp/)
+      area_up = 0._wp
+      cen_l = (/0._wp, 0._wp, 0._wp/)
+      n_l = (/0._wp, 0._wp, 0._wp/)
+      ub_l = (/0._wp, 0._wp, 0._wp/)
+      area_l = 0._wp
+      call long_dat_out_aa ( fid_out, comp%el(ie)%cen, comp%el(ie)%nor, comp%el(ie)%ub, comp%el(ie)%area, &
+                            & comp%el(ie)%pres, rho_inf, cen_up, n_up, ub_up, &
+                            & area_up, cen_l, n_l, ub_l, area_l)
+    enddo
+  endif
 end subroutine write_long_aa_output
 
 ! --------------------------------------------------------------------------------------------
@@ -653,17 +616,19 @@ pure function comp_omega(v1, p1, v2, p2)
   real(wp)                              :: D
   real(wp), dimension(3)                :: nor
 
-  if (dot(p2 - p1, v2 - v1) .eq. 0) then ! B, C are perpendicular to each other
-    comp_omega = inv_cross(p2 - p1, v2 - v1)
-  else
+  !if (dot(p2 - p1, v2 - v1) .eq. 0) then ! B, C are perpendicular to each other
+  !  comp_omega = inv_cross(p2 - p1, v2 - v1)
+  !else
+    ! omega = [0 0 0] so that v = v0: profile pannel speed .eq. mean line pannel
     comp_omega = (/0._wp, 0._wp, 0._wp/)
-  endif
+  !endif
 
 end function comp_omega
 
 ! --------------------------------------------------------------------------------------------
 
 pure function inv_cross(B, C)
+  ! TO BE REVISED
   ! Given vector product C = A x B = cross(A, B)
   ! inv_cross compute A from known C e B
   ! C and B must be perpendicular to each other
@@ -696,7 +661,7 @@ end function rigid_vel
 ! --------------------------------------------------------------------------------------------
 
 pure function rigid_vel2(v1, ds, omega)
-  ! Atto di moto rigido: vp = v0 + omega x(p - p0)
+  ! Atto di moto rigido: vp = v0 + omega x ds
   ! Velocità del dei pannelli sul profilo
   real(wp), dimension(3)                :: rigid_vel2
   real(wp), dimension(3), intent(in)    :: v1, ds, omega
@@ -723,7 +688,7 @@ end function decompose
 
 pure function apply_comp(v, e1, e2, e3)
   ! v = (v1, v2, v3)
-  ! Aplly the decomposition of the vector v along the directions e1, e2, e3
+  ! Aply the decomposition of the vector v along the directions e1, e2, e3
   real(wp), dimension(3)                :: apply_comp ! apply_comp = v1 * e1 + v2 * e2 + v3 * e3
   real(wp), dimension(3), intent(in)    :: v, e1, e2, e3
 
