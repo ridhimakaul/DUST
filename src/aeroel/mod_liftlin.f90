@@ -78,6 +78,13 @@ use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
 
+
+use mod_vortpart, only: &
+  t_vortpart_p
+
+use mod_vortline, only: &
+  t_vortline
+
 use mod_wind, only: &
   variable_wind
 !----------------------------------------------------------------------
@@ -85,7 +92,7 @@ use mod_wind, only: &
 implicit none
 
 public :: t_liftlin, t_liftlin_p, update_liftlin,  &
-          build_ll_kernel, solve_liftlin
+          build_ll_kernel, solve_liftlin, solve_liftlin_GPU
 
 !----------------------------------------------------------------------
 
@@ -814,6 +821,479 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
 
 
 end subroutine solve_liftlin
+
+
+subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
+                              elems_impl, elems_ad, &
+                              elems_wake, part, end_vorts, &
+                              size_wake, airfoil_data, it)
+
+  !> FORTRAN - CUDA_C++ Binding
+    use iso_c_binding, only: c_double, c_int, c_float
+      interface
+      subroutine UpdateVel(cen, elem_cen, dir, mag, rVortex, size_wake, &
+        size_cens, result_vel) & 
+        bind(C, name="UpdateVel")
+        use iso_c_binding
+        real(c_float), dimension(*), intent(in) :: elem_cen, cen, dir, mag, rVortex
+        integer(c_int), value :: size_wake, size_cens
+        real(c_float), dimension(size_cens*3), intent(out) :: result_vel
+      end subroutine UpdateVel
+    end interface
+
+  type(t_liftlin_p), intent(inout)   :: elems_ll(:)
+  type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
+  type(t_impl_elem_p), intent(in)    :: elems_impl(:)
+  type(t_expl_elem_p), intent(in)    :: elems_ad(:)
+  type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
+  !type(t_vort_elem_p), intent(in)    :: elems_vort(:)
+  type(t_vortpart_p),  intent(in)    :: part(:)
+  class(t_vortline),   intent(in)    :: end_vorts(:)
+  type(t_aero_tab),    intent(in)    :: airfoil_data(:)
+
+
+  real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
+  real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
+  real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
+  real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
+  real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
+  real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
+
+
+
+  real(wp)                           :: wind(3)
+  integer                            :: i_l, j, ic, ie, ie_i
+  real(wp)                           :: vel(3), v(3), up(3), pos(3)
+  real(wp), allocatable              :: vel_w(:,:) , vel_w_vort(:,:)
+  real(wp)                           :: unorm, alpha, alpha_2d
+  real(wp)                           :: cl
+  real(wp), allocatable              :: aero_coeff(:)
+  real(wp), allocatable              :: dou_temp(:)
+  real(wp), allocatable              :: alpha_temp(:)
+
+  ! mach and reynolds number for each el
+  real(wp)                           :: mach , reynolds
+  ! arrays used for force projection
+  real(wp), allocatable              :: a_v(:)   
+  real(wp), allocatable              :: c_m(:,:) 
+  real(wp), allocatable              :: u_v(:), up_x(:), up_y(:), up_z(:)   
+
+  !> sim_param
+  ! fixed point algorithm for ll
+  real(wp)                          :: fp_tol , fp_damp , diff, diff_alpha
+  integer                           :: fp_maxIter
+  ! stall regularisation: params read as inputs
+  logical                           :: stall_regularisation
+  real(wp)                          :: al_stall
+  integer                           :: i_do , i , nn_stall , n_stall
+  integer                           :: n_iter_reg
+  ! load computation
+  logical                           :: load_avl
+  real(wp)                          :: e_l(3) , e_d(3)
+  real(wp)                          :: max_mag_ll
+  ! sizes
+  integer                            :: size_wake, size_cens
+
+
+  type(t_liftlin), pointer          :: el
+
+  integer, intent(in)               :: it
+
+  real(wp) , allocatable            :: diff_v(:)
+  character(len=max_char_len)       :: msg
+  character(len=*), parameter       :: this_sub_name = 'solve_liftlin_GPU'
+
+  allocate( diff_v(sim_param%llMaxIter+1) ) ; diff_v = 0.0_wp
+
+  ! params of the fixed point iterations
+  fp_tol     = sim_param%llTol
+  fp_damp    = sim_param%llDamp
+  fp_maxIter = sim_param%llMaxIter
+  ! params for stall regularisation
+  stall_regularisation = sim_param%llStallRegularisation
+  n_stall    = sim_param%llStallRegularisationNelems
+  n_iter_reg = sim_param%llStallRegularisationNiters
+  al_stall   = sim_param%llStallRegularisationAlphaStall * pi / 180.0_wp
+  ! param for load computation
+  load_avl   = sim_param%llLoadsAVL
+  ! params for GPU acceleration
+  size_cens = size(elems_ll) ! center control points on explicit elements panels
+
+  !> 1.1) Allocate memory for the arrays needed to CUDA
+  allocate(cen(3*size_wake));            cen = 0.0_wp      
+  allocate(dir(3*size_wake));            dir = 0.0_wp
+  allocate(mag(size_wake));              mag = 0.0_wp
+  allocate(rVortex(size_wake));          rVortex = 0.0_wp
+  allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
+  allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
+
+  !> allocate temporary arrays
+  allocate(dou_temp(size(elems_ll))) ; dou_temp = 0.0_wp
+  allocate(alpha_temp(size(elems_ll))) ; alpha_temp = 0.0_wp
+
+  !print* , size_wake !elems_vort(1)%p%cen
+
+  ! Arrays definition
+  do ie = 1, size_wake
+    cen((ie-1)*3 + 1) = part(ie)%p%cen(1) 
+    cen((ie-1)*3 + 2) = part(ie)%p%cen(2) 
+    cen((ie-1)*3 + 3) = part(ie)%p%cen(3)
+    dir((ie-1)*3 + 1) = part(ie)%p%dir(1) 
+    dir((ie-1)*3 + 2) = part(ie)%p%dir(2) 
+    dir((ie-1)*3 + 3) = part(ie)%p%dir(3)  
+    rVortex(ie)       = part(ie)%p%r_Vortex
+    mag(ie)           = part(ie)%p%mag    
+  end do
+
+  ! Lifting line control points definition
+  do ie = 1, size_cens
+    elem_cen((ie-1)*3 + 1) = elems_ll(ie)%p%cen(1)
+    elem_cen((ie-1)*3 + 2) = elems_ll(ie)%p%cen(2)
+    elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
+  end do
+
+
+  ! Compute the vortex particles induced velocity with GPU
+  call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
+  size_wake, size_cens, result_vel)
+
+
+  !=== Compute the velocity from all the elements except for liftling elems ===
+  ! and store it outside the loop, since it is constant
+  allocate(vel_w     (3,size(elems_ll))) ; vel_w      = 0.0_wp
+  allocate(vel_w_vort(3,size(elems_ll))) ; vel_w_vort = 0.0_wp
+  !!$omp parallel do private(i_l, j, v) schedule(dynamic)
+  do i_l = 1,size(elems_ll)
+    do j = 1,size(elems_impl) ! body panels: liftlin, 
+      call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+    do j = 1,size(elems_ad) ! actuator disks
+      call elems_ad(j)%p%compute_vel(  elems_ll(i_l)%p%cen,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+    do j = 1,size(elems_wake) ! wake panels
+      call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+      vel_w(:,i_l) = vel_w(:,i_l) + v
+    enddo
+
+    ! Add end-vortex contributions
+    do ie_i=1,size(end_vorts)
+      call end_vorts(ie_i)%compute_vel(elems_ll(i_l)%p%cen,  v)
+      vel_w     (:,i_l) = vel_w(:,i_l) + v
+      vel_w_vort(:,i_l) = vel_w_vort(:,i_l) + v
+    enddo
+
+    ! Update induced velocity by vortex elements
+    vel_w_vort(1,i_l) = vel_w_vort(1,i_l) + result_vel((i_l-1)*3 + 1)/one_4pi !+ vel(1)
+    vel_w_vort(2,i_l) = vel_w_vort(2,i_l) + result_vel((i_l-1)*3 + 2)/one_4pi !+ vel(2)
+    vel_w_vort(3,i_l) = vel_w_vort(3,i_l) + result_vel((i_l-1)*3 + 3)/one_4pi !+ vel(3)
+    vel_w(1,i_l) = vel_w(1,i_l) + result_vel((i_l-1)*3 + 1)/one_4pi
+    vel_w(2,i_l) = vel_w(2,i_l) + result_vel((i_l-1)*3 + 2)/one_4pi
+    vel_w(3,i_l) = vel_w(3,i_l) + result_vel((i_l-1)*3 + 3)/one_4pi
+
+    if(sim_param%use_fmm_pan) then
+
+      ! === FMM from particles to panels ===
+      !> Update %uvort field
+      ! so far,     %uvort contains the induced velocity of fmm (particle elems)
+      !         vel_w_vort contains 4*pi*induced velocity of other vortical elems
+      elems_ll(i_l)%p%uvort = elems_ll(i_l)%p%uvort + &
+                              vel_w_vort(:,i_l) / (4.0_wp*pi)
+      !> Update the induced velocity from particles
+      vel_w(:,i_l) = vel_w(:,i_l) + elems_ll(i_l)%p%uvort * 4.0_wp*pi
+
+    else
+
+      ! === no FMM from particles to panels ===
+      !> Assign %uvort field only (never computed before for LL)
+      elems_ll(i_l)%p%uvort = vel_w_vort(:,i_l) / ( 4.0_wp * pi )
+
+    end if
+
+  enddo
+!!$omp end parallel do
+
+  vel_w = vel_w*one_4pi
+
+  ! allocate array containing aoa, aero coeffs and relative velocity
+  allocate(a_v(size(elems_ll)));    a_v  = 0.0_wp
+  allocate(c_m(size(elems_ll),3));  c_m  = 0.0_wp
+  allocate(u_v(size(elems_ll)));    u_v  = 0.0_wp
+  allocate(up_x(size(elems_ll)));   up_x = 0.0_wp
+  allocate(up_y(size(elems_ll)));   up_y = 0.0_wp
+  allocate(up_z(size(elems_ll)));   up_z = 0.0_wp
+
+  do ic = 1, fp_maxIter
+    diff = 0.0_wp             ! max diff ("norm \infty")
+    diff_alpha = 0.0_wp
+    max_mag_ll = 0.0_wp
+!$omp parallel do private(i_l, el, j, v, vel, up, unorm, alpha, alpha_2d, mach, &
+!$omp& reynolds, aero_coeff, cl, wind) schedule(dynamic,4)
+    do i_l = 1,size(elems_ll)
+
+      ! compute velocity
+      vel = 0.0_wp
+      do j = 1, size(elems_ll)
+        if (ic .eq. 1) then
+          elems_ll(j)%p%mag = elems_ll(j)%p%Gamma_old
+          call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+        else
+          call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
+        endif
+        vel = vel + v
+      enddo
+
+      !select type(el => elems_ll(i_l)%p) ; type is(t_liftlin)
+      el => elems_ll(i_l)%p
+
+      ! overall relative velocity computed in the centre of the ll elem
+      wind = variable_wind(el%cen,sim_param%time)
+      vel = vel*one_4pi + wind - el%ub + vel_w(:,i_l)
+        
+      ! "effective" velocity = proj. of vel in the n-t plane
+      up =  el%nor*sum(el%nor*vel) + el%tang_cen*sum(el%tang_cen*vel)
+      u_v(i_l) = norm2(up)
+      up_x(i_l) = up(1)
+      up_y(i_l) = up(2)
+      up_z(i_l) = vel_w(3,i_l) !up(3)
+      unorm = u_v(i_l)      ! velocity w/o induced velocity
+      ! Angle of incidence (full velocity)
+      alpha = atan2(sum(up*el%nor), sum(up*el%tang_cen))
+      alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
+
+      ! === Piszkin, Lewinski (1976) LL model for swept wings ===
+      ! the control point is approximately at 3/4 of the chord, but the induced
+      ! angle of incidence needs to be modified, introducing a "2D correction"
+      !
+      !> "2D correction" of the induced angle
+      alpha_2d = el%mag / ( pi * el%chord * unorm ) *180.0_wp/pi
+      alpha = alpha - alpha_2d
+
+      ! =========================================================
+      ! compute local Reynolds and Mach numbers for the section
+      ! needed to enter the LUT (.c81) of aerodynamic loads (2d airfoil)
+      mach     = unorm / sim_param%a_inf
+      reynolds = sim_param%rho_inf * unorm * &
+                  el%chord / sim_param%mu_inf
+
+        ! Read the aero coeff from .c81 tables
+      call interp_aero_coeff ( airfoil_data,  el%csi_cen, el%i_airfoil , &
+                                (/alpha, mach, reynolds/), aero_coeff )
+      cl = aero_coeff(1)   ! cl needed for the iterative process
+
+      ! Compute the "equivalent" intensity of the vortex line
+      dou_temp(i_l) = - 0.5_wp * unorm * cl * el%chord
+      alpha_temp(i_l) = alpha
+!$omp atomic
+      diff = max(diff,abs(elems_ll(i_l)%p%mag-dou_temp(i_l)))
+!$omp end atomic
+
+      c_m(i_l,:) = aero_coeff
+      a_v(i_l)   = alpha * pi/180.0_wp ! [rad]
+
+      el%vel_outplane = sum(el%bnorm_cen*vel)
+      
+    enddo  ! i_l
+!$omp end parallel do
+
+
+    ! === Stall regularisation ===
+    ! avoid "unphysical" stall on an elem between 2 elems without stall. Check
+    ! ll section of nn_stall elems, with nn_stall \in (1,llRegularisationNelems)
+    ! todo:
+    !   - read neighbouring elements and not the prev and next elem in ll numbering
+    !   - read al_stall from tables (?), now it is an input from the user
+    if ( stall_regularisation ) then ! *** stall regularisation ***
+
+      if (  ( mod( ic , n_iter_reg ) .eq. 0 ) .or. &
+            ( ic .eq. fp_maxIter ) ) then
+
+        al_stall = al_stall * 180.0_wp / pi
+        a_v = a_v * 180.0_wp / pi
+        i_l = 2
+
+        nn_stall = 1
+        do while( i_l .lt. size(elems_ll) )
+
+          nn_stall = 1 ; i_do = 1
+
+          do while ( ( i_do .eq. 1 ) .and. ( nn_stall .le. n_stall ) .and. &
+                    ( i_l + nn_stall .le. size(elems_ll) ) )
+
+            if (( all(a_v(i_l:i_l+nn_stall-1) .ge. al_stall ) ) .and. &
+                ( a_v(i_l-1       ) .lt. al_stall )             .and. &
+                ( a_v(i_l+nn_stall) .lt. al_stall ) ) then ! correct
+
+              do i = 1 , nn_stall
+                a_v(     i_l+i-1) =  real(i,wp)/real(nn_stall+1,wp) &
+                        * a_v(i_l+nn_stall) + (real(nn_stall+1-i,wp))/&
+                                       real(nn_stall+1,wp) * a_v(i_l-1)
+
+                dou_temp(i_l+i-1) = real(i,wp)/real(nn_stall+1,wp) * &
+                      dou_temp(i_l+nn_stall) + (real(nn_stall+1-i,wp))/&
+                                  real(nn_stall+1,wp) * dou_temp(i_l-1)
+              end do
+
+              i_do = 0 ;  ! update variable for the do while loops
+
+            end if
+
+            nn_stall = nn_stall + 1 ! look for larger ll sections
+
+          end do
+
+          ! update the index of the next elems to analyse for regularisation
+          if ( i_do .eq. 0 ) then ;  i_l = i_l + nn_stall-1
+          else ;                     i_l = i_l + 1
+          end if
+
+        end do ! *** loop over ll elems ***
+
+        a_v = a_v * pi / 180.0_wp
+        al_stall = al_stall * pi / 180.0_wp
+
+      end if ! *** if ic/n_iter_reg integer, and ... ***
+
+    end if ! *** stall regularisation ***
+
+    ! === Update ll intensity ===
+    do i_l = 1,size(elems_ll)
+      elems_ll(i_l)%p%mag = ( dou_temp(i_l)+ fp_damp*elems_ll(i_l)%p%mag )&
+                              /(1.0_wp+fp_damp)
+      max_mag_ll = max(max_mag_ll,abs(elems_ll(i_l)%p%mag))
+    enddo
+
+    diff_v(ic) = diff/max(max_mag_ll,1e-9_wp)
+
+    if ( diff/max(max_mag_ll,1e-9_wp) .le. fp_tol ) exit ! convergence
+
+  enddo !solver iterations
+  
+  if(sim_param%debug_level .ge.5) then
+    if(ic .ge. fp_maxIter) then
+      write(msg,'(A,I0,A)') 'Lifting lines iterative solution NOT CONVERGED &
+                              &after ',fp_maxIter,' iterations'
+      call warning(this_sub_name, this_mod_name, msg)
+    endif
+  endif
+  ! === Update dGamma_dt field ===
+  do i_l = 1,size(elems_ll)
+    elems_ll(i_l)%p%dGamma_dt = ( elems_ll(i_l)%p%mag - elems_ll(i_l)%p%Gamma_old) / &
+                                  sim_param%dt
+  end do
+
+  ! === Loads computation ===
+  ! compute LL sectional loads from singularity intensities.
+  do i_l = 1,size(elems_ll)
+
+    el => elems_ll(i_l)%p
+    ! avg delta_p = \vec{F}.\vec{n} / A = ( L*cos(al)+D*sin(al) ) / A
+    !> steady pressure contribution ( overwritten below )
+    el%pres   = 0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * &
+               ( c_m(i_l,1) * cos(a_v(i_l)) +  c_m(i_l,2) * sin(a_v(i_l)) )
+
+    if ( load_avl ) then
+
+      ! === Kutta-Joukowski theorem ~ AVL ===
+      !> Inviscid contribution ~ AVL
+      call el % compute_dforce_jukowski ( elems_tot , elems_wake )
+
+      !> Add viscous contribution
+      el % dforce = el % dforce + &
+           0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * el%area * &
+           c_m(i_l,2) * ( sin(el%al_ctr_pt) * el%nor      +  &
+                          cos(el%al_ctr_pt) * el%tang_cen )
+
+      ! === Update AOAs and aerodynamic coefficients ===
+      !> unit vector in the direction of the relative velocity (_d for drag)
+      !  and in the direction of the lift (_l for lift)
+      e_l = el%nor * cos( el%al_ctr_pt ) - el%tang_cen * sin( el%al_ctr_pt )
+      e_d = el%nor * sin( el%al_ctr_pt ) + el%tang_cen * cos( el%al_ctr_pt )
+      e_l = e_l / norm2(e_l)
+      e_d = e_d / norm2(e_d)
+
+      !> Unsteady contribution
+      el%dforce = el%dforce &
+                  - sim_param%rho_inf * el%area * ( &
+                  el%dGamma_dt  * el%nor + el%mag * el%dn_dt )
+
+      !el%dforce = el%dforce &
+      !            + sim_param%rho_inf * el%area * el%dGamma_dt &
+      !            * e_l ! lift direction
+
+      !> Update aerodynamic coefficients and AOA, and pressure
+      c_m(i_l,1) = sum( el % dforce * e_l ) / &
+        ( 0.5_wp * sim_param%rho_inf * u_v(i_l) ** 2.0_wp * el%area )
+      c_m(i_l,2) = sum( el % dforce * e_d ) / &
+        ( 0.5_wp * sim_param%rho_inf * u_v(i_l) ** 2.0_wp * el%area )
+      a_v(i_l) = el % al_ctr_pt
+
+      !> overwrite pressure field to take into account unsteady contributions
+      el%pres = sum( el%dforce * el%nor ) / el%area
+
+    else
+
+      ! === elementary force = p*n + tangential contribution from L,D ===
+      el%dforce = ( el%nor * el%pres + &
+                    el%tang_cen * &
+                    0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * ( &
+                   -c_m(i_l,1) * sin(a_v(i_l)) + c_m(i_l,2) * cos(a_v(i_l)) &
+                   ) ) * el%area
+
+      ! === Update AOAs and aerodynamic coefficients ===
+      !> unit vector in the direction of the relative velocity (_d for drag)
+      !  and in the direction of the lift (_l for lift)
+      e_l = el%nor * cos( a_v(i_l) ) - el%tang_cen * sin( a_v(i_l) )
+      e_d = el%nor * sin( a_v(i_l) ) + el%tang_cen * cos( a_v(i_l) )
+      e_l = e_l / norm2(e_l)
+      e_d = e_d / norm2(e_d)
+
+      !> Unsteady contribution
+      el%dforce = el%dforce &
+                  - sim_param%rho_inf * el%area * ( &
+                  el%dGamma_dt  * el%nor + el%mag * el%dn_dt )
+      
+      !> Update aerodynamic coefficients and AOA, and pressure
+      c_m(i_l,1) = sum( el % dforce * e_l ) / &
+        ( 0.5_wp * sim_param%rho_inf * u_v(i_l) ** 2.0_wp * el%area )
+      c_m(i_l,2) = sum( el % dforce * e_d ) / &
+        ( 0.5_wp * sim_param%rho_inf * u_v(i_l) ** 2.0_wp * el%area )
+
+      !> overwrite pressure field to take into account unsteady contributions
+      el%pres = sum( el%dforce * el%nor ) / el%area
+
+    end if
+
+    ! elementary pitching moment = 0.5 * rho * v^2 * A * c * -cm,
+    ! minus sign b/c bnorm is in -y direction
+    ! positive mom ->  nose up
+    ! - referred to the ref.point of the elem,
+    !   ( here, cen of the elem = cen of the liftlin (for liftlin elems) )
+    el%dmom = 0.5_wp * sim_param%rho_inf * u_v(i_l)**2.0_wp * &
+                   el%chord * el%area * (-c_m(i_l,3)) * el%bnorm_cen
+
+    el%alpha = a_v(i_l) * 180_wp/pi
+    el%vel_2d = u_v(i_l)
+    el%up_x = up_x(i_l)
+    el%up_y = up_y(i_l)    
+    el%up_z = up_z(i_l)
+    el%aero_coeff = c_m(i_l,:)
+
+  end do
+
+  if(sim_param%debug_level .ge. 3) then
+    write(msg,*) 'iterations: ',ic; call printout(trim(msg))
+    write(msg,*) 'diff',diff; call printout(trim(msg))
+    write(msg,*) 'diff/max_mag_ll:',diff/max(max_mag_ll,1e-9_wp); call printout(trim(msg))
+  endif
+
+  ! useful arrays ---
+  deallocate(dou_temp, vel_w, vel_w_vort)
+  deallocate(a_v,c_m,u_v)
+
+
+end subroutine solve_liftlin_GPU
 
 !----------------------------------------------------------------------
 !> Compute the inviscid contribution of the elementary force on the on

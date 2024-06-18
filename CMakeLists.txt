@@ -212,11 +212,11 @@ target_link_libraries(dust dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
 add_dependencies(dust_pre dustlib)
-target_link_libraries(dust_pre  dustlib ${linkedlibs})
+target_link_libraries(dust_pre  dustlib ${linkedlibs} )
 
 add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
 add_dependencies(dust_post dustlib)
-target_link_libraries(dust_post  dustlib ${linkedlibs})
+target_link_libraries(dust_post  dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
 add_dependencies(dust_test dustlib)
