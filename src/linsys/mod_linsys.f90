@@ -384,16 +384,18 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   !> FORTRAN - CUDA_C++ Binding
     use iso_c_binding, only: c_double, c_int, c_float
       interface
-      subroutine UpdateVel(cen, elem_cen, dir, mag, rVortex, size_wake, &
-        size_cens, result_vel) & 
-        bind(C, name="UpdateVel")
+      subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
+                                cen, elem_cen, dir, mag, rVortex, result_vel) 
+        bind(C, name="cuda_update_vel")
         use iso_c_binding
-        real(c_float), dimension(*), intent(in) :: elem_cen, cen, dir, mag, rVortex
-        integer(c_int), value :: size_wake, size_cens
-        real(c_float), dimension(size_cens*3), intent(out) :: result_vel
+        integer(c_int)                                       :: n_prt, max_prt, n_elems
+        integer(c_int),  dimension(*), intent(in)            :: id_part
+        real(c_float),   dimension(*), intent(in)            :: elem_cen, cen, dir, mag, rVortex
+        real(c_float),   dimension(size_cens*3), intent(out) :: result_vel
       end subroutine UpdateVel
     end interface
-  
+    integer(c_int) :: n_prt, max_prt, ip 
+    integer(c_int), dimension(:), allocatable :: id_part      ! Declare id_part as allocatable array
     real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
     real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
     real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
@@ -421,28 +423,31 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     ntot = linsys%rank
   
     !> Particles number and control points number
-    size_wake = wake%n_prt
+    n_prt = wake%n_prt
+    max_prt = wake%max_prt
     size_cens = size(elems) ! center control points on implicit elements panels
   
     !> 1) Compute vortex induced velocity on control points
     !> 1.1) Allocate memory for the arrays needed to CUDA
-    allocate(cen(3*size_wake));            cen = 0.0_wp      
-    allocate(dir(3*size_wake));            dir = 0.0_wp
-    allocate(mag(size_wake));              mag = 0.0_wp
-    allocate(rVortex(size_wake));          rVortex = 0.0_wp
+    allocate(id_part(n_prt));              id_part = 0 
+    allocate(cen(3*max_prt));              cen = 0.0_wp      
+    allocate(dir(3*max_prt));              dir = 0.0_wp
+    allocate(mag(max_prt));                mag = 0.0_wp
+    allocate(rVortex(max_prt));            rVortex = 0.0_wp
     allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
     allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
     
     !> 1.2) Arrays definition
-    do ie = 1, size_wake
-      cen((ie-1)*3 + 1) = wake%part_p(ie)%p%cen(1) 
-      cen((ie-1)*3 + 2) = wake%part_p(ie)%p%cen(2) 
-      cen((ie-1)*3 + 3) = wake%part_p(ie)%p%cen(3) 
-      dir((ie-1)*3 + 1) = wake%part_p(ie)%p%dir(1) 
-      dir((ie-1)*3 + 2) = wake%part_p(ie)%p%dir(2) 
-      dir((ie-1)*3 + 3) = wake%part_p(ie)%p%dir(3) 
-      rVortex(ie)       = wake%part_p(ie)%p%r_Vortex
-      mag(ie)           = wake%part_p(ie)%p%mag    
+    do ip = 1, n_prt
+      id_part(ip)                = wake%part_p(ip)%p%id  
+      cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+      cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+      cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+      dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+      dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+      dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+      rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+      mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
     end do
   
     do ie = 1, size_cens
@@ -452,8 +457,9 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     end do
   
     !> 1.3) Compute the vortex particle induced velocity with GPU
-    call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
-    size_wake, size_cens, result_vel)
+    call cuda_update_vel(n_prt, max_prt, n_elems, id_part, & 
+                        cen, elem_cen, dir, mag, rVortex, &
+                        result_vel)
   
     !> 1.4) Update vortex induced velocity on elements control points
     do ie = 1, ntot
@@ -473,8 +479,8 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
     end do
     
-   !> 1.5) Deallocate the arrays
-    deallocate(cen, dir, mag, rVortex, elem_cen, result_vel) 
+    !> 1.5) Deallocate the arrays
+    deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
   
     !> 2) Generate the matrix without the wake correction
     !>    First all the static ones (passing as start and end only the dynamic part)

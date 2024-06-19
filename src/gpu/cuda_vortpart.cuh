@@ -1,0 +1,22 @@
+#ifndef CUDA_VORTPART_CUH
+#define CUDA_VORTPART_CUH
+
+#include <cuda_runtime.h>
+#include <math.h>
+#include "cuda_math.cuh"
+
+extern __device__ void compute_all_vortpart(float *cen_p, float *cen_q,
+                                            float *dir_p, float *dir_q,
+                                            float *mag_p, float *mag_q,
+                                            float *alpha_p, float *alpha_q,
+                                            float *vol_p, float *vol_q,
+                                            float *rVortex_p, float *rVortex_q,
+                                            bool use_vs, bool use_divfilt,
+                                            bool use_vd, float two_nu_inf,
+                                            float *v, float *str, float *ru, float *df);
+
+extern __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
+                                            float *dir_q, float *mag_q,
+                                            float *rVortex_q, float *v);
+
+#endif /* CUDA_VORTPART_CUH */

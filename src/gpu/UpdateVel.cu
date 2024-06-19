@@ -1,122 +1,97 @@
 #include <iostream>
 #include <cuda.h>
 #include <math.h>
+#include <cuda_math.cuh>
+#include <cuda_vortpart.cuh> 
 
 extern "C" 
 {
-    void UpdateVel(float cen[],
-                   float elem_cen[], 
-                   float dir[], float mag[], 
-                   float rVortex[], 
-                   int size, 
-                   int size_cens,
-                   float* result_vel);
+    void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
+                        float cen[], float elem_cen[],
+                        float dir[], float mag[], float rVortex[],
+                        float *result_vel);
 }
 
-__constant__ float const_one_4pi = 1.0f/(4.0f*M_PI);
-
-__device__ void cross_product(const float* a, const float* b, float* cross_v) 
-{
-    cross_v[0] = a[1] * b[2] - a[2] * b[1];
-    cross_v[1] = a[2] * b[0] - a[0] * b[2];
-    cross_v[2] = a[0] * b[1] - a[1] * b[0];
-}
-
-__global__ void ComputeVelGPU(float* cen,
-                              float* elem_cen, 
-                              float* dir, 
-                              float* mag, 
-                              float* rVortex, 
-                              float* vels, 
-                              int size, 
-                              int size_cens) 
+__global__ void cuda_get_vel(int n_prt, int n_elems, int *id_part,
+                            float *cen, float *elem_cen,
+                            float *dir, float *mag, float *rVortex,
+                            float *vels)
 {
     
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    int iel = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (i < size_cens) 
+    if (iel < n_elems) 
     {
-        float elem_pos[3] =     {elem_cen[i * 3], elem_cen[i * 3 + 1], elem_cen[i * 3 + 2]};
-        float cross_v[3] =      {0.0f, 0.0f, 0.0f};
-        float dist[3] =         {0.0f, 0.0f, 0.0f};
-        float distn =            0.0f;
-        float r_squared =        0.0f;
-        float r_vort_squared =   0.0f;
-        float c =                0.0f;
+        float elem_pos[3] = {elem_cen[iel * 3], elem_cen[iel * 3 + 1], elem_cen[iel * 3 + 2]};
         
-        for (int k = 0; k < size; k++) 
+        for (int ip = 0; ip < n_prt; ip++) 
         {    
-            // ** Variables set-up for kernel definition ** 
-            dist[0] = elem_pos[0] - cen[k * 3];
-            dist[1] = elem_pos[1] - cen[k * 3 + 1];
-            dist[2] = elem_pos[2] - cen[k * 3 + 2];
+            // velocity of the particle
+            float v[3] = {0.0f, 0.0f, 0.0f}; 
+            // particle_idx
+            int p_idx = id_part[ip];
+            int p_idx_vec = p_idx * 3;
+            // get particle position
+            float cen_p[3] = {cen[p_idx_vec], cen[p_idx_vec + 1], cen[p_idx_vec + 2]};
+            // get particle direction
+            float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]};
+            // get particle magnitude
+            float mag_p[1] = {mag[p_idx]};
+            // get particle Rvortex
+            float rVortex_p[1] = {rVortex[p_idx]}; 
+            // Compute the velocity of the particle
+            compute_vel_vortpart(elem_pos, cen_p, dir_p, mag_p, rVortex_p, v);
+            // Update the velocity of the panel 
+            vels[iel * 3    ] += v[0];
+            vels[iel * 3 + 1] += v[1];
+            vels[iel * 3 + 2] += v[2]; 
 
-            distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
-            r_squared = distn * distn;
-            r_vort_squared = rVortex[k] * rVortex[k];
-            distn = sqrtf(r_squared + r_vort_squared);
-            
-            // HOA Kernel 
-            c =     -(r_squared + 2.5f*r_vort_squared)/powf(distn, 5.0f);
-           
-            // ** Update velocity **
-            cross_product(dist, &dir[k * 3], cross_v);
-            atomicAdd(&vels[i * 3],     (c * cross_v[0] * mag[k]) * const_one_4pi);
-            atomicAdd(&vels[i * 3 + 1], (c * cross_v[1] * mag[k]) * const_one_4pi);
-            atomicAdd(&vels[i * 3 + 2], (c * cross_v[2] * mag[k]) * const_one_4pi);
         }
     }
 }
 
-
-void UpdateVel(float cen[],
-               float elem_cen[], 
-               float dir[], 
-               float mag[], 
-               float rVortex[], 
-               int size, 
-               int size_cens,
-               float* result_vel)
+void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
+                    float cen[], float elem_cen[],
+                    float dir[], float mag[], float rVortex[],
+                    float *result_vel)
 {
-                
-    float *d_cen, *d_elem_cen, *d_dir, *d_mag, *d_rVortex, *d_vels;
+    int   *d_id_part;
+    float *d_cen, *d_elem_cen, *d_dir, *d_mag, *d_rVortex, *d_vels; 
     
     //allocate memory on the device (GPU)
-    cudaMalloc(&d_cen,     sizeof(float) * 3 * size);
-    cudaMalloc(&d_elem_cen,sizeof(float) * 3 * size_cens);
-    cudaMalloc(&d_dir,     sizeof(float) * 3 * size);
-    cudaMalloc(&d_vels,    sizeof(float) * 3 * size_cens);
-    cudaMalloc(&d_mag,     sizeof(float) * size);
-    cudaMalloc(&d_rVortex, sizeof(float) * size);
-
-    // debug print (check the data on the host side transfered from fortran)
-    /*std::cout << "cen[" << 1 << "] = " << cen[0] << cen[1] << cen[2] << std::endl;
-    std::cout << "dir[" << 1 << "] = " << dir[0] << dir[1] << dir[2] << std::endl;
-    std::cout << "mag[" << 1 << "] = " << mag[0] << std::endl;
-    std::cout << "rVortex[" << 1 << "] = " << rVortex[0] << std::endl;
-    std::cout << "vol[" << 1 << "] = " << vol[0] << std::endl; 
-    std::cout << "size = " << size << std::endl;*/
+    cudaMalloc(&d_id_part, sizeof(int)   * 1 * n_prt);
+    cudaMalloc(&d_elem_cen,sizeof(float) * 3 * n_elems);
+    cudaMalloc(&d_cen,     sizeof(float) * 3 * max_prt);
+    cudaMalloc(&d_dir,     sizeof(float) * 3 * max_prt);
+    cudaMalloc(&d_mag,     sizeof(float) * 1 * max_prt);
+    cudaMalloc(&d_rVortex, sizeof(float) * 1 * max_prt);
+    cudaMalloc(&d_vels,    sizeof(float) * 3 * n_elems);
 
     // Copy the data from the host to the device (input)
-    cudaMemcpy(d_cen, cen,          sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_elem_cen, elem_cen,sizeof(float) * 3 * size_cens, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_dir, dir,          sizeof(float) * 3 * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_vels, d_vels,       sizeof(float) * 3 * size_cens, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_mag, mag,         sizeof(float) * size, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_rVortex, rVortex, sizeof(float) * size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_id_part, id_part,    sizeof(int) * 1 * n_prt, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_cen, cen,          sizeof(float) * 3 * max_prt, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_elem_cen, elem_cen,sizeof(float) * 3 * n_elems, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_dir, dir,          sizeof(float) * 3 * max_prt, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_vels, d_vels,       sizeof(float) * 3 * n_elems, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_mag, mag,         sizeof(float) * max_prt, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_rVortex, rVortex, sizeof(float) * max_prt, cudaMemcpyHostToDevice);
     
     // Define the number of threads and blocks
     int threadsPerBlock = 256;
-    int max_size = max(size, size_cens); // max size of the two arrays
+    int max_size = max(n_prt, n_elems); // max size of the two arrays
     int blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     
     // Call the kernel
-    ComputeVelGPU<<<blocksPerGrid, threadsPerBlock>>>(d_cen, d_elem_cen, d_dir, d_mag, d_rVortex, d_vels, size, size_cens);
-
+    cuda_get_vel<<<blocksPerGrid, threadsPerBlock>>>(n_prt, n_elems, d_id_part,
+                                                    d_cen, d_elem_cen,
+                                                    d_dir, d_mag, d_rVortex,
+                                                    d_vels); 
+    
     // Copy the result back to the host (CPU)
-    cudaMemcpy(result_vel, d_vels, sizeof(float) * 3 * size_cens, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_vel, d_vels, sizeof(float) * 3 * n_elems, cudaMemcpyDeviceToHost);
 
     // Cleanup memory
+    cudaFree(d_id_part); 
     cudaFree(d_cen);
     cudaFree(d_elem_cen);
     cudaFree(d_dir);

@@ -354,46 +354,54 @@ end subroutine update_wake_CPU
 subroutine update_wake_GPU(wake, octree)
   use iso_c_binding, only: c_double, c_int, c_float, c_bool
     interface
-    subroutine UpdateWake(cen,  dir, mag, rVortex, vol, size_wake, &
+    subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
       result_vel, result_rotu, result_stretch, result_diff,&
-      use_vs,use_divfilt, use_vd) & 
-      bind(C, name="UpdateWake")
+      use_vs,use_divfilt, use_vd, two_nu_inf) & 
+      bind(C, name="cuda_direct_sum")
       use iso_c_binding
-      real(c_float), dimension(*), intent(in) :: cen, dir, mag, rVortex, vol
-      integer(c_int), value :: size_wake
-      real(c_float), dimension(size_wake*3), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
-      logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
-    end subroutine UpdateWake
+      integer(c_int),                      intent(in)  :: n_prt
+      integer(c_int),                      intent(in)  :: max_prt
+      integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
+      real(c_float), dimension(3*max_prt), intent(in)  :: cen, 
+      real(c_float), dimension(3*max_prt), intent(in)  :: dir
+      real(c_float), dimension(max_prt),   intent(in)  :: mag
+      real(c_float), dimension(max_prt),   intent(in)  :: rVortex
+      real(c_float), dimension(max_prt),   intent(in)  :: vol
+      logical(c_bool),              value, intent(in)  :: use_vs
+      logical(c_bool),              value, intent(in)  :: use_divfilt
+      logical(c_bool),              value, intent(in)  :: use_vd
+      logical(c_float),             value, intent(in)  :: two_nu_inf
+      real(c_float), dimension(3*max_prt), intent(out) :: result_vel, 
+      real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
+      real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
+      real(c_float), dimension(3*max_prt), intent(out) :: result_diff
+    end subroutine cuda_direct_sum
   end interface
 
-  integer(c_int) :: size_wake
   real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: vol(:)       ! Declare vol
   real(c_float), allocatable :: rVortex(:)   ! Declare rVortex as allocatable
   real(c_float), allocatable :: mag(:)        ! Declare mag as allocatable
-  real(c_float), dimension(:), allocatable :: result_vel ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_rotu ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_stretch ! Declare the result array
-  real(c_float), dimension(:), allocatable :: result_diff ! Declare the result array 
+  real(c_float), allocatable :: result_vel(:) ! Declare the result array
+  real(c_float), allocatable :: result_rotu(:) ! Declare the result array
+  real(c_float), allocatable :: result_stretch(:) ! Declare the result array
+  real(c_float), allocatable :: result_diff(:) ! Declare the result array 
 
   type(t_wake), intent(inout), target :: wake
   type(t_octree), intent(inout)       :: octree
-  integer                             :: iw, ipan, ie, ip, np, iq
-  integer                             :: id, ir
-  real(wp)                            :: pos_p(3), vel_p(3)
-  real(wp)                            :: str(3), stretch(3)
-  real(wp)                            :: ru(3), rotu(3)
-  real(wp)                            :: df(3), diff(3), two_nu_inf
+  integer                             :: n_prt, max_prt 
+  integer                             :: ip, id 
+  real(wp)                            :: two_nu_inf
   real(wp)                            :: hcas_vel(3)
-  real(wp), allocatable               :: point_old(:,:,:)
-  real(wp), allocatable               :: points(:,:,:)
-  logical                             :: increase_wake
-  integer                             :: size_old, max_prt, n_prt 
+  logical                             :: use_vs, use_divfilt, use_vd
   character(len=*), parameter         :: this_sub_name='update_wake_GPU'
 
   n_prt = wake%n_prt
   max_prt = wake%nmax_prt  
+  use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd = sim_param%use_vd 
   two_nu_inf = 2.0_wp*sim_param%nu_inf 
 
   ! Allocate memory for input arrays 
@@ -402,6 +410,7 @@ subroutine update_wake_GPU(wake, octree)
   allocate(mag(max_prt));     mag = 0.0_wp
   allocate(vol(max_prt));     vol = 0.0_wp
   allocate(rVortex(max_prt)); rVortex = 0.0_wp
+  allocate(id_part(n_prt));   id_part = 0
   ! Allocate memory for output arrays (can be done only once, since the size is fixed) 
   allocate(result_vel(max_prt*3));     result_vel = 0.0_wp
   allocate(result_rotu(max_prt*3));    result_rotu = 0.0_wp
@@ -411,23 +420,23 @@ subroutine update_wake_GPU(wake, octree)
   !> Unpack the wake data into the arrays
   
   do ip = 1, n_prt
-    id = wake%part_p(ip)%p%id  
-    cen((id-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1), kind=4)   !wake%part_p(ip)%p%cen(1) 
-    cen((id-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2), kind=4)   !wake%part_p(ip)%p%cen(2) 
-    cen((id-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3), kind=4)   !wake%part_p(ip)%p%cen(3) 
-    dir((id-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1), kind=4)   !wake%part_p(ip)%p%dir(1) 
-    dir((id-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2), kind=4)   !wake%part_p(ip)%p%dir(2) 
-    dir((id-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3), kind=4)   !wake%part_p(ip)%p%dir(3) 
-    rVortex(id)       = real(wake%part_p(ip)%p%r_Vortex, kind=4) !wake%part_p(ip)%p%r_Vortex 
-    mag(id)           = real(wake%part_p(ip)%p%mag,     kind=4)  !wake%part_p(ip)%p%mag      
-    vol(id)           = real(wake%part_p(ip)%p%vol,     kind=4)  !wake%part_p(ip)%p%vol      
+    id_part(ip)                = wake%part_p(ip)%p%id  
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
+    vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
   end do
   
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
-    !call UpdateWake(cen, dir, mag, rVortex, vol, size_wake, &
-    !                result_vel, result_rotu, result_stretch, result_diff,&
-    !                use_vs,use_divfilt, use_vd)
+    call cuda_direct_sum(n_prt, max_prt, id_part, cen, dir, mag, rVortex, vol, & 
+                    use_vs, use_divfilt, use_vd, two_nu_inf,              &
+                    result_vel, result_rotu, result_stretch, result_diff) 
   else 
     call apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
                                   result_vel, result_rotu, result_stretch, result_diff)
@@ -466,7 +475,7 @@ subroutine update_wake_GPU(wake, octree)
   end do
 
   !> Deallocate memory 
-  deallocate(cen, dir, mag, rVortex, vol)
+  deallocate(id_part, cen, dir, mag, rVortex, vol)
   deallocate(result_vel, result_rotu, result_stretch, result_diff)
   write(msg,'(A,I0)') 'Number of particles: ' , wake%n_prt
   if(sim_param%debug_level.ge.1) call printout(msg)
