@@ -59,6 +59,7 @@ __device__ void compute_quantities(float *cen_p, float *cen_q,
     float vecprod_2[3] = {0.0f, 0.0f, 0.0f};
     float dot_prod[1] = {0.0f};
     float distn = 0.0f;
+    float distn_r = 0.0f;
     float r_squared = 0.0f;
     float r_vort_squared = 0.0f;
     float eta = 0.0f;
@@ -74,18 +75,17 @@ __device__ void compute_quantities(float *cen_p, float *cen_q,
     distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
     r_squared = distn * distn;
     r_vort_squared = rVortex_q[0] * rVortex_q[0];
-    distn = sqrtf(r_squared + r_vort_squared);
+    distn_r = sqrtf(r_squared + r_vort_squared);
 
     // HOA Kernel
-    c =       -(r_squared + 2.5f * r_vort_squared) / powf(distn, 5.0f);
-    d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn, 7.0f);
+    c =       -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
+    d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
 
     // update velocity
     cross(dist, dir_q, cross_v);
-    
-    v[0] = c * cross_v[0] * mag_q[0] * const_one_4pi;
-    v[1] = c * cross_v[1] * mag_q[0] * const_one_4pi;
-    v[2] = c * cross_v[2] * mag_q[0] * const_one_4pi;
+    v[0] = (c * cross_v[0] * mag_q[0]) * const_one_4pi;
+    v[1] = (c * cross_v[1] * mag_q[0]) * const_one_4pi;
+    v[2] = (c * cross_v[2] * mag_q[0]) * const_one_4pi;
     
     // update stretch
     if (d_use_vs)
@@ -99,20 +99,33 @@ __device__ void compute_quantities(float *cen_p, float *cen_q,
     // update rotor
     if (d_use_divfilt)
     {
-        cross(dist, alpha_p, vecprod_1);
+        cross(dist, alpha_q, vecprod_1);
         cross(dist, vecprod_1, vecprod_2);
-        ru[0] = (-2.0f * c * alpha_p[0] + d * vecprod_2[0]) * const_one_4pi;
-        ru[1] = (-2.0f * c * alpha_p[1] + d * vecprod_2[1]) * const_one_4pi;
-        ru[2] = (-2.0f * c * alpha_p[2] + d * vecprod_2[2]) * const_one_4pi;
+        ru[0] = (-2.0f * c * alpha_q[0] + d * vecprod_2[0]) * const_one_4pi;
+        ru[1] = (-2.0f * c * alpha_q[1] + d * vecprod_2[1]) * const_one_4pi;
+        ru[2] = (-2.0f * c * alpha_q[2] + d * vecprod_2[2]) * const_one_4pi;
     }
     // update diffusion
     if (d_use_vd)
     {
+        //printf("distn: %e\n", distn);
+
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
         eta = eta / powf(rVortex_q[0], 3);
-        df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_p[0] - vol_q[0] * alpha_p[0]) * eta) * d_two_nu_inf;
-        df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_p[1] - vol_q[0] * alpha_p[1]) * eta) * d_two_nu_inf;
-        df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_p[2] - vol_q[0] * alpha_p[2]) * eta) * d_two_nu_inf;
+        //printf("eta: %e\n", eta);
+        //printf("r_vort_squared: %e\n", r_vort_squared);
+        //printf("distn: %e\n", distn);
+        //printf("rVortex_q: %e\n", rVortex_q[0]);
+        //printf("vol_p: %e\n", vol_p[0]);
+        //printf("vol_q: %e\n", vol_q[0]);
+        //printf("alpha_p: %e, %e, %e\n", alpha_p[0], alpha_p[1], alpha_p[2]);
+        //printf("alpha_q: %e, %e, %e\n", alpha_q[0], alpha_q[1], alpha_q[2]);
+
+        df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta)* d_two_nu_inf;
+        df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta)* d_two_nu_inf;
+        df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[2] - vol_q[0] * alpha_p[2]) * eta)* d_two_nu_inf;
+
+        //printf("df: %e, %e, %e\n", df[0], df[1], df[2]);
     }
 }
 
@@ -152,11 +165,12 @@ __global__ void apply_multipole_kernel(
         float str[3] =  {0.0f, 0.0f, 0.0f};
         float ru[3]  =  {0.0f, 0.0f, 0.0f};
         float df[3]  =  {0.0f, 0.0f, 0.0f}; 
-
+        
         // particle_idx
         int p_idx = part_idx_unsorted[ip] - 1;
         
         int p_idx_vec = 3 * p_idx;
+        
         // number of particle to interact with
         int n_prt_p = part_intlist_npart[ip];
         // get the start index of the interaction list
@@ -198,6 +212,18 @@ __global__ void apply_multipole_kernel(
             vel[p_idx_vec]     = fma(p_mp_b[mult_vel_idx],     product_multipole, vel[p_idx_vec]    );
             vel[p_idx_vec + 1] = fma(p_mp_b[mult_vel_idx + 1], product_multipole, vel[p_idx_vec + 1]);
             vel[p_idx_vec + 2] = fma(p_mp_b[mult_vel_idx + 2], product_multipole, vel[p_idx_vec + 2]);
+
+            //if (ip == 0)
+            //{   
+            //    printf("ip: %d\n", ip);
+            //    printf("m:  %d\n", m);
+            //    printf("mult_vel_idx: %d\n", mult_vel_idx);
+            //    printf("pwr: %d, %d, %d\n", pwr[0], pwr[1], pwr[2]);
+            //    printf("p_mp_b: %f, %f, %f\n", p_mp_b[mult_vel_idx], p_mp_b[mult_vel_idx + 1], p_mp_b[mult_vel_idx + 2]);
+            //    printf("dist: %f, %f, %f\n", dist[0], dist[1], dist[2]);
+            //    printf("product_multipole: %f\n", product_multipole);
+            //    printf("vel: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
+            //}
             //if (p_idx_vec == 0)
             //{
             //    printf("vel_mult: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
@@ -216,28 +242,33 @@ __global__ void apply_multipole_kernel(
             grad[8] = fma(p_mp_c[mult_grad_idx + 8], product_multipole, grad[8]);
         }
         
-        // strecth = alpha_p * grad^T
-        stretch[p_idx_vec   ] +=   (__dmul_rn(alpha_p[0], grad[0]) +
+        // stretch = alpha_p * grad^T
+        stretch[p_idx_vec    ] += ( __dmul_rn(alpha_p[0], grad[0]) +
                                     __dmul_rn(alpha_p[1], grad[1]) +
                                     __dmul_rn(alpha_p[2], grad[2]));
         stretch[p_idx_vec + 1] +=  (__dmul_rn(alpha_p[0], grad[3]) +
                                     __dmul_rn(alpha_p[1], grad[4]) +
                                     __dmul_rn(alpha_p[2], grad[5]));
-        stretch[p_idx_vec + 2] +=  (__dmul_rn(alpha_p[0], grad[7]) +
-                                    __dmul_rn(alpha_p[1], grad[8]) +
-                                    __dmul_rn(alpha_p[2], grad[9]));
-
+        stretch[p_idx_vec + 2] +=  (__dmul_rn(alpha_p[0], grad[6]) +
+                                    __dmul_rn(alpha_p[1], grad[7]) +
+                                    __dmul_rn(alpha_p[2], grad[8]));
+        //if (ip == 0)
+        //{
+        //    printf("stretch: %f, %f, %f\n", stretch[p_idx_vec], stretch[p_idx_vec + 1], stretch[p_idx_vec + 2]);
+        //    //strecth = alpha_p * grad^T
+        //}
         // curl = gradcross
         rotu[p_idx_vec    ] = grad[5] - grad[7];
         rotu[p_idx_vec + 1] = grad[6] - grad[2];
         rotu[p_idx_vec + 2] = grad[1] - grad[3];
-        
-        // reset grad
-        for (int i = 0; i < 9; i++)
+
+        if (ip == 0)
         {
-            grad[i] = 0.0f;
+            printf("rotu: %f, %f, %f\n", rotu[p_idx_vec], rotu[p_idx_vec + 1], rotu[p_idx_vec + 2]);
+            //curl = gradcross
         }
 
+        
         // particle to particle interaction
         for (int iq = 0; iq < n_prt_p; iq++)
         {
@@ -259,11 +290,11 @@ __global__ void apply_multipole_kernel(
             float rVortex_q[1] = {rVortex[q_idx]};
             //if (q_idx_vec == 0 && p_idx_vec == 1)
             //{
-            //    printf("cen_q: %f, %f, %f\n", cen_q[0], cen_q[1], cen_q[2]);
-            //    printf("dir_q: %f, %f, %f\n", dir_q[0], dir_q[1], dir_q[2]);
-            //    printf("rVortex_q: %f\n", rVortex_q[0]);
-            //    printf("mag_q: %f\n", mag_q[0]);
-            //    printf("vol_q: %f\n", vol_q[0]);
+            //   printf("cen_q: %f, %f, %f\n", cen_q[0], cen_q[1], cen_q[2]);
+            //   printf("dir_q: %f, %f, %f\n", dir_q[0], dir_q[1], dir_q[2]);
+            //   printf("rVortex_q: %f\n", rVortex_q[0]);
+            //   printf("mag_q: %f\n", mag_q[0]);
+            //   printf("vol_q: %f\n", vol_q[0]);
             //}
             compute_quantities(cen_p, cen_q, dir_p, dir_q, mag_p, mag_q, alpha_p, alpha_q,
                                 vol_p, vol_q, rVortex_p, rVortex_q, v, str, ru, df);
@@ -273,16 +304,16 @@ __global__ void apply_multipole_kernel(
             vel[p_idx_vec + 1] += v[1];
             vel[p_idx_vec + 2] += v[2];
 
-            if (p_idx == 1)
-            {   
-                printf("v: %f, %f, %f\n", v[0], v[1], v[2]);
-                printf("vel_p2p: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
-            } 
+            //if (p_idx == 1)
+            //{   
+            //    printf("v: %f, %f, %f\n", v[0], v[1], v[2]);
+            //    printf("vel_p2p: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
+            //} 
 
             // update stretch
             stretch[p_idx_vec]     += str[0];
             stretch[p_idx_vec + 1] += str[1];
-            stretch[p_idx_vec + 2] += str[2];
+            stretch[p_idx_vec + 2] += str[2]; 
             // update rotor
             rotu[p_idx_vec]     += ru[0];
             rotu[p_idx_vec + 1] += ru[1];
@@ -290,7 +321,9 @@ __global__ void apply_multipole_kernel(
             // update diffusion
             diff[p_idx_vec]     += df[0];
             diff[p_idx_vec + 1] += df[1];
-            diff[p_idx_vec + 2] += df[2];
+            diff[p_idx_vec + 2] += df[2]; 
+            //printf("diff: %e, %e, %e\n", diff[p_idx_vec], diff[p_idx_vec + 1], diff[p_idx_vec + 2]);
+
         }
         
     }
@@ -343,7 +376,7 @@ void apply_multipole_gpu(
     cudaMalloc(&d_part_intlist_idx,     n_interaction * sizeof(int));
     cudaMalloc(&d_mp_b,                 3 * size_exp_octree * n_prt * sizeof(float));
     cudaMalloc(&d_mp_c,                 9 * size_exp_octree * n_prt * sizeof(float));
-    cudaMalloc(&d_pexp_pwr,             size_exp_octree * sizeof(int));
+    cudaMalloc(&d_pexp_pwr,             3 * size_exp_octree * sizeof(int));
     cudaMalloc(&d_cen_leaf,             3 * n_prt * sizeof(float));
     cudaMalloc(&d_cen,                  3 * max_prt * sizeof(float));
     cudaMalloc(&d_dir,                  3 * max_prt * sizeof(float));
@@ -362,7 +395,7 @@ void apply_multipole_gpu(
     cudaMemcpy(d_part_intlist_idx,   part_intlist_idx,   n_interaction * sizeof(int), cudaMemcpyHostToDevice);
     cudaMemcpy(d_mp_b,               p_mp_b,          3 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(d_mp_c,               p_mp_c,          9 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_pexp_pwr,           p_pexp_pwr,      size_exp_octree * sizeof(int), cudaMemcpyHostToDevice);
+    cudaMemcpy(d_pexp_pwr,           p_pexp_pwr,      3 * size_exp_octree * sizeof(int), cudaMemcpyHostToDevice);
     cudaMemcpy(d_cen_leaf,           octree_leaf_cen, 3 * n_prt * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(d_cen,                cen,             3 * max_prt * sizeof(float), cudaMemcpyHostToDevice);
     cudaMemcpy(d_dir,                dir,             3 * max_prt * sizeof(float), cudaMemcpyHostToDevice);

@@ -1064,20 +1064,36 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
-        
+        !if (lv .eq. 1 .and. ip .eq. 1 ) then
+!
+        !  write(*,*) 'm                   ', m
+        !  write(*,*) 'pwr                 ', octree%pexp%pwr(:,m)
+        !  write(*,*) 'p_mp_b              ', octree%leaves(lv)%p%mp%b(:,m)
+        !  write(*,*) 'dist                ', pos - octree%leaves(lv)%p%cen
+        !  write(*,*) 'product_multipole   ', &
+        !  product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
+        !  write(*,*) 'vel                 ', vel
+        !endif 
         !stretching: grad_ij = d u_j / d x_i (transpose) 
         grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
                 product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m)) 
       enddo
-
+      
       velv(:,ip) = vel
       
       str = matmul(alpha, transpose(grad))
+      !if (lv .eq. 1 .and. ip .eq. 1) then 
+      !  write(*,*) 'str', str
+      !endif 
       stretch = stretch + str
       stretchv(:,ip) = stretch
       rotu(1) = grad(2,3) - grad(3,2)
       rotu(2) = grad(3,1) - grad(1,3)
       rotu(3) = grad(1,2) - grad(2,1) 
+      !if (lv .eq. 1 .and. ip .eq. 1) then 
+      !  write(*,*) 'rotu', rotu
+      !endif
+
       rotuv(:,ip) = rotu
       !> not needed (used just for turbvisc) 
       ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
@@ -1128,10 +1144,12 @@ subroutine apply_multipole_optimized_CPU(part, octree)
               stretch = stretch + str*one_4pi
               stretch_alone = stretch_alone + str*one_4pi
               rotu = rotu + ru*one_4pi
+              
               !> diffusion 
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, &
                     octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
+              !write(*,*) 'diff', str!*2.0_wp*sim_param%nu_inf
               stretch = stretch +str*(2.0_wp*sim_param%nu_inf + octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
             enddo
           endif
@@ -1148,10 +1166,12 @@ subroutine apply_multipole_optimized_CPU(part, octree)
           stretch = stretch + str*one_4pi
           stretch_alone = stretch_alone + str*one_4pi
           rotu = rotu + ru*one_4pi
+          
           !> diffusion 
           call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
                 %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, &
                 octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
+          !write(*,*) 'diff', str ! *2.0_wp*sim_param%nu_inf
           stretch = stretch + str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
         enddo
       enddo
@@ -1166,10 +1186,12 @@ subroutine apply_multipole_optimized_CPU(part, octree)
           stretch = stretch + str*one_4pi
           stretch_alone = stretch_alone + str*one_4pi
           rotu = rotu + ru*one_4pi
+          !write(*,*) 'ru', ru*one_4pi
           !> diffusion 
           call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_diffusion(pos, &
                 alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,&
                 octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
+          !write(*,*) 'diff', str !*2.0_wp*sim_param%nu_inf
           stretch = stretch + str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
         endif
       enddo
