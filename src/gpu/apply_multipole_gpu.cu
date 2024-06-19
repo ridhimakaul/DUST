@@ -96,6 +96,7 @@ __device__ void compute_quantities(float *cen_p, float *cen_q,
         str[1] = -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi;
         str[2] = -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi;
     }
+
     // update rotor
     if (d_use_divfilt)
     {
@@ -105,27 +106,15 @@ __device__ void compute_quantities(float *cen_p, float *cen_q,
         ru[1] = (-2.0f * c * alpha_q[1] + d * vecprod_2[1]) * const_one_4pi;
         ru[2] = (-2.0f * c * alpha_q[2] + d * vecprod_2[2]) * const_one_4pi;
     }
+
     // update diffusion
     if (d_use_vd)
     {
-        //printf("distn: %e\n", distn);
-
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
         eta = eta / powf(rVortex_q[0], 3);
-        //printf("eta: %e\n", eta);
-        //printf("r_vort_squared: %e\n", r_vort_squared);
-        //printf("distn: %e\n", distn);
-        //printf("rVortex_q: %e\n", rVortex_q[0]);
-        //printf("vol_p: %e\n", vol_p[0]);
-        //printf("vol_q: %e\n", vol_q[0]);
-        //printf("alpha_p: %e, %e, %e\n", alpha_p[0], alpha_p[1], alpha_p[2]);
-        //printf("alpha_q: %e, %e, %e\n", alpha_q[0], alpha_q[1], alpha_q[2]);
-
         df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta)* d_two_nu_inf;
         df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta)* d_two_nu_inf;
         df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[2] - vol_q[0] * alpha_p[2]) * eta)* d_two_nu_inf;
-
-        //printf("df: %e, %e, %e\n", df[0], df[1], df[2]);
     }
 }
 
@@ -142,19 +131,8 @@ __global__ void apply_multipole_kernel(
     float *vel, float *rotu, float *stretch, float *diff)
 {
 
-    // Debugging
-    
     // get particle index
     int ip = blockIdx.x * blockDim.x + threadIdx.x;
-    //if (ip == 0)
-    //{
-    //printf("cen_gpu: %f, %f, %f\n", cen[0], cen[1], cen[2]);
-    //printf("dir_gpu: %f, %f, %f\n", dir[0], dir[1], dir[2]);
-    //printf("rVortex_gpu: %f\n", rVortex[0]);
-    //printf("mag_gpu: %f\n", mag[0]);
-    //printf("vol_gpu: %f\n", vol[0]);
-    //}
-
     if (ip < n_prt)
     {   
         // initialize quantities to zero for each particle
@@ -167,10 +145,8 @@ __global__ void apply_multipole_kernel(
         float df[3]  =  {0.0f, 0.0f, 0.0f}; 
         
         // particle_idx
-        int p_idx = part_idx_unsorted[ip] - 1;
-        
-        int p_idx_vec = 3 * p_idx;
-        
+        int p_idx = part_idx_unsorted[ip] - 1;        
+        int p_idx_vec = 3 * p_idx;        
         // number of particle to interact with
         int n_prt_p = part_intlist_npart[ip];
         // get the start index of the interaction list
@@ -187,7 +163,6 @@ __global__ void apply_multipole_kernel(
         float vol_p[1] = {vol[p_idx]};
         // get particle Rvortex
         float rVortex_p[1] = {rVortex[p_idx]};
-
         // get the center of the leaf
         float cen_leaf[3] = {octree_leaf_cen[3 * ip], octree_leaf_cen[3 * ip + 1], octree_leaf_cen[3 * ip + 2]};
         // distance between the leaf and the particle
@@ -196,38 +171,18 @@ __global__ void apply_multipole_kernel(
         // multipole application
         for (int m = 0; m < size_exp_octree; m++)
         {
-
             // exponent
             int pwr[3] = {p_pexp_pwr[m * 3], p_pexp_pwr[m * 3 + 1], p_pexp_pwr[m * 3 + 2]};
-
             // product_multipole = ((dist[0]^pwr[0] * dist[1]^pwr[1]) * dist[2]^pwr[2])
             float product_multipole = __dmul_rn(__dmul_rn(pow(dist[0], pwr[0]),
                                                         pow(dist[1], pwr[1])),
-                                                        pow(dist[2], pwr[2]));
+                                                        pow(dist[2], pwr[2])); 
             
-            // velocity
-            int mult_vel_idx = (ip * size_exp_octree + m) * 3;
-
             // velocity: vel = vel + b * product_multipole
+            int mult_vel_idx = (ip * size_exp_octree + m) * 3;
             vel[p_idx_vec]     = fma(p_mp_b[mult_vel_idx],     product_multipole, vel[p_idx_vec]    );
             vel[p_idx_vec + 1] = fma(p_mp_b[mult_vel_idx + 1], product_multipole, vel[p_idx_vec + 1]);
             vel[p_idx_vec + 2] = fma(p_mp_b[mult_vel_idx + 2], product_multipole, vel[p_idx_vec + 2]);
-
-            //if (ip == 0)
-            //{   
-            //    printf("ip: %d\n", ip);
-            //    printf("m:  %d\n", m);
-            //    printf("mult_vel_idx: %d\n", mult_vel_idx);
-            //    printf("pwr: %d, %d, %d\n", pwr[0], pwr[1], pwr[2]);
-            //    printf("p_mp_b: %f, %f, %f\n", p_mp_b[mult_vel_idx], p_mp_b[mult_vel_idx + 1], p_mp_b[mult_vel_idx + 2]);
-            //    printf("dist: %f, %f, %f\n", dist[0], dist[1], dist[2]);
-            //    printf("product_multipole: %f\n", product_multipole);
-            //    printf("vel: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
-            //}
-            //if (p_idx_vec == 0)
-            //{
-            //    printf("vel_mult: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
-            //}
 
             // gradient: grad = grad + c * product_multipole
             int mult_grad_idx = (ip * size_exp_octree + m) * 9;
@@ -252,30 +207,17 @@ __global__ void apply_multipole_kernel(
         stretch[p_idx_vec + 2] +=  (__dmul_rn(alpha_p[0], grad[6]) +
                                     __dmul_rn(alpha_p[1], grad[7]) +
                                     __dmul_rn(alpha_p[2], grad[8]));
-        //if (ip == 0)
-        //{
-        //    printf("stretch: %f, %f, %f\n", stretch[p_idx_vec], stretch[p_idx_vec + 1], stretch[p_idx_vec + 2]);
-        //    //strecth = alpha_p * grad^T
-        //}
         // curl = gradcross
         rotu[p_idx_vec    ] = grad[5] - grad[7];
         rotu[p_idx_vec + 1] = grad[6] - grad[2];
         rotu[p_idx_vec + 2] = grad[1] - grad[3];
 
-        if (ip == 0)
-        {
-            printf("rotu: %f, %f, %f\n", rotu[p_idx_vec], rotu[p_idx_vec + 1], rotu[p_idx_vec + 2]);
-            //curl = gradcross
-        }
-
-        
         // particle to particle interaction
         for (int iq = 0; iq < n_prt_p; iq++)
         {
             // get particle index
             int q_idx = part_intlist_idx[start_idx + iq] - 1;
             int q_idx_vec = 3 * q_idx;
-            //printf("ip %d, iq, %d, q_idx: %d\n", ip, iq, q_idx);
             // get particle position
             float cen_q[3] = {cen[q_idx_vec], cen[q_idx_vec + 1], cen[q_idx_vec + 2]};
             // get particle direction
@@ -288,28 +230,14 @@ __global__ void apply_multipole_kernel(
             float vol_q[1] = {vol[q_idx]};
             // get particle Rvortex
             float rVortex_q[1] = {rVortex[q_idx]};
-            //if (q_idx_vec == 0 && p_idx_vec == 1)
-            //{
-            //   printf("cen_q: %f, %f, %f\n", cen_q[0], cen_q[1], cen_q[2]);
-            //   printf("dir_q: %f, %f, %f\n", dir_q[0], dir_q[1], dir_q[2]);
-            //   printf("rVortex_q: %f\n", rVortex_q[0]);
-            //   printf("mag_q: %f\n", mag_q[0]);
-            //   printf("vol_q: %f\n", vol_q[0]);
-            //}
+
             compute_quantities(cen_p, cen_q, dir_p, dir_q, mag_p, mag_q, alpha_p, alpha_q,
                                 vol_p, vol_q, rVortex_p, rVortex_q, v, str, ru, df);
             
             // update velocity
-            vel[p_idx_vec]     += v[0];
-            vel[p_idx_vec + 1] += v[1];
-            vel[p_idx_vec + 2] += v[2];
-
-            //if (p_idx == 1)
-            //{   
-            //    printf("v: %f, %f, %f\n", v[0], v[1], v[2]);
-            //    printf("vel_p2p: %f, %f, %f\n", vel[p_idx_vec], vel[p_idx_vec + 1], vel[p_idx_vec + 2]);
-            //} 
-
+            vel[p_idx_vec]         += v[0];
+            vel[p_idx_vec + 1]     += v[1];
+            vel[p_idx_vec + 2]     += v[2];
             // update stretch
             stretch[p_idx_vec]     += str[0];
             stretch[p_idx_vec + 1] += str[1];
@@ -322,8 +250,6 @@ __global__ void apply_multipole_kernel(
             diff[p_idx_vec]     += df[0];
             diff[p_idx_vec + 1] += df[1];
             diff[p_idx_vec + 2] += df[2]; 
-            //printf("diff: %e, %e, %e\n", diff[p_idx_vec], diff[p_idx_vec + 1], diff[p_idx_vec + 2]);
-
         }
         
     }
@@ -362,13 +288,6 @@ void apply_multipole_gpu(
     cudaMemcpyToSymbol(d_use_vd,      &use_vd, sizeof(bool));
     cudaMemcpyToSymbol(d_two_nu_inf,  &two_nu_inf, sizeof(float));
     
-    //part_idx_unsorted = part_idx_unsorted - 1; 
-    //part_idx_start =    part_idx_start - 1;
-    //part_intlist_idx =  part_intlist_idx - 1;
-    //for (int i = 0; i < n_prt; i++)
-    //{
-    //    printf("part_idx_start: %d \n", part_idx_start[i]);
-    //} 
     // Allocate arrays on the GPU
     cudaMalloc(&d_part_idx_unsorted,    n_prt * sizeof(int));
     cudaMalloc(&d_part_idx_start,       n_prt * sizeof(int));
@@ -413,7 +332,7 @@ void apply_multipole_gpu(
     // Launch the kernel
     int threadsPerBlock = 256;
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
-    
+
     apply_multipole_kernel<<<blocksPerGrid, threadsPerBlock>>>(
                             n_prt, size_exp_octree, d_part_idx_unsorted, d_part_idx_start,
                             d_part_intlist_npart, d_part_intlist_idx, d_cen_leaf,
@@ -426,7 +345,7 @@ void apply_multipole_gpu(
     cudaMemcpy(result_rotu,     d_rotu,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
     cudaMemcpy(result_stretch,  d_stretch,  3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
     cudaMemcpy(result_diff,     d_diff,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
-    //printf("result_vel: %f, %f, %f\n", result_vel[0], result_vel[1], result_vel[2]);
+
     // Free device memory
     cudaFree(d_part_idx_unsorted);
     cudaFree(d_part_idx_start);

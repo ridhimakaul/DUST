@@ -381,14 +381,6 @@ subroutine compute_diffusion_vortpart (this, pos, alpha, r_Vortex_p, volp, diff)
   !endif 
 
   diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn,this%r_Vortex) 
-  !write(*,*) 'eta', etaeps(distn,this%r_Vortex)
-  !write(*,*) 'distn', distn
-  !write(*,*) 'rVortex_q', this%r_Vortex
-  !write(*,*) 'volp', volp
-  !write(*,*) 'volq', volq
-  !write(*,*) 'alpha_p',  alpha
-  !write(*,*) 'alpha_q', this%dir*this%mag
-  !write(*,*) 'diff', diff
 
 end subroutine compute_diffusion_vortpart
 

@@ -552,7 +552,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   !stop 
 end subroutine initialize_octree
 
-!> Unpack the octree structure in array form for the GPU kernel 
+!> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
 subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
                         octree_neighbours, octree_interaction_list, ncells_tot)
 
@@ -870,10 +870,6 @@ end subroutine sort_particles
 
 !----------------------------------------------------------------------
 
-
-
-!----------------------------------------------------------------------
-
 !> Calculate the multipole and local expansion in all the cells
 subroutine calculate_multipole(part,octree)
   type(t_vortpart_p), intent(in), target :: part(:)
@@ -988,11 +984,7 @@ subroutine calculate_multipole(part,octree)
                   octree%layers(l)%lcells(i,j,k)%cen, &
                   octree%pexp )
           endif
-
         enddo !child
-        !write(*,*) 'octree%layers(l)%lcells(i,j,k)%p%mp%c(:,1)', & 
-        !    octree%layers(l)%lcells(i,j,k)%idx_cell, & 
-        !    octree%layers(l)%lcells(i,j,k)%mp%b(2, :) 
       endif
     enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
@@ -1064,36 +1056,19 @@ subroutine apply_multipole_optimized_CPU(part, octree)
         vel = vel + &
               octree%leaves(lv)%p%mp%b(:,m)* &
               product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
-        !if (lv .eq. 1 .and. ip .eq. 1 ) then
-!
-        !  write(*,*) 'm                   ', m
-        !  write(*,*) 'pwr                 ', octree%pexp%pwr(:,m)
-        !  write(*,*) 'p_mp_b              ', octree%leaves(lv)%p%mp%b(:,m)
-        !  write(*,*) 'dist                ', pos - octree%leaves(lv)%p%cen
-        !  write(*,*) 'product_multipole   ', &
-        !  product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m))
-        !  write(*,*) 'vel                 ', vel
-        !endif 
+        
         !stretching: grad_ij = d u_j / d x_i (transpose) 
         grad = grad + octree%leaves(lv)%p%mp%c(:,:,m)* &
                 product((pos-octree%leaves(lv)%p%cen)**octree%pexp%pwr(:,m)) 
       enddo
       
       velv(:,ip) = vel
-      
       str = matmul(alpha, transpose(grad))
-      !if (lv .eq. 1 .and. ip .eq. 1) then 
-      !  write(*,*) 'str', str
-      !endif 
       stretch = stretch + str
       stretchv(:,ip) = stretch
       rotu(1) = grad(2,3) - grad(3,2)
       rotu(2) = grad(3,1) - grad(1,3)
       rotu(3) = grad(1,2) - grad(2,1) 
-      !if (lv .eq. 1 .and. ip .eq. 1) then 
-      !  write(*,*) 'rotu', rotu
-      !endif
-
       rotuv(:,ip) = rotu
       !> not needed (used just for turbvisc) 
       ave_ros = ave_ros + sum((0.5_wp*(grad+transpose(grad)))**2)
@@ -1149,7 +1124,6 @@ subroutine apply_multipole_optimized_CPU(part, octree)
               call octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p&
                     %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, &
                     octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-              !write(*,*) 'diff', str!*2.0_wp*sim_param%nu_inf
               stretch = stretch +str*(2.0_wp*sim_param%nu_inf + octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
             enddo
           endif
@@ -1171,7 +1145,6 @@ subroutine apply_multipole_optimized_CPU(part, octree)
           call octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p&
                 %compute_diffusion(pos, alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex, &
                 octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-          !write(*,*) 'diff', str ! *2.0_wp*sim_param%nu_inf
           stretch = stretch + str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
         enddo
       enddo
@@ -1186,12 +1159,10 @@ subroutine apply_multipole_optimized_CPU(part, octree)
           stretch = stretch + str*one_4pi
           stretch_alone = stretch_alone + str*one_4pi
           rotu = rotu + ru*one_4pi
-          !write(*,*) 'ru', ru*one_4pi
           !> diffusion 
           call octree%leaves(lv)%p%cell_parts(ipp)%p%compute_diffusion(pos, &
                 alpha, octree%leaves(lv)%p%cell_parts(ip)%p%r_Vortex,&
                 octree%leaves(lv)%p%cell_parts(ip)%p%vol, str)
-          !write(*,*) 'diff', str !*2.0_wp*sim_param%nu_inf
           stretch = stretch + str*(2.0_wp*sim_param%nu_inf+octree%leaves(lv)%p%cell_parts(ip)%p%turbvisc)
         endif
       enddo
@@ -1237,27 +1208,6 @@ subroutine unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_
   integer :: ntot_interaction 
   character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
   
-
-  !> array where the first column is the leaf index, the second is the cell associated to the leaf
-  !> and the third is the number of particles in the cell
-  !allocate(octree_leaves(octree%nleaves, 3)); octree_leaves = 0  
-  !allocate(octree_neighbours(octree%nleaves, 27)); octree_neighbours = 0
-  !npart_max = -1
-  !nleaf_neigh_max = -1 
-  !do lv = 1, octree%nleaves
-  !  octree_leaves_idx_cell(lv) = octree%leaves(lv)%p%idx_cell
-  !  octree_leaves_npart(lv) = octree%leaves(lv)%p%npart 
-  !enddo
-
-  !> leaves centers
-  
-!!$omp parallel do private(lv)
-!  do lv = 1, octree%nleaves
-!    octree_leaf_cen((lv-1)*3 + 1) = octree%leaves(lv)%p%cen(1) !real(octree%leaves(lv)%p%cen, kind=4) 
-!    octree_leaf_cen((lv-1)*3 + 2) = octree%leaves(lv)%p%cen(2) !real(octree%leaves(lv)%p%cen, kind=4) 
-!    octree_leaf_cen((lv-1)*3 + 3) = octree%leaves(lv)%p%cen(3) !real(octree%leaves(lv)%p%cen, kind=4) 
-!  enddo
-!!$omp end parallel do 
 
   ! get the particles id of each cell
   ! to save memory we create three arrays:
@@ -1462,14 +1412,8 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
   real(c_float),    target,        allocatable :: p_mp_b(:), p_mp_c(:)
   integer(c_int),   target,        allocatable :: p_pexp_pwr(:) 
   integer(c_int),    target                    :: size_exp_octree, n_interaction
-  !integer                :: idx_start, p_idx, p_idx_vec, q_idx, q_idx_vec 
+
   integer                :: ip, iq, n_prt_p, m
-  !integer                :: mult_grad_idx, mult_vel_idx
-  !real(wp)               :: cen_leaf(3), pos_p(3), pos_q(3), dir_p(3), dir_q(3)
-  !real(wp)               :: alpha_p(3), alpha_q(3), dist(3)
-  !real(wp)               :: rVortex_p, vol_p, rVortex_q, vol_q
-  !real(wp)               :: pwr(3), prod_multipole, grad(9) 
-  !real(wp)               :: b(3), c(9), v(3), str(3), ru(3), df(3)  
   real(t_realtime)       :: tsta , tend, t_unpack
   logical(c_bool)        :: use_vs, use_divfilt, use_vd
   real(c_float)          :: two_nu_inf 
@@ -1493,175 +1437,18 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
   
   !> profile
   tsta = dust_time()
-  ! write(*,*) 'cen_cpu', cen(1), cen(2), cen(3) 
-  ! write(*,*) 'dir_cpu', dir(1), dir(2), dir(3)
-  ! write(*,*) 'rVortex_cpu', rVortex(1)
-  ! write(*,*) 'mag_cpu', mag(1)
-  ! write(*,*) 'vol_cpu', vol(1)
-  ! write(*,*) 'n_interaction', n_interaction 
-  ! do ip = 1, n_interaction-1
-  !   !write(*,*) 'part_idx_unsorted', part_idx_unsorted(ip)
-  !   !write(*,*) 'part_idx_start', part_idx_start(ip)
-  !   !write(*,*) 'part_intlist_npart', part_intlist_npart(ip)
-  !   write(*,*) 'part_intlist_idx', part_intlist_idx(ip)
-  ! enddo
 
   call apply_multipole_gpu(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
-                          part_idx_start, part_intlist_npart, part_intlist_idx,      &
-                          octree_leaf_cen,                                           &
-                          p_mp_b, p_mp_c, p_pexp_pwr,                                &
-                          cen, dir, rVortex, mag, vol,                               &
-                          use_vs, use_divfilt, use_vd, two_nu_inf,                   & 
+                          part_idx_start, part_intlist_npart, part_intlist_idx,                 &
+                          octree_leaf_cen,                                                      &
+                          p_mp_b, p_mp_c, p_pexp_pwr,                                           &
+                          cen, dir, rVortex, mag, vol,                                          &
+                          use_vs, use_divfilt, use_vd, two_nu_inf,                              & 
                           result_vel, result_rotu, result_stretch, result_diff)       
   tend = dust_time()
   write(*,*) 'Calculated P2P interactions in: ' , tend - tsta,' s.'  
-  !> debug output
-  !do ip = 1, n_prt 
-  !  write(*,*) 'result_vel  ', result_vel(ip*3 - 2), result_vel(ip*3 - 1), result_vel(ip*3)
-  !  !write(*,*) 'result_rotu ', result_rotu(ip*3 - 2), result_rotu(ip*3 - 1), result_rotu(ip*3)
-  !  !write(*,*) 'result_stretch', result_stretch(ip*3 - 2), result_stretch(ip*3 - 1), result_stretch(ip*3)
-  !  !write(*,*) 'result_diff', result_diff(ip*3 - 2), result_diff(ip*3 - 1), result_diff(ip*3)
-  !enddo
 
-  !do ip = 1, n_prt 
-  !  !> can it stay in cpu? profile ..  
-  !  cen_leaf(1) = octree_leaf_cen((ip - 1) * 3 + 1)
-  !  cen_leaf(2) = octree_leaf_cen((ip - 1) * 3 + 2)
-  !  cen_leaf(3) = octree_leaf_cen((ip - 1) * 3 + 3)
-!
-  !  p_idx  = part_idx_unsorted(ip)
-  !  ! number of particles to interact with << n_prt 
-  !  n_prt_p = part_intlist_npart(ip)  
-  !  !> get index start 
-  !  idx_start = part_idx_start(ip) 
-  !  p_idx_vec = (p_idx - 1)*3  
-  !  !> get the particle position
-  !  pos_p(1) = cen(p_idx_vec + 1)  
-  !  pos_p(2) = cen(p_idx_vec + 2)
-  !  pos_p(3) = cen(p_idx_vec + 3) 
-  !  !> get the particle direction
-  !  dir_p(1) = dir(p_idx_vec + 1)
-  !  dir_p(2) = dir(p_idx_vec + 2)
-  !  dir_p(3) = dir(p_idx_vec + 3)
-  !  !> get the particle intensity 
-  !  alpha_p(1) = mag(p_idx) * dir_p(1)
-  !  alpha_p(2) = mag(p_idx) * dir_p(2)
-  !  alpha_p(3) = mag(p_idx) * dir_p(3)
-  !  !  !    
-  !  !> get the particle radius
-  !  rVortex_p = rVortex(p_idx)
-  !  !> get the particle volume
-  !  vol_p = vol(p_idx)
-  !  
-  !  !> distance between the particle and the leaf center 
-  !  dist(1) = pos_p(1) - cen_leaf(1)
-  !  dist(2) = pos_p(2) - cen_leaf(2)
-  !  dist(3) = pos_p(3) - cen_leaf(3)
-!
-  !  grad = 0.0_wp 
-  !  !> multipole expansion 
-  !  do m = 1, size_exp_octree
-  !    !> velocity 
-  !    ! In C++ this would be:
-  !    ! multipole_idx = lv*3*size_exp_octree + m*3 
-  !    mult_vel_idx = (ip - 1)*3*size_exp_octree + (m - 1)*3
-  !    b(1) = p_mp_b(mult_vel_idx + 1)
-  !    b(2) = p_mp_b(mult_vel_idx + 2)
-  !    b(3) = p_mp_b(mult_vel_idx + 3)
-!
-  !    !> gradient 
-  !    mult_grad_idx = (ip - 1)*9*size_exp_octree + (m - 1)*9
-  !    c(1) = p_mp_c(mult_grad_idx + 1)
-  !    c(2) = p_mp_c(mult_grad_idx + 2)
-  !    c(3) = p_mp_c(mult_grad_idx + 3)
-  !    c(4) = p_mp_c(mult_grad_idx + 4)
-  !    c(5) = p_mp_c(mult_grad_idx + 5)
-  !    c(6) = p_mp_c(mult_grad_idx + 6)
-  !    c(7) = p_mp_c(mult_grad_idx + 7)
-  !    c(8) = p_mp_c(mult_grad_idx + 8)
-  !    c(9) = p_mp_c(mult_grad_idx + 9) 
-  !    
-  !    !> exponents 
-  !    pwr(1) = p_pexp_pwr((m - 1)*3 + 1)
-  !    pwr(2) = p_pexp_pwr((m - 1)*3 + 2)
-  !    pwr(3) = p_pexp_pwr((m - 1)*3 + 3) 
-!
-  !    prod_multipole =  (dist(1)**real(pwr(1),wp)) * & 
-  !                      (dist(2)**real(pwr(2),wp)) * & 
-  !                      (dist(3)**real(pwr(3),wp))   
-!
-  !    !> velocity 
-  !    result_vel(p_idx_vec + 1) = result_vel(p_idx_vec + 1) + b(1)*prod_multipole 
-  !    result_vel(p_idx_vec + 2) = result_vel(p_idx_vec + 2) + b(2)*prod_multipole
-  !    result_vel(p_idx_vec + 3) = result_vel(p_idx_vec + 3) + b(3)*prod_multipole 
-  !    
-  !    !> gradient 
-  !    grad(1) = grad(1) + c(1)*prod_multipole 
-  !    grad(2) = grad(2) + c(2)*prod_multipole
-  !    grad(3) = grad(3) + c(3)*prod_multipole
-  !    grad(4) = grad(4) + c(4)*prod_multipole
-  !    grad(5) = grad(5) + c(5)*prod_multipole
-  !    grad(6) = grad(6) + c(6)*prod_multipole
-  !    grad(7) = grad(7) + c(7)*prod_multipole
-  !    grad(8) = grad(8) + c(8)*prod_multipole
-  !    grad(9) = grad(9) + c(9)*prod_multipole  
-  !    
-  !  enddo 
-!
-  !  !> stretch alpha*grad^T 
-  !  result_stretch(p_idx_vec + 1) = result_stretch(p_idx_vec + 1) &
-  !                                    + alpha_p(1)*grad(1) + alpha_p(2)*grad(2) + alpha_p(3)*grad(3)
-  !  result_stretch(p_idx_vec + 2) = result_stretch(p_idx_vec + 2) &
-  !                                    + alpha_p(1)*grad(4) + alpha_p(2)*grad(5) + alpha_p(3)*grad(6)
-  !  result_stretch(p_idx_vec + 3) = result_stretch(p_idx_vec + 3) &
-  !                                    + alpha_p(1)*grad(7) + alpha_p(2)*grad(8) + alpha_p(3)*grad(9) 
-!
-  !  !> gradcross 
-  !  result_rotu(p_idx_vec + 1) = grad(6) - grad(8) ! grad(2,3) - grad(3,2) 
-  !  result_rotu(p_idx_vec + 2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
-  !  result_rotu(p_idx_vec + 3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
-!
-  !  do iq = 1, n_prt_p 
-  !    q_idx = part_intlist_idx(idx_start + iq - 1)
-  !    q_idx_vec = (q_idx - 1)*3
-  !    !> get the particle position
-  !    pos_q(1) = cen(q_idx_vec + 1)  
-  !    pos_q(2) = cen(q_idx_vec + 2)
-  !    pos_q(3) = cen(q_idx_vec + 3) 
-  !    !> get the particle direction
-  !    dir_q(1) = dir(q_idx_vec + 1)
-  !    dir_q(2) = dir(q_idx_vec + 2)
-  !    dir_q(3) = dir(q_idx_vec + 3)
-  !    !> get the particle intensity 
-  !    alpha_q(1) = mag(q_idx) * dir_q(1)
-  !    alpha_q(2) = mag(q_idx) * dir_q(2)
-  !    alpha_q(3) = mag(q_idx) * dir_q(3)
-  !    !> get the particle radius
-  !    rVortex_q = rVortex(q_idx)
-  !    !> get the particle volume
-  !    vol_q = vol(q_idx)   
-  !    !> apply the interaction 
-  !    call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-  !                                          dir_q, mag(q_idx),     & 
-  !                                          pos_p, alpha_p, rVortex_p,  &
-  !                                          vol_p, vol_q, & 
-  !                                          v, str, ru, df)
-  !    !> store the results 
-  !    result_vel(p_idx_vec + 1) = result_vel(p_idx_vec + 1) + v(1)*one_4pi
-  !    result_vel(p_idx_vec + 2) = result_vel(p_idx_vec + 2) + v(2)*one_4pi
-  !    result_vel(p_idx_vec + 3) = result_vel(p_idx_vec + 3) + v(3)*one_4pi
-  !    result_rotu(p_idx_vec + 1) = result_rotu(p_idx_vec + 1) + ru(1)*one_4pi
-  !    result_rotu(p_idx_vec + 2) = result_rotu(p_idx_vec + 2) + ru(2)*one_4pi
-  !    result_rotu(p_idx_vec + 3) = result_rotu(p_idx_vec + 3) + ru(3)*one_4pi
-  !    result_stretch(p_idx_vec + 1) = result_stretch(p_idx_vec + 1) + str(1)*one_4pi
-  !    result_stretch(p_idx_vec + 2) = result_stretch(p_idx_vec + 2) + str(2)*one_4pi
-  !    result_stretch(p_idx_vec + 3) = result_stretch(p_idx_vec + 3) + str(3)*one_4pi
-  !    result_diff(p_idx_vec + 1) = result_diff(p_idx_vec + 1) + df(1)*2.0_wp*sim_param%nu_inf
-  !    result_diff(p_idx_vec + 2) = result_diff(p_idx_vec + 2) + df(2)*2.0_wp*sim_param%nu_inf
-  !    result_diff(p_idx_vec + 3) = result_diff(p_idx_vec + 3) + df(3)*2.0_wp*sim_param%nu_inf
-  !  enddo 
-  !enddo 
-
+  !> cleanup 
   deallocate(part_idx_unsorted, part_idx_start, part_intlist_npart, part_intlist_idx)
   deallocate(octree_leaf_cen, p_mp_b, p_mp_c, p_pexp_pwr) 
 
@@ -1669,465 +1456,6 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
 endsubroutine apply_multipole_optimized_GPU 
 
 
-
-
-
-
-!subroutine apply_multipole_optimized_GPU(total_particles, cen, dir, rVortex, mag, vol, octree, &
-!                                        result_vel, result_rotu, result_stretch, result_diff)
-!  use iso_c_binding
-!  interface
-!    subroutine UpdateFMM(&
-!        nleaves, &
-!        p_octree_leaves, octree_leaves_row, octree_leaves_col, &
-!        p_octree_leaf_cen, octree_leaf_cen_row, octree_leaf_cen_col, &
-!        size_exp_octree, &
-!        p_octree_neighbours, octree_neighbours_row, octree_neighbours_col, &
-!        ncells_tot, &
-!        octree_cell_start, &
-!        octree_cell_npart, &
-!        octree_cell_particles_id_size, & 
-!        octree_cell_particles_id, &
-!        p_octree_leaf_neigh, octree_leaf_neigh_row, octree_leaf_neigh_col, &
-!        p_mp_b, &
-!        p_mp_c, &
-!        p_pexp_pwr, &
-!        total_particles, &
-!        cen,& 
-!        dir,& 
-!        rVortex,&
-!        mag, & 
-!        vol, &
-!        result_vel, &
-!        result_rotu,&
-!        result_stretch, & 
-!        result_diff, &
-!        use_vs, &
-!        use_divfilt, & 
-!        use_vd, &
-!        nu_inf) bind(C, name="UpdateFMM")
-!      use iso_c_binding
-!      ! integer and bool
-!      integer(c_int), value, intent(in) :: nleaves, size_exp_octree, total_particles, ncells_tot, &
-!                                           octree_cell_particles_id_size
-!      logical(c_bool), value, intent(in) :: use_vs, use_divfilt, use_vd
-!      real(c_float), value, intent(in) :: nu_inf
-!      ! integer row and columns 
-!      integer(c_int), value, intent(in) :: octree_leaves_row, octree_leaves_col
-!      integer(c_int), value, intent(in) :: octree_leaf_cen_row, octree_leaf_cen_col
-!      integer(c_int), value, intent(in) :: octree_neighbours_row, octree_neighbours_col
-!      integer(c_int), value, intent(in) :: octree_leaf_neigh_row, octree_leaf_neigh_col
-!      ! matrix 
-!      type(c_ptr), intent(in), value :: p_octree_leaves
-!      type(c_ptr), intent(in), value :: p_octree_leaf_cen
-!      type(c_ptr), intent(in), value :: p_octree_neighbours
-!      type(c_ptr), intent(in), value :: p_octree_leaf_neigh
-!      ! array input
-!      integer(c_int), dimension(*), intent(in) :: octree_cell_start, octree_cell_npart, &
-!                                                  octree_cell_particles_id, p_pexp_pwr
-!                                                  
-!      real(c_float), dimension(*), intent(in) :: p_mp_b, p_mp_c, &
-!                                                 cen,dir,rVortex,mag,vol
-!      ! array output
-!      real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
-!    end subroutine UpdateFMM
-!  end interface
-!  real(wp),           intent(in)         :: cen(:), dir(:)
-!  real(wp),           intent(in)         :: rVortex(:), mag(:), vol(:)
-!  type(t_octree),     intent(inout)      :: octree
-!  real(wp),           intent(out)        :: result_vel(:)
-!  real(wp),           intent(out)        :: result_rotu(:)
-!  real(wp),           intent(out)        :: result_stretch(:)
-!  real(wp),           intent(out)        :: result_diff(:)
-!
-!  integer               :: i, j, k, s,x, lv, ip, ipp, m, ie, iln
-!  real(wp)              :: grad(9), b(3), c(9), pwr(3), cen_leaf(3)
-!  real(wp)              :: prod_multipole
-!  real(t_realtime)      :: tsta , tend, t_unpack, t_gpu
-!  real(wp)              :: rotu(3), ru(3), vel(3), v(3), stretch(3), str(3), diff(3), df(3)  
-!  real(wp)              :: pos_p(3), pos_q(3), alpha_p(3), alpha_q(3) 
-!  real(wp)              :: dir_p(3), dir_q(3), dist(3) 
-!  real(wp)              :: vol_p, vol_q, rVortex_p, rVortex_q
-!  integer               :: cen_idx, mult_vel_idx, mult_grad_idx
-!
-!  integer               :: ncells_tot, nleaves, size_exp_octree, idx, part_idx
-!  integer, allocatable  :: particle_cell_id(:)
-!  integer, allocatable  :: particle_id(:)  
-!  real(wp), allocatable :: p_mp_b(:), p_mp_c(:), p_pexp_pwr(:)
-!
-!  integer,  allocatable, target :: octree_leaves(:,:)
-!  real(wp), allocatable         :: octree_leaf_cen(:,:)
-!  integer,  allocatable, target :: octree_neighbours(:,:) 
-!  integer,  allocatable, target :: octree_leaf_neigh(:,:)
-!  integer,  allocatable         :: octree_cell_npart(:), octree_cell_particles_id(:), octree_cell_start(:)  
-!  integer                       :: part_q_idx, part_p_idx, n_of_particles, in, part_start_idx
-!  integer                       :: neigh_idx, cell_idx, cell_n_particles, cell_neigh_idx
-!  integer                       :: part_p_start_idx, part_q_start_idx
-!  
-!  real(c_float), allocatable, target :: p_octree_leaf_cen(:,:)
-!  real(c_float), allocatable :: p_mp_b_t(:), p_mp_c_t(:)
-!  integer(c_int), allocatable :: p_pexp_pwr_t(:)
-!  real(c_float), allocatable :: cen_t(:),dir_t(:), rVortex_t(:)
-!  real(c_float), allocatable :: mag_t(:),vol_t(:)
-!  real(c_float), allocatable :: result_vel_t(:),result_rotu_t(:)
-!  real(c_float), allocatable :: result_stretch_t(:),result_diff_t(:)
-!  logical(c_bool) :: use_vs, use_divfilt, use_vd 
-!  integer(c_int) :: total_particles
-!  real(c_float) :: nu_inf
-!
-!  tsta = dust_time()
-!  !for all the leaves apply the local expansion and then local interactions
-!  t0 = dust_time()
-!
-!  !> profile 
-!  t_unpack = dust_time()
-!  call unpack_sorted_particles(octree, octree_leaves, &  
-!                              octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
-!                              octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
-!  t_unpack = dust_time() - t_unpack
-!  write(*,*) 'Unpacked particles in: ' , t_unpack,' s.'
-!  
-!  !> profile
-!  t_unpack = dust_time()
-!  call unpack_multipole(octree, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, nleaves) 
-!  t_unpack = dust_time() - t_unpack
-!  write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.'
-!  
-!  p_octree_leaf_cen = real(octree_leaf_cen, kind=4)
-!  p_mp_b_t = real(p_mp_b, kind=4)
-!  p_mp_c_t = real(p_mp_c, kind=4)
-!  p_pexp_pwr_t = int(p_pexp_pwr)
-!  cen_t = real(cen, kind=4)
-!  dir_t = real(dir, kind=4)
-!  rVortex_t = real(rVortex, kind=4)
-!  mag_t = real(mag, kind=4)
-!  vol_t = real(vol, kind=4)
-!  result_vel_t = real(result_vel, kind=4)
-!  result_rotu_t = real(result_rotu, kind=4)
-!  result_stretch_t = real(result_stretch, kind=4)
-!  result_diff_t = real(result_diff, kind=4)
-!  use_vs = sim_param%use_vs
-!  use_divfilt = sim_param%use_divfilt
-!  use_vd  =sim_param%use_vd
-!  nu_inf =sim_param%nu_inf
-!
-!  !t_gpu = dust_time()
-!
-!  call UpdateFMM(nleaves, c_loc(octree_leaves),  size(octree_leaves, 1), size(octree_leaves, 2), &
-!    c_loc(p_octree_leaf_cen),  size(p_octree_leaf_cen,1),  size(p_octree_leaf_cen,2), &
-!    size_exp_octree, &
-!    c_loc(octree_neighbours), size(octree_neighbours,1), size(octree_neighbours,2), &
-!    size(octree_cell_start), &
-!    octree_cell_start, &
-!    octree_cell_npart, &
-!    size(octree_cell_particles_id), &
-!    octree_cell_particles_id, &
-!    c_loc(octree_leaf_neigh), size(octree_leaf_neigh,1),size( octree_leaf_neigh,2), &
-!    p_mp_b_t, &
-!    p_mp_c_t, &
-!    p_pexp_pwr_t, &
-!    total_particles, &
-!    cen_t,& 
-!    dir_t,& 
-!    rVortex_t,&
-!    mag_t, & 
-!    vol_t, &
-!    result_vel_t, &
-!    result_rotu_t,&
-!    result_stretch_t, & 
-!    result_diff_t, &
-!    use_vs, &
-!    use_divfilt, & 
-!    use_vd, &
-!    nu_inf)
-!  !t_gpu = dust_time() - t_gpu
-!  !write(*,*) 'GPU calculation in: ' , t_gpu,' s.'
-!
-!
-!  do i = 1,20
-!    write(*,*) result_diff_t((i - 1)*3 + 1)
-!  enddo
-!  !> some boolean flags  (they can be always true)
-!  !use_vs = sim_param%use_vs
-!  !use_divfilt = sim_param%use_divfilt
-!  !use_vd = sim_param%use_vd
-!  !do lv = 1, nleaves
-!  !  !I am on a leaf, cycle on all the particles inside the leaf
-!  !  ! get corresponding cell 
-!  !  cell_idx = octree_leaves(lv, 2) 
-!  !  part_p_start_idx = octree_cell_start(cell_idx) !> get the index of the first particle in the neighbour cell 
-!  !  cell_n_particles = octree_cell_npart(cell_idx) !> get the number of particles in the neighbour cell      
-!  !  if (cell_n_particles .gt. 0) then  
-!  !  do ip = 1, cell_n_particles !> number of particles in the leaf
-!  !    !> get the index of the particle 
-!  !    part_p_idx = octree_cell_particles_id(part_p_start_idx + ip - 1) 
-!  !    !> reset variable to zero 
-!  !    vel     = 0.0_wp
-!  !    stretch = 0.0_wp
-!  !    diff    = 0.0_wp
-!  !    grad    = 0.0_wp ! 1*9 (vector form) 
-!  !    rotu    = 0.0_wp
-!  !    
-!  !    !> get the particle position
-!  !    pos_p(1) = cen((part_p_idx - 1)*3 + 1)  
-!  !    pos_p(2) = cen((part_p_idx - 1)*3 + 2)
-!  !    pos_p(3) = cen((part_p_idx - 1)*3 + 3) 
-!  !    !> get the particle direction
-!  !    dir_p(1) = dir((part_p_idx - 1)*3 + 1)
-!  !    dir_p(2) = dir((part_p_idx - 1)*3 + 2)
-!  !    dir_p(3) = dir((part_p_idx - 1)*3 + 3)
-!  !    !> get the particle intensity 
-!  !    alpha_p(1) = mag(part_p_idx) * dir_p(1)
-!  !    alpha_p(2) = mag(part_p_idx) * dir_p(2)
-!  !    alpha_p(3) = mag(part_p_idx) * dir_p(3)
-!  !    
-!  !    !> get the particle radius
-!  !    rVortex_p = rVortex(part_p_idx)
-!  !    !> get the particle volume
-!  !    vol_p = vol(part_p_idx) 
-!!
-!  !    !> get center of leaf
-!  !    cen_leaf(1) = octree_leaf_cen(lv, 1)  
-!  !    cen_leaf(2) = octree_leaf_cen(lv, 2)
-!  !    cen_leaf(3) = octree_leaf_cen(lv, 3)
-!!
-!  !    !> distance between particle and leaf cen 
-!  !    dist(1) = pos_p(1) - cen_leaf(1)
-!  !    dist(2) = pos_p(2) - cen_leaf(2)
-!  !    dist(3) = pos_p(3) - cen_leaf(3)
-!!
-!  !    !> apply the local multipole expansion
-!  !    do m = 1, size_exp_octree
-!  !      !> velocity 
-!  !      ! In C++ this would be:
-!  !      ! multipole_idx = lv*3*size_exp_octree + m*3 
-!  !      mult_vel_idx = (lv - 1)*3*size_exp_octree + (m - 1)*3
-!  !      b(1) = p_mp_b(mult_vel_idx + 1)
-!  !      b(2) = p_mp_b(mult_vel_idx + 2)
-!  !      b(3) = p_mp_b(mult_vel_idx + 3)
-!!
-!  !      !> gradient 
-!  !      mult_grad_idx = (lv - 1)*9*size_exp_octree + (m - 1)*9
-!  !      c(1) = p_mp_c(mult_grad_idx + 1)
-!  !      c(2) = p_mp_c(mult_grad_idx + 2)
-!  !      c(3) = p_mp_c(mult_grad_idx + 3)
-!  !      c(4) = p_mp_c(mult_grad_idx + 4)
-!  !      c(5) = p_mp_c(mult_grad_idx + 5)
-!  !      c(6) = p_mp_c(mult_grad_idx + 6)
-!  !      c(7) = p_mp_c(mult_grad_idx + 7)
-!  !      c(8) = p_mp_c(mult_grad_idx + 8)
-!  !      c(9) = p_mp_c(mult_grad_idx + 9) 
-!  !      
-!  !      !> exponents 
-!  !      pwr(1) = p_pexp_pwr((m - 1)*3 + 1)
-!  !      pwr(2) = p_pexp_pwr((m - 1)*3 + 2)
-!  !      pwr(3) = p_pexp_pwr((m - 1)*3 + 3) 
-!!
-!  !      prod_multipole = (dist(1)**pwr(1))*(dist(2)**pwr(2))*(dist(3)**pwr(3))  
-!!
-!  !      !> velocity 
-!  !      vel(1) = vel(1) + b(1)*prod_multipole 
-!  !      vel(2) = vel(2) + b(2)*prod_multipole
-!  !      vel(3) = vel(3) + b(3)*prod_multipole 
-!  !      
-!  !      !> gradient 
-!  !      grad(1) = grad(1) + c(1)*prod_multipole 
-!  !      grad(2) = grad(2) + c(2)*prod_multipole
-!  !      grad(3) = grad(3) + c(3)*prod_multipole
-!  !      grad(4) = grad(4) + c(4)*prod_multipole
-!  !      grad(5) = grad(5) + c(5)*prod_multipole
-!  !      grad(6) = grad(6) + c(6)*prod_multipole
-!  !      grad(7) = grad(7) + c(7)*prod_multipole
-!  !      grad(8) = grad(8) + c(8)*prod_multipole
-!  !      grad(9) = grad(9) + c(9)*prod_multipole  
-!  !      
-!  !    enddo 
-!!
-!  !    !> stretch alpha*grad^T 
-!  !    stretch(1) = stretch(1) + alpha_p(1)*grad(1) + alpha_p(2)*grad(2) + alpha_p(3)*grad(3)
-!  !    stretch(2) = stretch(2) + alpha_p(1)*grad(4) + alpha_p(2)*grad(5) + alpha_p(3)*grad(6)
-!  !    stretch(3) = stretch(3) + alpha_p(1)*grad(7) + alpha_p(2)*grad(8) + alpha_p(3)*grad(9) 
-!!
-!  !    !> gradcross 
-!  !    rotu(1) = grad(6) - grad(8) ! grad(2,3) - grad(3,2) 
-!  !    rotu(2) = grad(7) - grad(3) ! grad(3,1) - grad(1,3)
-!  !    rotu(3) = grad(2) - grad(4) ! grad(1,2) - grad(2,1) 
-!!
-!  !    !> interact with all the neighbouring cell particles 
-!  !    do in = 1, size(octree_neighbours, 2)            ! maximum number of neigh cell 
-!  !      neigh_idx = octree_neighbours(lv, in)          !> get the index of the neighbour cell
-!  !      if (neigh_idx .ne. 0) then 
-!  !        part_start_idx = octree_cell_start(neigh_idx) !> get the index of the first particle in the neighbour !cell 
-!  !        n_of_particles = octree_cell_npart(neigh_idx) !> get the number of particles in the neighbour cell
-!  !        do ipp = 1, n_of_particles
-!  !          !> get particles idx 
-!  !          part_q_idx = octree_cell_particles_id(part_start_idx + ipp - 1)   
-!  !          !> get quantities of the particle 
-!  !          pos_q(1) = cen((part_q_idx - 1)*3 + 1)
-!  !          pos_q(2) = cen((part_q_idx - 1)*3 + 2)
-!  !          pos_q(3) = cen((part_q_idx - 1)*3 + 3)
-!  !          dir_q(1) = dir((part_q_idx - 1)*3 + 1)
-!  !          dir_q(2) = dir((part_q_idx - 1)*3 + 2)
-!  !          dir_q(3) = dir((part_q_idx - 1)*3 + 3)
-!  !          alpha_q(1) = mag(part_q_idx)*dir_q(1)
-!  !          alpha_q(2) = mag(part_q_idx)*dir_q(2)
-!  !          alpha_q(3) = mag(part_q_idx)*dir_q(3) 
-!  !          rVortex_q = rVortex(part_q_idx)
-!  !          vol_q = vol(part_q_idx) 
-!  !          call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-!  !                                      dir_q, mag(part_q_idx),     & 
-!  !                                      pos_p, alpha_p, rVortex_p,  &
-!  !                                      vol_p, vol_q, & 
-!  !                                      v, str, ru, df)
-!  !          !> update velocity 
-!  !          vel(1) = vel(1) + v(1)*one_4pi
-!  !          vel(2) = vel(2) + v(2)*one_4pi
-!  !          vel(3) = vel(3) + v(3)*one_4pi
-!  !          !> update stretch
-!  !          stretch(1) = stretch(1) + str(1)*one_4pi
-!  !          stretch(2) = stretch(2) + str(2)*one_4pi
-!  !          stretch(3) = stretch(3) + str(3)*one_4pi
-!  !          !> update rotu
-!  !          rotu(1) = rotu(1) + ru(1)*one_4pi
-!  !          rotu(2) = rotu(2) + ru(2)*one_4pi
-!  !          rotu(3) = rotu(3) + ru(3)*one_4pi
-!  !          !> update diffusion
-!  !          diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
-!  !          diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
-!  !          diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf 
-!  !        enddo ! ipp
-!  !      endif 
-!  !    enddo ! in
-!!
-!  !    !> interact with the leaf neighbours 
-!  !    do iln = 1, size(octree_leaf_neigh, 2) !> number of col 
-!  !      neigh_idx = octree_leaf_neigh(lv, iln)
-!!
-!  !      if (neigh_idx .ne. 0) then 
-!  !        cell_neigh_idx = octree_leaves(neigh_idx, 2)
-!  !        part_start_idx = octree_cell_start(cell_neigh_idx)     !> get the index of the first particle in the !neighbour cell 
-!  !        n_of_particles = octree_cell_npart(cell_neigh_idx)     !> get the number of particles in the neighbour !cell
-!  !        if (n_of_particles .gt. 0) then
-!  !        do ipp = 1, n_of_particles
-!  !          part_q_idx = octree_cell_particles_id(part_start_idx + ipp - 1)   
-!  !          pos_q(1) = cen((part_q_idx - 1)*3 + 1)
-!  !          pos_q(2) = cen((part_q_idx - 1)*3 + 2)
-!  !          pos_q(3) = cen((part_q_idx - 1)*3 + 3)
-!  !          dir_q(1) = dir((part_q_idx - 1)*3 + 1)
-!  !          dir_q(2) = dir((part_q_idx - 1)*3 + 2)
-!  !          dir_q(3) = dir((part_q_idx - 1)*3 + 3)
-!  !          alpha_q(1) = mag(part_q_idx)*dir_q(1)
-!  !          alpha_q(2) = mag(part_q_idx)*dir_q(2)
-!  !          alpha_q(3) = mag(part_q_idx)*dir_q(3)
-!  !          rVortex_q = rVortex(part_q_idx)
-!  !          vol_q = vol(part_q_idx)
-!  !          call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-!  !                                        dir_q, mag(part_q_idx),     & 
-!  !                                        pos_p, alpha_p, rVortex_p,  &
-!  !                                        vol_p, vol_q, & 
-!  !                                        v, str, ru, df)
-!  !          !> update velocity 
-!  !          vel(1) = vel(1) + v(1)*one_4pi
-!  !          vel(2) = vel(2) + v(2)*one_4pi
-!  !          vel(3) = vel(3) + v(3)*one_4pi
-!  !          !> update stretch
-!  !          stretch(1) = stretch(1) + str(1)*one_4pi
-!  !          stretch(2) = stretch(2) + str(2)*one_4pi
-!  !          stretch(3) = stretch(3) + str(3)*one_4pi
-!  !          !> update rotu
-!  !          rotu(1) = rotu(1) + ru(1)*one_4pi
-!  !          rotu(2) = rotu(2) + ru(2)*one_4pi
-!  !          rotu(3) = rotu(3) + ru(3)*one_4pi
-!  !          !> update diffusion
-!  !          diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
-!  !          diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
-!  !          diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf  
-!  !        enddo
-!  !      endif 
-!  !      endif 
-!  !    enddo
-!!
-!  !    !> interact with the particles inside the cell      
-!!
-!  !    do ipp = 1, octree_leaves(lv, 3)
-!  !      !> get the index of the particle_q 
-!  !      part_q_idx = octree_cell_particles_id(part_p_start_idx + ipp - 1) 
-!  !      if (part_q_idx .ne. part_p_idx) then
-!  !        pos_q(1) = cen((part_q_idx - 1)*3 + 1)
-!  !        pos_q(2) = cen((part_q_idx - 1)*3 + 2)
-!  !        pos_q(3) = cen((part_q_idx - 1)*3 + 3)
-!  !        dir_q(1) = dir((part_q_idx - 1)*3 + 1)
-!  !        dir_q(2) = dir((part_q_idx - 1)*3 + 2)
-!  !        dir_q(3) = dir((part_q_idx - 1)*3 + 3) 
-!  !        alpha_q(1) = mag(part_q_idx)*dir_q(1)
-!  !        alpha_q(2) = mag(part_q_idx)*dir_q(2)
-!  !        alpha_q(3) = mag(part_q_idx)*dir_q(3)
-!  !        rVortex_q = rVortex(part_q_idx)
-!  !        vol_q = vol(part_q_idx)
-!  !        call compute_quantities_vortpart_test(pos_q, rVortex_q, &
-!  !                                        dir_q, mag(part_q_idx),     & 
-!  !                                        pos_p, alpha_p, rVortex_p,  &
-!  !                                        vol_p, vol_q, & 
-!  !                                        v, str, ru, df)
-!  !        !> update velocity 
-!  !        vel(1) = vel(1) + v(1)*one_4pi
-!  !        vel(2) = vel(2) + v(2)*one_4pi
-!  !        vel(3) = vel(3) + v(3)*one_4pi
-!  !        !> update stretch
-!  !        stretch(1) = stretch(1) + str(1)*one_4pi
-!  !        stretch(2) = stretch(2) + str(2)*one_4pi
-!  !        stretch(3) = stretch(3) + str(3)*one_4pi
-!  !        !> update rotu
-!  !        rotu(1) = rotu(1) + ru(1)*one_4pi
-!  !        rotu(2) = rotu(2) + ru(2)*one_4pi
-!  !        rotu(3) = rotu(3) + ru(3)*one_4pi
-!  !        !> update diffusion
-!  !        diff(1) = diff(1) + df(1)*2.0_wp*sim_param%nu_inf 
-!  !        diff(2) = diff(2) + df(2)*2.0_wp*sim_param%nu_inf
-!  !        diff(3) = diff(3) + df(3)*2.0_wp*sim_param%nu_inf 
-!  !      endif 
-!  !    enddo  ! ipp
-!!
-!  !    ! update results (fill the result arrays) 
-!  !    result_vel((part_p_idx - 1)*3 + 1) = vel(1) 
-!  !    result_vel((part_p_idx - 1)*3 + 2) = vel(2)
-!  !    result_vel((part_p_idx - 1)*3 + 3) = vel(3) 
-!  !    result_stretch((part_p_idx - 1)*3 + 1) = stretch(1)
-!  !    result_stretch((part_p_idx - 1)*3 + 2) = stretch(2)
-!  !    result_stretch((part_p_idx - 1)*3 + 3) = stretch(3)      
-!  !    result_rotu((part_p_idx - 1)*3 + 1) = rotu(1)
-!  !    result_rotu((part_p_idx - 1)*3 + 2) = rotu(2)
-!  !    result_rotu((part_p_idx - 1)*3 + 3) = rotu(3)
-!  !    result_diff((part_p_idx - 1)*3 + 1) = diff(1)  
-!  !    result_diff((part_p_idx - 1)*3 + 2) = diff(2)
-!  !    result_diff((part_p_idx - 1)*3 + 3) = diff(3) 
-!  !  enddo ! ip 
-!  !endif 
-!  !enddo ! lv
-!!
-!  !do i = 1,20
-!  !  write(*,*) result_diff((i - 1)*3 + 1)
-!  !enddo
-!  !!> deallocate the arrays
-!  deallocate(p_mp_b, p_mp_c, p_pexp_pwr)
-!  deallocate(octree_leaves, octree_neighbours, octree_leaf_neigh, octree_leaf_cen, &
-!            octree_cell_particles_id, octree_cell_npart, octree_cell_start) 
-!
-!  t1 = dust_time()
-!  write(msg,'(A,F9.3,A)') 'Calculated leaves interactions in: ' , t1 - t0,' s.'
-!  if(sim_param%debug_level.ge.5) call printout(msg) 
-!!> option to add dynamic layers 
-!!  tend = dust_time()
-!!  octree%t_lv = tend-tsta
-!!  if(sim_param%use_dyn_layers) then
-!!    if(real(octree%t_lv/octree%t_mp, wp) .gt. sim_param%LeavesTimeRatio .and. &
-!!        octree%nlevels .lt. sim_param%NMaxOctreeLevels) then
-!!      !call add_layer(octree)
-!!    endif
-!!  endif
-!!
-!end subroutine apply_multipole_optimized_GPU
-!----------------------------------------------------------------------
 
 !> Set a cell leaf
 !!
