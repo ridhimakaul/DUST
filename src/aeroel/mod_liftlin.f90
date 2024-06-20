@@ -78,7 +78,6 @@ use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
 
-
 use mod_vortpart, only: &
   t_vortpart_p
 
@@ -87,6 +86,10 @@ use mod_vortline, only: &
 
 use mod_wind, only: &
   variable_wind
+
+use iso_c_binding, only: &  
+  c_double, c_int, c_float
+
 !----------------------------------------------------------------------
 
 implicit none
@@ -128,6 +131,8 @@ type, extends(c_expl_elem) :: t_liftlin
   !> time derivative of the LL intensity (for unsteady loads)
   real(wp) :: dGamma_dt
 
+  
+
 contains
 
   procedure, pass(this) :: compute_pot      => compute_pot_liftlin
@@ -149,6 +154,21 @@ end type
 character(len=*), parameter :: this_mod_name='mod_liftlin'
 
 integer :: it=0
+
+interface
+  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
+                            cen, elem_cen,                    &
+                            dir, mag, rVortex,                &
+                            result_vel) & 
+                            bind(C, name="UpdateVel")
+    use iso_c_binding
+    integer(c_int),                            value :: n_prt, max_prt, n_elems
+    integer(c_int), dimension(*),         intent(in) :: id_part
+    real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
+    real(c_float), dimension(n_elems*3), intent(out) :: result_vel
+  end subroutine cuda_update_vel
+end interface
+
 
 !----------------------------------------------------------------------
 contains
@@ -828,19 +848,6 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
                               elems_wake, part, end_vorts, &
                               size_wake, airfoil_data, it)
 
-  !> FORTRAN - CUDA_C++ Binding
-    use iso_c_binding, only: c_double, c_int, c_float
-      interface
-      subroutine UpdateVel(cen, elem_cen, dir, mag, rVortex, size_wake, &
-        size_cens, result_vel) & 
-        bind(C, name="UpdateVel")
-        use iso_c_binding
-        real(c_float), dimension(*), intent(in) :: elem_cen, cen, dir, mag, rVortex
-        integer(c_int), value :: size_wake, size_cens
-        real(c_float), dimension(size_cens*3), intent(out) :: result_vel
-      end subroutine UpdateVel
-    end interface
-
   type(t_liftlin_p), intent(inout)   :: elems_ll(:)
   type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
   type(t_impl_elem_p), intent(in)    :: elems_impl(:)
@@ -851,15 +858,12 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   class(t_vortline),   intent(in)    :: end_vorts(:)
   type(t_aero_tab),    intent(in)    :: airfoil_data(:)
 
-
   real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
   real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
   real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
   real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
   real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
   real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
-
-
 
   real(wp)                           :: wind(3)
   integer                            :: i_l, j, ic, ie, ie_i
@@ -955,7 +959,7 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
 
   ! Compute the vortex particles induced velocity with GPU
   call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
-  size_wake, size_cens, result_vel)
+                result_vel)
 
 
   !=== Compute the velocity from all the elements except for liftling elems ===

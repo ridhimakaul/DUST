@@ -2,12 +2,12 @@
 #include <cuda.h>
 #include <math.h>
 #include <cuda_runtime.h>
-#include <cuda_math.cuh>  
-#include <cuda_vortpart.cuh> 
+#include "cuda_math.cuh"
+#include "cuda_vortpart.cuh" 
 
 extern "C"
 {
-    void apply_multipole_gpu(
+    void cuda_apply_multipole(
         // Octree Matrix
         int n_prt, int max_prt, int n_interaction, int size_exp_octree, int part_idx_unsorted[], 
         int part_idx_start[], int part_intlist_npart[], int part_intlist_idx[], 
@@ -31,7 +31,7 @@ __device__ __constant__ bool d_use_vd;
 
 
 // Kernel function to calculate the velocity, rotation, stretch and diffusion of particles
-__global__ void apply_multipole_kernel(
+__global__ void ker_apply_multipole(
     // Octree Matrix
     int n_prt, int size_exp_octree, int *part_idx_unsorted, int *part_idx_start,
     int *part_intlist_npart, int *part_intlist_idx, float *octree_leaf_cen,
@@ -165,11 +165,10 @@ __global__ void apply_multipole_kernel(
             diff[p_idx_vec + 1] += df[1];
             diff[p_idx_vec + 2] += df[2]; 
         }
-        
     }
 }
 
-void apply_multipole_gpu(
+void cuda_apply_multipole(
     // Octree Matrix
     int n_prt, int max_prt, int n_interaction, int size_exp_octree, int part_idx_unsorted[], int part_idx_start[],
     int part_intlist_npart[], int part_intlist_idx[], float octree_leaf_cen[],
@@ -247,12 +246,11 @@ void apply_multipole_gpu(
     int threadsPerBlock = 256;
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
 
-    apply_multipole_kernel<<<blocksPerGrid, threadsPerBlock>>>(
-                            n_prt, size_exp_octree, d_part_idx_unsorted, d_part_idx_start,
-                            d_part_intlist_npart, d_part_intlist_idx, d_cen_leaf,
-                            d_mp_b, d_mp_c, d_pexp_pwr,
-                            d_cen, d_dir, d_mag, d_rVortex, d_vol,
-                            d_vels, d_rotu, d_stretch, d_diff);
+    ker_apply_multipole<<<blocksPerGrid, threadsPerBlock>>>(n_prt, size_exp_octree, d_part_idx_unsorted, d_part_idx_start,
+                                                            d_part_intlist_npart, d_part_intlist_idx, d_cen_leaf,
+                                                            d_mp_b, d_mp_c, d_pexp_pwr,
+                                                            d_cen, d_dir, d_mag, d_rVortex, d_vol,
+                                                            d_vels, d_rotu, d_stretch, d_diff);
     
     // Copy data from device to host
     cudaMemcpy(result_vel,      d_vels,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);

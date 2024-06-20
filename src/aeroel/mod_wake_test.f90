@@ -90,7 +90,8 @@ use mod_octree_test, only: &
 use mod_wind, only: &
   variable_wind
 
-use iso_c_binding, only: c_double, c_int, c_float
+use iso_c_binding, only: &
+  c_double, c_int, c_float, c_bool
 !----------------------------------------------------------------------
 
 implicit none
@@ -143,6 +144,31 @@ abstract interface
   end subroutine
 end interface
 
+interface
+    subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
+                              use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
+                              result_vel, result_rotu, result_stretch, result_diff)    &
+                              bind(C, name = "cuda_direct_sum")
+      use iso_c_binding
+      integer(c_int),                      intent(in)  :: n_prt
+      integer(c_int),                      intent(in)  :: max_prt
+      integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
+      real(c_float), dimension(3*max_prt), intent(in)  :: cen 
+      real(c_float), dimension(3*max_prt), intent(in)  :: dir
+      real(c_float), dimension(max_prt),   intent(in)  :: mag
+      real(c_float), dimension(max_prt),   intent(in)  :: rVortex
+      real(c_float), dimension(max_prt),   intent(in)  :: vol
+      logical(c_bool),              value, intent(in)  :: use_vs
+      logical(c_bool),              value, intent(in)  :: use_divfilt
+      logical(c_bool),              value, intent(in)  :: use_vd
+      real(c_float),                value, intent(in)  :: two_nu_inf
+      real(c_float), dimension(3*max_prt), intent(out) :: result_vel
+      real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
+      real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
+      real(c_float), dimension(3*max_prt), intent(out) :: result_diff
+    end subroutine cuda_direct_sum
+  end interface
+
 
 type, extends(c_wake_mov) :: t_free_wake
 contains
@@ -158,6 +184,7 @@ character(len=*), parameter     :: this_mod_name='mod_wake_test'
 !----------------------------------------------------------------------
 contains
 !----------------------------------------------------------------------
+
 
 !> Initialize the particle wake
 subroutine initialize_wake(wake)
@@ -352,32 +379,9 @@ end subroutine update_wake_CPU
 
 !----------------------------------------------------------------------
 subroutine update_wake_GPU(wake, octree)
-  use iso_c_binding, only: c_double, c_int, c_float, c_bool
-    interface
-    subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
-      result_vel, result_rotu, result_stretch, result_diff,&
-      use_vs,use_divfilt, use_vd, two_nu_inf) & 
-      bind(C, name="cuda_direct_sum")
-      use iso_c_binding
-      integer(c_int),                      intent(in)  :: n_prt
-      integer(c_int),                      intent(in)  :: max_prt
-      integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
-      real(c_float), dimension(3*max_prt), intent(in)  :: cen, 
-      real(c_float), dimension(3*max_prt), intent(in)  :: dir
-      real(c_float), dimension(max_prt),   intent(in)  :: mag
-      real(c_float), dimension(max_prt),   intent(in)  :: rVortex
-      real(c_float), dimension(max_prt),   intent(in)  :: vol
-      logical(c_bool),              value, intent(in)  :: use_vs
-      logical(c_bool),              value, intent(in)  :: use_divfilt
-      logical(c_bool),              value, intent(in)  :: use_vd
-      logical(c_float),             value, intent(in)  :: two_nu_inf
-      real(c_float), dimension(3*max_prt), intent(out) :: result_vel, 
-      real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
-      real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
-      real(c_float), dimension(3*max_prt), intent(out) :: result_diff
-    end subroutine cuda_direct_sum
-  end interface
-
+  
+  type(t_wake), intent(inout), target :: wake
+  type(t_octree), intent(inout)       :: octree
   real(c_float), allocatable :: cen(:)       ! Declare cen as allocatable array for x, y, z
   real(c_float), allocatable :: dir(:)       ! Declare dir as allocatable array for x, y, z
   real(c_float), allocatable :: vol(:)       ! Declare vol
@@ -387,14 +391,12 @@ subroutine update_wake_GPU(wake, octree)
   real(c_float), allocatable :: result_rotu(:) ! Declare the result array
   real(c_float), allocatable :: result_stretch(:) ! Declare the result array
   real(c_float), allocatable :: result_diff(:) ! Declare the result array 
-
-  type(t_wake), intent(inout), target :: wake
-  type(t_octree), intent(inout)       :: octree
   integer                             :: n_prt, max_prt 
   integer                             :: ip, id 
-  real(wp)                            :: two_nu_inf
+  integer(c_int), allocatable         :: id_part(:) 
+  real(c_float)                       :: two_nu_inf
   real(wp)                            :: hcas_vel(3)
-  logical                             :: use_vs, use_divfilt, use_vd
+  logical(c_bool)                     :: use_vs, use_divfilt, use_vd
   character(len=*), parameter         :: this_sub_name='update_wake_GPU'
 
   n_prt = wake%n_prt
@@ -402,7 +404,7 @@ subroutine update_wake_GPU(wake, octree)
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
   use_vd = sim_param%use_vd 
-  two_nu_inf = 2.0_wp*sim_param%nu_inf 
+  two_nu_inf = real(2.0_wp*sim_param%nu_inf, kind=4) 
 
   ! Allocate memory for input arrays 
   allocate(cen(3*max_prt));   cen = 0.0_wp      
@@ -434,12 +436,13 @@ subroutine update_wake_GPU(wake, octree)
   
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
-    call cuda_direct_sum(n_prt, max_prt, id_part, cen, dir, mag, rVortex, vol, & 
-                    use_vs, use_divfilt, use_vd, two_nu_inf,              &
-                    result_vel, result_rotu, result_stretch, result_diff) 
+    call cuda_direct_sum(n_prt, max_prt, id_part,                              & 
+                        cen, dir, mag, rVortex, vol,                           & 
+                        use_vs, use_divfilt, use_vd, two_nu_inf,               &
+                        result_vel, result_rotu, result_stretch, result_diff) 
   else 
     call apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
-                                  result_vel, result_rotu, result_stretch, result_diff)
+                                      result_vel, result_rotu, result_stretch, result_diff)
   endif 
   
   !> Update the wake data with the results from the GPU kernel

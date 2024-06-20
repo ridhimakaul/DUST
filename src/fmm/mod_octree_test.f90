@@ -1370,14 +1370,14 @@ end subroutine unpack_multipole
 subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
                                         result_vel, result_rotu, result_stretch, result_diff)
   interface
-    subroutine apply_multipole_gpu(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
+    subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                   part_idx_start, part_intlist_npart, part_intlist_idx,      &
                                   octree_leaf_cen,                                           &
                                   p_mp_b, p_mp_c, p_pexp_pwr,                                &
                                   cen, dir, rVortex, mag, vol,                               &
                                   use_vs, use_divfilt, use_vd, two_nu_inf,                   & 
                                   result_vel, result_rotu, result_stretch, result_diff)      & 
-                                  bind(C, name = "apply_multipole_gpu")
+                                  bind(C, name = "cuda_apply_multipole")
       use iso_c_binding
       !> octree data 
       integer(c_int),        value, intent(in) :: n_prt, max_prt, n_interaction, size_exp_octree 
@@ -1394,7 +1394,7 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
       real(c_float),         value, intent(in) :: two_nu_inf
       ! output
       real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
-    end subroutine apply_multipole_gpu
+    end subroutine cuda_apply_multipole
   end interface
 
   type(t_octree),                  intent(inout):: octree
@@ -1438,7 +1438,7 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
   !> profile
   tsta = dust_time()
 
-  call apply_multipole_gpu(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
+  call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
                           part_idx_start, part_intlist_npart, part_intlist_idx,                 &
                           octree_leaf_cen,                                                      &
                           p_mp_b, p_mp_c, p_pexp_pwr,                                           &

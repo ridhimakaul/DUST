@@ -79,6 +79,9 @@ use mod_linsys_vars, only: &
 use mod_wake, only: & 
   t_wake
 
+use iso_c_binding, only:  &
+  c_double, c_int, c_float, c_bool 
+
 !----------------------------------------------------------------------
 
 implicit none
@@ -90,6 +93,18 @@ private
 
 character(len=*), parameter :: this_mod_name = 'mod_linsys'
 
+interface
+  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,            &
+                            cen, elem_cen, dir, mag, rVortex, result_vel) & 
+                            bind(C, name="cuda_update_vel")
+    use iso_c_binding
+    integer(c_int)                                       :: n_prt, max_prt, n_elems
+    integer(c_int),  dimension(*), intent(in)            :: id_part
+    real(c_float),   dimension(*), intent(in)            :: elem_cen, cen, dir, mag, rVortex
+    real(c_float),   dimension(n_elems*3), intent(out)   :: result_vel
+  end subroutine cuda_update_vel
+end interface
+    
 !----------------------------------------------------------------------
 
 contains
@@ -380,110 +395,94 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 end subroutine assemble_linsys
 
 subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake) 
-
-  !> FORTRAN - CUDA_C++ Binding
-    use iso_c_binding, only: c_double, c_int, c_float
-      interface
-      subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
-                                cen, elem_cen, dir, mag, rVortex, result_vel) 
-        bind(C, name="cuda_update_vel")
-        use iso_c_binding
-        integer(c_int)                                       :: n_prt, max_prt, n_elems
-        integer(c_int),  dimension(*), intent(in)            :: id_part
-        real(c_float),   dimension(*), intent(in)            :: elem_cen, cen, dir, mag, rVortex
-        real(c_float),   dimension(size_cens*3), intent(out) :: result_vel
-      end subroutine UpdateVel
-    end interface
-    integer(c_int) :: n_prt, max_prt, ip 
-    integer(c_int), dimension(:), allocatable :: id_part      ! Declare id_part as allocatable array
-    real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
-    real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
-    real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
-    real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
-    real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
-    real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
+  type(t_linsys), intent(inout)      :: linsys
+  type(t_geo), intent(in)            :: geo
+  type(t_impl_elem_p), intent(inout) :: elems(:)
+  type(t_expl_elem_p), intent(in)    :: expl_elems(:)
+  type(t_wake), intent(in)           :: wake
+  real(wp)                           :: rhoinf, Pinf
+  integer                            :: ie, ie_i, nst, ntot
     
-    real(wp)                   :: pos(3), v(3), vel(3)        ! Declare end-vortex subroutine arrays
+  integer(c_int)                            :: n_prt, n_elems, max_prt, ip 
+  integer(c_int), dimension(:), allocatable :: id_part      ! Declare id_part as allocatable array
+  real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
+  real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
+  real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
+  real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
+  real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
+  real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array  
+  real(wp)                   :: pos(3), v(3), vel(3)        ! Declare end-vortex subroutine arrays
 
-    type(t_linsys), intent(inout)      :: linsys
-    type(t_geo), intent(in)            :: geo
-    type(t_impl_elem_p), intent(inout) :: elems(:)
-    type(t_expl_elem_p), intent(in)    :: expl_elems(:)
-    type(t_wake), intent(in)           :: wake
-    real(wp)                           :: rhoinf, Pinf
-    integer                            :: ie, ie_i, nst, ntot
-    integer                            :: size_wake, size_cens
-  
-    !> Free-stream conditions
-    Pinf   = sim_param%P_inf
-    rhoinf = sim_param%rho_inf
-  
-    !> Linear system definition
-    nst  = linsys%nstatic
-    ntot = linsys%rank
-  
-    !> Particles number and control points number
-    n_prt = wake%n_prt
-    max_prt = wake%max_prt
-    size_cens = size(elems) ! center control points on implicit elements panels
-  
-    !> 1) Compute vortex induced velocity on control points
-    !> 1.1) Allocate memory for the arrays needed to CUDA
-    allocate(id_part(n_prt));              id_part = 0 
-    allocate(cen(3*max_prt));              cen = 0.0_wp      
-    allocate(dir(3*max_prt));              dir = 0.0_wp
-    allocate(mag(max_prt));                mag = 0.0_wp
-    allocate(rVortex(max_prt));            rVortex = 0.0_wp
-    allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
-    allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
     
-    !> 1.2) Arrays definition
-    do ip = 1, n_prt
-      id_part(ip)                = wake%part_p(ip)%p%id  
-      cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
-      cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
-      cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
-      dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
-      dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
-      dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
-      rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
-      mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
-    end do
-  
-    do ie = 1, size_cens
-      elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
-      elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
-      elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
-    end do
-  
-    !> 1.3) Compute the vortex particle induced velocity with GPU
-    call cuda_update_vel(n_prt, max_prt, n_elems, id_part, & 
-                        cen, elem_cen, dir, mag, rVortex, &
-                        result_vel)
-  
-    !> 1.4) Update vortex induced velocity on elements control points
-    do ie = 1, ntot
+  !> Free-stream conditions
+  Pinf   = sim_param%P_inf
+  rhoinf = sim_param%rho_inf
 
-      ! Add end-vortex contributions:
-      vel = 0.0_wp
-      pos = elems(ie)%p%cen
+  !> Linear system definition
+  nst  = linsys%nstatic
+  ntot = linsys%rank
 
-      do ie_i=1,size(wake%end_vorts)
-        call wake%end_vorts(ie_i)%compute_vel(pos,  v)
-        vel = vel+ v*one_4pi
-      enddo
+  !> Particles number and control points number
+  n_prt = wake%n_prt
+  max_prt = wake%nmax_prt
+  n_elems = size(elems) ! center control points on implicit elements panels
+
+  !> 1) Compute vortex induced velocity on control points
+  !> 1.1) Allocate memory for the arrays needed to CUDA
+  allocate(id_part(n_prt));              id_part = 0 
+  allocate(cen(3*max_prt));              cen = 0.0_wp      
+  allocate(dir(3*max_prt));              dir = 0.0_wp
+  allocate(mag(max_prt));                mag = 0.0_wp
+  allocate(rVortex(max_prt));            rVortex = 0.0_wp
+  allocate(result_vel(n_elems*3));     result_vel = 0.0_wp
+  allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
+  
+  !> 1.2) Arrays definition
+  do ip = 1, n_prt
+    id_part(ip)                = wake%part_p(ip)%p%id  
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
+  end do
+  
+  do ie = 1, n_elems
+    elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
+    elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
+    elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
+  end do
+  
+  !> 1.3) Compute the vortex particle induced velocity with GPU
+  call cuda_update_vel(n_prt, max_prt, n_elems, id_part, & 
+                      cen, elem_cen, dir, mag, rVortex, &
+                      result_vel)
+  
+  !> 1.4) Update vortex induced velocity on elements control points
+  do ie = 1, ntot
+
+    ! Add end-vortex contributions:
+    vel = 0.0_wp
+    pos = elems(ie)%p%cen
+    do ie_i=1,size(wake%end_vorts)
+      call wake%end_vorts(ie_i)%compute_vel(pos,  v)
+      vel = vel+ v*one_4pi
+    enddo
       
-      ! Update induced velocity
-      elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
-      elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
-      elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
-    end do
+    ! Update induced velocity
+    elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
+    elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
+    elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
+  end do
     
-    !> 1.5) Deallocate the arrays
-    deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
+  !> 1.5) Deallocate the arrays
+  deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
   
-    !> 2) Generate the matrix without the wake correction
-    !>    First all the static ones (passing as start and end only the dynamic part)
+  !> 2) Generate the matrix without the wake correction
+  !>    First all the static ones (passing as start and end only the dynamic part)
   !$omp parallel private(ie) firstprivate(nst, ntot)
   !$omp do schedule(dynamic)
     do ie = 1, nst
@@ -498,26 +497,26 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   !$omp end do
   !$omp end parallel
   
-    if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
-        linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
-                          linsys%A(1:linsys%nstatic, linsys%nstatic+1:linsys%rank)
-        linsys%A_wake_free(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic) = &
-                          linsys%A(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic)
-        linsys%A_wake_free(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)  = & 
-                        linsys%A(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)
-    endif 
+  if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
+      linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
+                        linsys%A(1:linsys%nstatic, linsys%nstatic+1:linsys%rank)
+      linsys%A_wake_free(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic) = &
+                        linsys%A(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic)
+      linsys%A_wake_free(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)  = & 
+                      linsys%A(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)
+  endif 
   
-    !> 3) Copy the non modified dynamic part of the matrix into the pressure one
-    linsys%A_pres(1:linsys%nstatic_sp,linsys%nstatic_sp+1:linsys%n_sp) = &
-                          linsys%A( geo%idSurfPan(1:linsys%nstatic_sp) , &
-                          geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) )
-    
-    linsys%A_pres(linsys%nstatic_sp+1:linsys%n_sp,1:linsys%n_sp) = &
-                  linsys%A( geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) , &
-                                            geo%idSurfPan(1:linsys%n_sp))
+  !> 3) Copy the non modified dynamic part of the matrix into the pressure one
+  linsys%A_pres(1:linsys%nstatic_sp,linsys%nstatic_sp+1:linsys%n_sp) = &
+                        linsys%A( geo%idSurfPan(1:linsys%nstatic_sp) , &
+                        geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) )
   
-    !> 4) Correct the matrix with the wake contributions
-    !>    First all the static ones (passing as start and end only the dynamic part)
+  linsys%A_pres(linsys%nstatic_sp+1:linsys%n_sp,1:linsys%n_sp) = &
+                linsys%A( geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) , &
+                                          geo%idSurfPan(1:linsys%n_sp))
+
+  !> 4) Correct the matrix with the wake contributions
+  !>    First all the static ones (passing as start and end only the dynamic part)
   !$omp parallel private(ie) firstprivate(nst, ntot)
   !$omp do schedule(dynamic)
     do ie = 1,nst

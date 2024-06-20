@@ -76,7 +76,6 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
 } // end all_quantities_vortpart
 
 
-
 __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
                                      float *dir_q, float *mag_q,
                                     float *rVortex_q, float *v)
@@ -107,3 +106,45 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
     v[2] = (c * cross_v[2] * mag_q[0]) * const_one_4pi; 
 
 } // end compute_vel_vortpart
+
+__global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
+                                float *cen_elem, float *cen_part, 
+                                float *dir, float *mag, float *rVortex, 
+                                float *vels)
+
+{
+
+    int iel = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (iel < n_elem)
+    {
+        float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest
+
+        for (int ip = 0; ip < n_prt; ip++)
+        {
+            // velocity of the particle
+            float v[3] = {0.0f, 0.0f, 0.0f}; 
+            // particle_idx
+            // particle_idx
+            int p_idx = id_part[ip];
+            int p_idx_vec = p_idx * 3;
+            // get particle position
+            float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]};
+            // get particle direction
+            float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]};
+            // get particle magnitude
+            float mag_p[1] = {mag[ip]};
+            // get particle Rvortex
+            float rVortex_p[1] = {rVortex[ip]}; 
+
+            // Compute the velocity of the particle
+            compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
+
+            // Update the velocity of the panel 
+            vels[iel * 3    ] += v[0];
+            vels[iel * 3 + 1] += v[1];
+            vels[iel * 3 + 2] += v[2]; 
+        }
+    }
+
+}

@@ -102,10 +102,29 @@ public  :: post_flowfield
 
 private :: compute_fields_CPU, compute_fields_GPU 
 
+interface
+  subroutine cuda_flowfield_part(n_prt, n_box, max_prt, id_part, &
+                                cen, box_pos, &
+                                dir, mag, rVortex,& 
+                                result_vel) & 
+                                bind(C, name="cuda_flowfield_part")
+    use iso_c_binding
+    integer(c_int), value                               :: n_prt, n_box, max_prt
+    integer(c_int), dimension(*), intent(in)            :: id_part
+    real(c_float),  dimension(*), intent(in)            :: cen, box_pos
+    real(c_float),  dimension(*), intent(in)            :: dir, mag, rVortex 
+    real(c_float),  dimension(n_box*3),    intent(out)  :: result_vel
+  end subroutine cuda_flowfield_part
+end interface
+
 character(len=*), parameter :: this_mod_name = 'mod_post_flowfield_test'
 character(len=max_char_len) :: msg
 
+
+
 contains
+
+
 
 ! ----------------------------------------------------------------------
 
@@ -457,53 +476,46 @@ subroutine compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
 end subroutine compute_fields_CPU
 
 subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars) 
-  use iso_c_binding, only: c_int, c_float
-    interface
-    subroutine flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) & 
-      bind(C, name="flowfield_test_gpu")
-      use iso_c_binding
-      integer(c_int), value                               :: size_part, size_box
-      real(c_float),  dimension(*), intent(in)            :: cen, box_pos
-      real(c_float),  dimension(*), intent(in)            :: dir, mag, rVortex 
-      real(c_float),  dimension(size_box*3), intent(out)  :: result_vel
-    end subroutine flowfield_test_gpu
-  end interface
-
-  integer(c_int)             :: size_part, size_box 
-  real(c_float), allocatable :: cen(:), box_pos(:) 
-  real(c_float), allocatable :: dir(:), mag(:), rVortex(:)
-  real(c_float), allocatable :: result_vel(:)
-
   type(t_wake), intent(in)   :: wake
   real(wp),     intent(in)   :: xbox(:), ybox(:), zbox(:)
   real(wp),     intent(in)   :: t
   logical,      intent(in)   :: probe_vel, probe_p
   real(wp),     intent(out)  :: vars(:,:)
   
-  integer  :: iz, iy, ix, ipp, ie
+  integer(c_int)              :: n_prt, n_box, max_prt
+  integer(c_int), allocatable :: id_part(:) 
+  real(c_float),  allocatable :: cen(:), box_pos(:) 
+  real(c_float),  allocatable :: dir(:), mag(:), rVortex(:)
+  real(c_float),  allocatable :: result_vel(:)
 
-  size_part = size(wake%wake_parts)
-  size_box = size(xbox)*size(ybox)*size(zbox)  
   
+  integer  :: iz, iy, ix, ipp, ie, ip 
+
+  n_prt = size(wake%wake_parts)
+  n_box = size(xbox)*size(ybox)*size(zbox)  
+  max_prt = n_prt 
+
   ! Allocate the arrays 
-  allocate(cen(3*size_part));        cen = 0.0_wp
-  allocate(dir(3*size_part));        dir = 0.0_wp
-  allocate(mag(size_part));          mag = 0.0_wp
-  allocate(rVortex(size_part));      rVortex = 0.0_wp 
-  allocate(box_pos(3*size_box));     box_pos = 0.0_wp 
-  allocate(result_vel(3*size_box));  result_vel = 0.0_wp 
+  allocate(id_part(n_prt));           id_part = 0
+  allocate(cen(3*max_prt));           cen = 0.0_wp
+  allocate(dir(3*max_prt));           dir = 0.0_wp
+  allocate(mag(max_prt));             mag = 0.0_wp
+  allocate(rVortex(max_prt));         rVortex = 0.0_wp 
+  allocate(box_pos(3*n_box));         box_pos = 0.0_wp 
+  allocate(result_vel(3*n_box));      result_vel = 0.0_wp 
   
-  !> Fill the arrays
-  do ie = 1, size_part
-    cen((ie-1)*3 + 1) = wake%wake_parts(ie)%cen(1)
-    cen((ie-1)*3 + 2) = wake%wake_parts(ie)%cen(2)
-    cen((ie-1)*3 + 3) = wake%wake_parts(ie)%cen(3)
-    dir((ie-1)*3 + 1) = wake%wake_parts(ie)%dir(1)
-    dir((ie-1)*3 + 2) = wake%wake_parts(ie)%dir(2)
-    dir((ie-1)*3 + 3) = wake%wake_parts(ie)%dir(3)
-    mag(ie)           = wake%wake_parts(ie)%mag
-    rVortex(ie)       = wake%wake_parts(ie)%r_Vortex
-  end do 
+  !> Fill the arrays (particle)
+  do ip = 1, n_prt
+    id_part(ip)                = wake%part_p(ip)%p%id  
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
+  end do
 
   !> Fill the box_pos array
   do iz = 1, size(zbox)  ! z-coord
@@ -518,7 +530,10 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
   end do
 
   !> Call the GPU function
-  call flowfield_test_gpu(cen, box_pos, dir, mag, rVortex, size_part, size_box, result_vel) 
+  call cuda_flowfield_part(n_prt, n_box, max_prt, id_part, &
+                          cen, box_pos,                    & 
+                          dir, mag, rVortex,               &  
+                          result_vel) 
 
   !> Fill the vars array
   do iz = 1, size(zbox)  ! z-coord
@@ -528,7 +543,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
         vars(1,ipp) = result_vel((ipp-1)*3 + 1)
         vars(2,ipp) = result_vel((ipp-1)*3 + 2)
         vars(3,ipp) = result_vel((ipp-1)*3 + 3)
-        vars(:,ipp) = vars(:, ipp) + variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
+        vars(:,ipp) = vars(:, ipp) + variable_wind((/xbox(ix), ybox(iy), zbox(iz)/), t)
       end do
     end do
   end do 

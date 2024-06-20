@@ -1,8 +1,8 @@
 #include <iostream>
 #include <cuda.h>
 #include <math.h>
-#include <cuda_math.cuh>
-#include <cuda_vortpart.cuh>  
+#include "cuda_math.cuh"
+#include "cuda_vortpart.cuh"  
 
 extern "C" {
     void cuda_direct_sum(int n_prt, int max_prt, int id_part[],

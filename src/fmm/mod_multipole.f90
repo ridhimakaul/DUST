@@ -311,11 +311,11 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
       if(multipole_use_vs) then
         !> === transpose ( 2019.11.19 ) === 
         ! Dc(:,i,m+n) i = {1,2,3}
-        Der = ker_der%Dc(:,1,idx_der)
+        Der = ker_der%Dc(:,1, idx_der)
         sum_g(1,:) = sum_g(1,:) + mult * cross(Der, multipol_int%a(:,n))
-        Der = ker_der%Dc(:,2,idx_der)
+        Der = ker_der%Dc(:,2, idx_der)
         sum_g(2,:) = sum_g(2,:) + mult * cross(Der, multipol_int%a(:,n))
-        Der = ker_der%Dc(:,3,idx_der)
+        Der = ker_der%Dc(:,3, idx_der)
         sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
       endif
     enddo
