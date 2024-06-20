@@ -86,7 +86,7 @@ use mod_stripe, only: &
 use mod_liftlin, only: &
   update_liftlin, t_liftlin_p, &
   build_ll_kernel, &
-  solve_liftlin
+  solve_liftlin, solve_liftlin_GPU
 
 use mod_actuatordisk, only: &
   update_actdisk
@@ -107,7 +107,7 @@ use mod_linsys_vars, only: &
   t_linsys
 
 use mod_linsys, only: &
-  initialize_linsys, assemble_linsys, solve_linsys, destroy_linsys, &
+  initialize_linsys, assemble_linsys, assemble_linsys_GPU, solve_linsys, destroy_linsys, &
   factorize_kutta, dump_linsys 
 
 use mod_pressure_equation, only: &
@@ -691,7 +691,11 @@ it = 1
     !>-------------- Assemble the system ------
     t0 = dust_time()
     sel = size(elems) ! total number of elements
-    call assemble_linsys(linsys, geo, elems, elems_expl, wake)
+    if (sim_param%use_gpu) then
+      call assemble_linsys_gpu(linsys, geo, elems, elems_expl, wake)
+    else
+      call assemble_linsys(linsys, geo, elems, elems_expl, wake)
+    endif 
     !call assemble_pressure_sys(linsys, geo, elems, wake)
     t1 = dust_time()
     
@@ -747,8 +751,14 @@ if (sim_param%debug_level .ge. 20 .and. time_2_debug_out) &
           elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag
         enddo
       endif
-      call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+      if (sim_param%use_gpu) then 
+        call solve_liftlin_GPU(elems_ll, elems_tot, elems, elems_ad,    &
+              (/ wake%pan_p, wake%rin_p/), wake%part_p, wake%end_vorts, & 
+              wake%n_prt, wake%nmax_prt, airfoil_data, it)
+      else 
+        call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
               (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
+      endif 
   else
     call error('dust','dust',' Wrong string for LLsolver. &
           &This parameter should have been set equal to "GammaMethod" (default) &

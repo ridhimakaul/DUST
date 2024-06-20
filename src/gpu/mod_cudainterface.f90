@@ -1,0 +1,82 @@
+module mod_cudainterface
+
+use iso_c_binding, only: &  
+  c_double, c_int, c_float, c_bool
+
+implicit none 
+
+public :: cuda_direct_sum, cuda_update_vel, cuda_apply_multipole 
+
+private 
+
+
+interface
+  subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
+                            use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
+                            result_vel, result_rotu, result_stretch, result_diff)    &
+                            bind(C, name = "cuda_direct_sum")
+    use iso_c_binding
+    integer(c_int),                      intent(in)  :: n_prt
+    integer(c_int),                      intent(in)  :: max_prt
+    integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
+    real(c_float), dimension(3*max_prt), intent(in)  :: cen 
+    real(c_float), dimension(3*max_prt), intent(in)  :: dir
+    real(c_float), dimension(max_prt),   intent(in)  :: mag
+    real(c_float), dimension(max_prt),   intent(in)  :: rVortex
+    real(c_float), dimension(max_prt),   intent(in)  :: vol
+    logical(c_bool),              value, intent(in)  :: use_vs
+    logical(c_bool),              value, intent(in)  :: use_divfilt
+    logical(c_bool),              value, intent(in)  :: use_vd
+    real(c_float),                value, intent(in)  :: two_nu_inf
+    real(c_float), dimension(3*max_prt), intent(out) :: result_vel
+    real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
+    real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
+    real(c_float), dimension(3*max_prt), intent(out) :: result_diff
+  end subroutine cuda_direct_sum
+end interface
+
+interface
+  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
+                            cen, elem_cen,                     &
+                            dir, mag, rVortex,                 &
+                            result_vel) & 
+                            bind(C, name="cuda_update_vel")
+    use iso_c_binding
+    integer(c_int),                            value :: n_prt, max_prt, n_elems
+    integer(c_int), dimension(*),         intent(in) :: id_part
+    real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
+    real(c_float), dimension(n_elems*3), intent(out) :: result_vel
+  end subroutine cuda_update_vel
+end interface
+
+interface
+  subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
+                                part_idx_start, part_intlist_npart, part_intlist_idx,                &
+                                octree_leaf_cen,                                                     &
+                                p_mp_b, p_mp_c, p_pexp_pwr,                                          &
+                                cen, dir, rVortex, mag, vol,                                         &
+                                use_vs, use_divfilt, use_vd, two_nu_inf,                             & 
+                                result_vel, result_rotu, result_stretch, result_diff)                & 
+                                bind(C, name = "cuda_apply_multipole")
+    use iso_c_binding
+    !> octree data 
+    integer(c_int),        value, intent(in) :: n_prt, max_prt, n_interaction, size_exp_octree 
+    integer(c_int), dimension(*), intent(in) :: part_idx_start, part_idx_unsorted
+    integer(c_int), dimension(*), intent(in) :: part_intlist_npart, part_intlist_idx
+    real(c_float),  dimension(*), intent(in) :: octree_leaf_cen      
+    !> multipole expansion data 
+    integer(c_int), dimension(*), intent(in) :: p_pexp_pwr
+    real(c_float),  dimension(*), intent(in) :: p_mp_b, p_mp_c
+    !> particle data 
+    real(c_float),  dimension(*), intent(in) :: cen, dir, rVortex, mag, vol
+    !> boolean flags
+    logical(c_bool),       value, intent(in) :: use_vs, use_divfilt, use_vd
+    real(c_float),         value, intent(in) :: two_nu_inf
+    ! output
+    real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
+  end subroutine cuda_apply_multipole
+end interface 
+
+
+
+end module mod_cudainterface 

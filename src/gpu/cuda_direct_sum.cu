@@ -110,10 +110,10 @@ void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
     float *d_stretch, *d_rotu, *d_vels, *d_diff;
     
     // Copy data from host to constantArray
-    cudaMemcpyToSymbol(d_use_vs, &use_vs, sizeof(bool));    
+    cudaMemcpyToSymbol(d_use_vs,      &use_vs, sizeof(bool));    
     cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
-    cudaMemcpyToSymbol(d_use_vd, &use_vd, sizeof(bool)); 
-    cudaMemcpyToSymbol(d_two_nu_inf, &two_nu_inf, sizeof(float));
+    cudaMemcpyToSymbol(d_use_vd,      &use_vd, sizeof(bool)); 
+    cudaMemcpyToSymbol(d_two_nu_inf,  &two_nu_inf, sizeof(float));
 
     //allocate memory on the device (GPU)
     cudaMalloc(&d_id_part, sizeof(int)   * 1 * n_prt);

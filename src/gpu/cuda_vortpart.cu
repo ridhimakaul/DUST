@@ -4,6 +4,11 @@
 #include "cuda_math.cuh" 
 #include "cuda_vortpart.cuh"
 
+//__device__ __constant__ float d_two_nu_inf;
+//__device__ __constant__ bool d_use_vs;
+//__device__ __constant__ bool d_use_divfilt;
+//__device__ __constant__ bool d_use_vd;
+
 __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
                                     float *dir_p, float *dir_q,
                                     float *mag_p, float *mag_q,
@@ -15,7 +20,7 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
                                     float *v, float *str, float *ru, float *df)
 {
 
-    float dist[3] = {0.0f, 0.0f, 0.0f};
+    float dist[3] = {0.0f, 0.0f, 0.0f}; 
     float cross_v[3] = {0.0f, 0.0f, 0.0f};
     float vecprod[3] = {0.0f, 0.0f, 0.0f};
     float vecprod_1[3] = {0.0f, 0.0f, 0.0f};

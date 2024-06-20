@@ -5,6 +5,11 @@
 #include <math.h>
 #include "cuda_math.cuh"
 
+extern __device__ __constant__ float d_two_nu_inf;
+extern __device__ __constant__ bool d_use_vs;
+extern __device__ __constant__ bool d_use_divfilt;
+extern __device__ __constant__ bool d_use_vd;
+
 extern __device__ void compute_all_vortpart(float *cen_p, float *cen_q,
                                             float *dir_p, float *dir_q,
                                             float *mag_p, float *mag_q,
@@ -24,4 +29,4 @@ extern __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
                                         float *dir, float *mag, float *rVortex, 
                                         float *vels); 
 
-#endif /* CUDA_VORTPART_CUH */
+#endif /* CUDA_VORTPART_CUH */ 

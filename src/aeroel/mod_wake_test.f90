@@ -92,6 +92,10 @@ use mod_wind, only: &
 
 use iso_c_binding, only: &
   c_double, c_int, c_float, c_bool
+
+use mod_cudainterface, only: &
+  cuda_direct_sum
+
 !----------------------------------------------------------------------
 
 implicit none
@@ -143,32 +147,6 @@ abstract interface
     real(wp), intent(out)                 :: vel(3)
   end subroutine
 end interface
-
-interface
-    subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
-                              use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
-                              result_vel, result_rotu, result_stretch, result_diff)    &
-                              bind(C, name = "cuda_direct_sum")
-      use iso_c_binding
-      integer(c_int),                      intent(in)  :: n_prt
-      integer(c_int),                      intent(in)  :: max_prt
-      integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
-      real(c_float), dimension(3*max_prt), intent(in)  :: cen 
-      real(c_float), dimension(3*max_prt), intent(in)  :: dir
-      real(c_float), dimension(max_prt),   intent(in)  :: mag
-      real(c_float), dimension(max_prt),   intent(in)  :: rVortex
-      real(c_float), dimension(max_prt),   intent(in)  :: vol
-      logical(c_bool),              value, intent(in)  :: use_vs
-      logical(c_bool),              value, intent(in)  :: use_divfilt
-      logical(c_bool),              value, intent(in)  :: use_vd
-      real(c_float),                value, intent(in)  :: two_nu_inf
-      real(c_float), dimension(3*max_prt), intent(out) :: result_vel
-      real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
-      real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
-      real(c_float), dimension(3*max_prt), intent(out) :: result_diff
-    end subroutine cuda_direct_sum
-  end interface
-
 
 type, extends(c_wake_mov) :: t_free_wake
 contains

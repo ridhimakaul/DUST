@@ -15,3 +15,4 @@ all: $(OBJ)
 # Rule to compile the CUDA source files into object files
 %.o: %.cu
 	$(NVCC) $(NVCCFLAGS) -o $@ $<
+

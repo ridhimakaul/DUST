@@ -88,7 +88,10 @@ use mod_wind, only: &
   variable_wind
 
 use iso_c_binding, only: &  
-  c_double, c_int, c_float
+  c_double, c_int, c_float, c_bool
+
+use mod_cudainterface, only: & 
+  cuda_update_vel
 
 !----------------------------------------------------------------------
 
@@ -153,22 +156,7 @@ end type
 
 character(len=*), parameter :: this_mod_name='mod_liftlin'
 
-integer :: it=0
-
-interface
-  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
-                            cen, elem_cen,                    &
-                            dir, mag, rVortex,                &
-                            result_vel) & 
-                            bind(C, name="UpdateVel")
-    use iso_c_binding
-    integer(c_int),                            value :: n_prt, max_prt, n_elems
-    integer(c_int), dimension(*),         intent(in) :: id_part
-    real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
-    real(c_float), dimension(n_elems*3), intent(out) :: result_vel
-  end subroutine cuda_update_vel
-end interface
-
+integer :: it = 0
 
 !----------------------------------------------------------------------
 contains
@@ -846,28 +834,31 @@ end subroutine solve_liftlin
 subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
                               elems_impl, elems_ad, &
                               elems_wake, part, end_vorts, &
-                              size_wake, airfoil_data, it)
+                              n_prt, max_prt, airfoil_data, it)
 
   type(t_liftlin_p), intent(inout)   :: elems_ll(:)
   type(t_pot_elem_p),  intent(in)    :: elems_tot(:)
   type(t_impl_elem_p), intent(in)    :: elems_impl(:)
   type(t_expl_elem_p), intent(in)    :: elems_ad(:)
   type(t_pot_elem_p),  intent(in)    :: elems_wake(:)
-  !type(t_vort_elem_p), intent(in)    :: elems_vort(:)
   type(t_vortpart_p),  intent(in)    :: part(:)
   class(t_vortline),   intent(in)    :: end_vorts(:)
+  integer,             intent(in)    :: n_prt, max_prt 
   type(t_aero_tab),    intent(in)    :: airfoil_data(:)
+  integer, intent(in)                :: it
 
   real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
   real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
   real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
   real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
   real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
-  real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
+  real(c_float), allocatable :: result_vel(:)               ! Declare the induced velocity result array
+  integer(c_int)  , allocatable :: id_part(:)                  ! Declare id_part as allocatable array
 
   real(wp)                           :: wind(3)
-  integer                            :: i_l, j, ic, ie, ie_i
+  integer                            :: i_l, j, ic, ie, ie_i, ip
   real(wp)                           :: vel(3), v(3), up(3), pos(3)
+
   real(wp), allocatable              :: vel_w(:,:) , vel_w_vort(:,:)
   real(wp)                           :: unorm, alpha, alpha_2d
   real(wp)                           :: cl
@@ -896,12 +887,8 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   real(wp)                          :: e_l(3) , e_d(3)
   real(wp)                          :: max_mag_ll
   ! sizes
-  integer                            :: size_wake, size_cens
-
-
+  integer                            :: n_elems
   type(t_liftlin), pointer          :: el
-
-  integer, intent(in)               :: it
 
   real(wp) , allocatable            :: diff_v(:)
   character(len=max_char_len)       :: msg
@@ -921,15 +908,16 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   ! param for load computation
   load_avl   = sim_param%llLoadsAVL
   ! params for GPU acceleration
-  size_cens = size(elems_ll) ! center control points on explicit elements panels
+  n_elems = size(elems_ll) ! center control points on explicit elements panels
 
   !> 1.1) Allocate memory for the arrays needed to CUDA
-  allocate(cen(3*size_wake));            cen = 0.0_wp      
-  allocate(dir(3*size_wake));            dir = 0.0_wp
-  allocate(mag(size_wake));              mag = 0.0_wp
-  allocate(rVortex(size_wake));          rVortex = 0.0_wp
-  allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
-  allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
+  allocate(id_part(n_prt));              id_part = 0
+  allocate(cen(3*max_prt));              cen = 0.0_wp      
+  allocate(dir(3*max_prt));              dir = 0.0_wp
+  allocate(mag(max_prt));                mag = 0.0_wp
+  allocate(rVortex(max_prt));            rVortex = 0.0_wp
+  allocate(result_vel(n_elems*3));     result_vel = 0.0_wp
+  allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
 
   !> allocate temporary arrays
   allocate(dou_temp(size(elems_ll))) ; dou_temp = 0.0_wp
@@ -938,19 +926,20 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   !print* , size_wake !elems_vort(1)%p%cen
 
   ! Arrays definition
-  do ie = 1, size_wake
-    cen((ie-1)*3 + 1) = part(ie)%p%cen(1) 
-    cen((ie-1)*3 + 2) = part(ie)%p%cen(2) 
-    cen((ie-1)*3 + 3) = part(ie)%p%cen(3)
-    dir((ie-1)*3 + 1) = part(ie)%p%dir(1) 
-    dir((ie-1)*3 + 2) = part(ie)%p%dir(2) 
-    dir((ie-1)*3 + 3) = part(ie)%p%dir(3)  
-    rVortex(ie)       = part(ie)%p%r_Vortex
-    mag(ie)           = part(ie)%p%mag    
+  do ip = 1, n_prt
+    id_part(ip)                = part(ip)%p%id  
+    cen((id_part(ip)-1)*3 + 1) = real(part(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(part(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(part(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(part(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(part(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(part(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(part(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(part(ip)%p%mag,      kind=4)  
   end do
 
   ! Lifting line control points definition
-  do ie = 1, size_cens
+  do ie = 1, n_elems
     elem_cen((ie-1)*3 + 1) = elems_ll(ie)%p%cen(1)
     elem_cen((ie-1)*3 + 2) = elems_ll(ie)%p%cen(2)
     elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
@@ -958,15 +947,17 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
 
 
   ! Compute the vortex particles induced velocity with GPU
-  call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
-                result_vel)
+  call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
+                      cen, elem_cen,                     &
+                      dir, mag, rVortex,                 &
+                      result_vel) 
 
 
   !=== Compute the velocity from all the elements except for liftling elems ===
   ! and store it outside the loop, since it is constant
   allocate(vel_w     (3,size(elems_ll))) ; vel_w      = 0.0_wp
   allocate(vel_w_vort(3,size(elems_ll))) ; vel_w_vort = 0.0_wp
-  !!$omp parallel do private(i_l, j, v) schedule(dynamic)
+  !$omp parallel do private(i_l, j, v) schedule(dynamic)
   do i_l = 1,size(elems_ll)
     do j = 1,size(elems_impl) ! body panels: liftlin, 
       call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
@@ -1016,9 +1007,12 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
     end if
 
   enddo
-!!$omp end parallel do
+!$omp end parallel do
 
   vel_w = vel_w*one_4pi
+
+  !> deallocate temporary arrays
+  deallocate(cen, elem_cen, dir, rVortex, mag, result_vel, id_part)
 
   ! allocate array containing aoa, aero coeffs and relative velocity
   allocate(a_v(size(elems_ll)));    a_v  = 0.0_wp

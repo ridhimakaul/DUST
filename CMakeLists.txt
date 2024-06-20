@@ -184,7 +184,8 @@ execute_process(COMMAND
 
 #add files
 file(GLOB_RECURSE sources ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
-                          ${PROJECT_SOURCE_DIR}/src/general/*.f90 
+                          ${PROJECT_SOURCE_DIR}/src/general/*.f90
+                          ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90 
                           ${PROJECT_SOURCE_DIR}/src/aeroel/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/linsys/*.f90
                           ${PROJECT_SOURCE_DIR}/src/io/*.f90
@@ -214,7 +215,7 @@ target_link_libraries(dust dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
 add_dependencies(dust_pre dustlib)
-target_link_libraries(dust_pre  dustlib ${linkedlibs} )
+target_link_libraries(dust_pre  dustlib ${linkedlibs} stdc++)
 
 add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
 add_dependencies(dust_post dustlib)

@@ -451,9 +451,9 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
   
   do ie = 1, n_elems
-    elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
-    elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
-    elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
+    elem_cen((ie-1)*3 + 1) = real(elems(ie)%p%cen(1), kind=4)
+    elem_cen((ie-1)*3 + 2) = real(elems(ie)%p%cen(2), kind=4)
+    elem_cen((ie-1)*3 + 3) = real(elems(ie)%p%cen(3), kind=4)
   end do
   
   !> 1.3) Compute the vortex particle induced velocity with GPU
@@ -467,17 +467,16 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     ! Add end-vortex contributions:
     vel = 0.0_wp
     pos = elems(ie)%p%cen
-    do ie_i=1,size(wake%end_vorts)
+    do ie_i=1, size(wake%end_vorts)
       call wake%end_vorts(ie_i)%compute_vel(pos,  v)
       vel = vel+ v*one_4pi
     enddo
-      
     ! Update induced velocity
     elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
     elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
     elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
   end do
-    
+  
   !> 1.5) Deallocate the arrays
   deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
   

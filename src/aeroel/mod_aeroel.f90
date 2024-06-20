@@ -51,10 +51,10 @@
 
 module mod_aeroel
 
-use mod_linsys_vars, only: t_linsys
-
 use mod_param, only: &
   wp
+
+use mod_linsys_vars, only: t_linsys
 
 implicit none
 

@@ -94,28 +94,17 @@ use mod_aeroel, only: &
   c_elem, c_vort_elem,  &
   t_elem_p, t_vort_elem_p 
 
-use iso_c_binding, only: c_double, c_int, c_float
+use iso_c_binding, only: & 
+  c_double, c_int, c_float 
+
+use mod_cudainterface, only: &
+  cuda_update_vel 
 
 implicit none
 
 public  :: post_flowfield
 
-private :: compute_fields_CPU, compute_fields_GPU 
-
-interface
-  subroutine cuda_flowfield_part(n_prt, n_box, max_prt, id_part, &
-                                cen, box_pos, &
-                                dir, mag, rVortex,& 
-                                result_vel) & 
-                                bind(C, name="cuda_flowfield_part")
-    use iso_c_binding
-    integer(c_int), value                               :: n_prt, n_box, max_prt
-    integer(c_int), dimension(*), intent(in)            :: id_part
-    real(c_float),  dimension(*), intent(in)            :: cen, box_pos
-    real(c_float),  dimension(*), intent(in)            :: dir, mag, rVortex 
-    real(c_float),  dimension(n_box*3),    intent(out)  :: result_vel
-  end subroutine cuda_flowfield_part
-end interface
+private
 
 character(len=*), parameter :: this_mod_name = 'mod_post_flowfield_test'
 character(len=max_char_len) :: msg
@@ -530,10 +519,10 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
   end do
 
   !> Call the GPU function
-  call cuda_flowfield_part(n_prt, n_box, max_prt, id_part, &
-                          cen, box_pos,                    & 
-                          dir, mag, rVortex,               &  
-                          result_vel) 
+  call cuda_update_vel(n_prt, n_box, max_prt, id_part, &
+                      cen, box_pos,                    & 
+                      dir, mag, rVortex,               &  
+                      result_vel) 
 
   !> Fill the vars array
   do iz = 1, size(zbox)  ! z-coord
