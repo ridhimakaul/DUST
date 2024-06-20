@@ -1,9 +1,6 @@
 #ifndef CUDA_MATH_CUH
 #define CUDA_MATH_CUH
 
-#include <cuda_runtime.h>
-#include <math.h> 
-
 // Constant declaration
 extern __device__ __constant__ float const_one_4pi;
 extern __device__ __constant__ float const_105_8pi;

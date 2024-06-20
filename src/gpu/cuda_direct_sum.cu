@@ -4,13 +4,6 @@
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh"  
 
-extern "C" {
-    void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
-                    float cen[], float dir[], float mag[], float rVortex[], float vol[],
-                    bool use_vs, bool use_divfilt, bool use_vd, float two_nu_inf,
-                    float *result_vel, float *result_rotu, float *result_stretch, float *result_diff);
-}
-
 __device__ __constant__  bool d_use_vs;  
 __device__ __constant__  bool d_use_divfilt;  
 __device__ __constant__  bool d_use_vd;

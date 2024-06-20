@@ -4,6 +4,7 @@
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh"
+#include "cuda_interface.cuh" 
 
 extern __device__ __constant__ float d_two_nu_inf;
 extern __device__ __constant__ bool d_use_vs;

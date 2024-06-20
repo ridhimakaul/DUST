@@ -3,14 +3,7 @@
 #include <math.h>
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh" 
-
-extern "C" 
-{
-    void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
-                        float cen[], float elem_cen[],
-                        float dir[], float mag[], float rVortex[],
-                        float *result_vel);
-}
+#include "cuda_interface.cuh" 
 
 void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
                     float cen[], float elem_cen[],

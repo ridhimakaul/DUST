@@ -5,14 +5,6 @@
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh"
 
-extern "C"
-{
-    void cuda_flowfield_part(int n_prt, int n_box, int max_prt, int id_part[],
-                            float cen_part[], float box_pos[],
-                            float dir[], float mag[], float rVortex[], 
-                            float *result_vel);
-}
-
 
 void cuda_flowfield_part(int n_prt, int n_box, int max_prt, int id_part[],
                         float cen_part[], float cen_box[],

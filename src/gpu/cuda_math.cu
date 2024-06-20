@@ -1,4 +1,6 @@
-// Include file for math functions 
+// Include file for math functions
+#include <cuda.h> 
+#include <math.h>
 #include "cuda_math.cuh"
 
 __device__ __constant__ float const_one_4pi = 1.0f / (4.0f * M_PI);

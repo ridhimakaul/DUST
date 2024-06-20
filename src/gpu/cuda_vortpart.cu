@@ -3,6 +3,7 @@
 #include <math.h>
 #include "cuda_math.cuh" 
 #include "cuda_vortpart.cuh"
+#include "cuda_interface.cuh"
 
 //__device__ __constant__ float d_two_nu_inf;
 //__device__ __constant__ bool d_use_vs;

@@ -10,9 +10,12 @@ SRC = cuda_math.cu cuda_vortpart.cu cuda_apply_multipole.cu cuda_direct_sum.cu c
 # Object files
 OBJ = $(SRC:.cu=.o)
 
-all: $(OBJ)
+all: cuda_interface.cuh $(OBJ)
 
 # Rule to compile the CUDA source files into object files
 %.o: %.cu
 	$(NVCC) $(NVCCFLAGS) -o $@ $<
 
+# Rule to clean the object files
+clean:
+	rm -f $(OBJ) 
