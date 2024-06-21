@@ -5,11 +5,6 @@
 #include "cuda_vortpart.cuh"
 #include "cuda_interface.cuh"
 
-//__device__ __constant__ float d_two_nu_inf;
-//__device__ __constant__ bool d_use_vs;
-//__device__ __constant__ bool d_use_divfilt;
-//__device__ __constant__ bool d_use_vd;
-
 __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
                                     float *dir_p, float *dir_q,
                                     float *mag_p, float *mag_q,
@@ -27,6 +22,8 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
     float vecprod_1[3] = {0.0f, 0.0f, 0.0f};
     float vecprod_2[3] = {0.0f, 0.0f, 0.0f};
     float dot_prod[1] = {0.0f};
+    float c = 0.0f;
+    float d = 0.0f;
     float eta = 0.0f;
 
     // Compute the distance between the two particles (vector)
@@ -38,11 +35,17 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
     float distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
     float r_squared = distn * distn;
     float r_vort_squared = rVortex_q[0] * rVortex_q[0];
-    float distn_r = sqrtf(r_squared + r_vort_squared);
+    float distn_r = sqrtf(r_squared + r_vort_squared); 
 
+#if   DUST_KERNEL==1
+    // Rosenhead Kernel
+    c = -1.0f / powf(distn_r, 3.0f);
+    d = 3.0f  / powf(distn_r, 5.0f); 
+#elif DUST_KERNEL==2
     // HOA Kernel
-    float c =       -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
-    float d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
+    c = -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
+    d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
+#endif
 
     // update velocity
     cross(dist, dir_q, cross_v);
@@ -73,7 +76,13 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
     // update diffusion
     if (use_vd)
     {
+#if   DUST_KERNEL==1
+        // Low order algebraic 
+        eta = const_15_4pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 3.5f)); 
+#elif DUST_KERNEL==2
+        // High order algebraic
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
+#endif 
         eta = eta / powf(rVortex_q[0], 3);
         df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta)*two_nu_inf;
         df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta)*two_nu_inf;
@@ -152,5 +161,4 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
             vels[iel * 3 + 2] += v[2]; 
         }
     }
-
 }

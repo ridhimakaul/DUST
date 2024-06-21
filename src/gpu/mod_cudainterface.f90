@@ -73,5 +73,7 @@ interface
   end subroutine cuda_apply_multipole
 end interface 
 
+contains 
+
 
 end module mod_cudainterface 

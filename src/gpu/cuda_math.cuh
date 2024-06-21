@@ -3,6 +3,7 @@
 
 // Constant declaration
 extern __device__ __constant__ float const_one_4pi;
+extern __device__ __constant__ float const_15_4pi;
 extern __device__ __constant__ float const_105_8pi;
 
 // Math functions declaration 

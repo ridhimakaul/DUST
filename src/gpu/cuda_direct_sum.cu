@@ -91,7 +91,7 @@ __global__ void cuda_update_particle(int n_prt, int *id_part,
             diff[p_idx_vec + 2] += df[2];
         }
     }
-}
+} 
 
 void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
                     float cen[], float dir[], float mag[], float rVortex[], float vol[],

@@ -123,7 +123,8 @@ __global__ void ker_apply_multipole(
             float vol_q[1] = {vol[q_idx]};
             // get particle Rvortex
             float rVortex_q[1] = {rVortex[q_idx]};
-
+            
+            
             compute_all_vortpart(cen_p, cen_q, dir_p, dir_q, mag_p, mag_q, alpha_p, alpha_q,
                                     vol_p, vol_q, rVortex_p, rVortex_q,
                                     d_use_vs, d_use_divfilt, d_use_vd, d_two_nu_inf,

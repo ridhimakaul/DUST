@@ -80,10 +80,12 @@ if(USE_OpenMP)
   find_package(OpenMP REQUIRED)
 endif(USE_OpenMP)
 
-find_package(CUDA REQUIRED)
+find_package(CUDA REQUIRED) 
 if (CUDA_FOUND)
-#    # Add CUDA flags to the compilation
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
+  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
+  set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
+  set(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
+  set(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link --ptxas-options=-v --device-debug -lineinfo")
 endif()
 
 find_package(OpenMP)
@@ -206,7 +208,6 @@ add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>)
 include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
 set(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
 
-set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link) 
 # cuda compile and link 
 file(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
 
