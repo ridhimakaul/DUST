@@ -1,8 +1,15 @@
 #Specify minimum version of Cmake
 cmake_minimum_required(VERSION 2.6...3.21)
-#enable_language (Fortran)
+
 #Project name
-project(Dust LANGUAGES Fortran CUDA CXX C) 
+OPTION(USE_GPU "Use GPU for acceleration" OFF) 
+if (USE_GPU) 
+  project(Dust LANGUAGES Fortran CUDA CXX C)
+else() 
+  project(Dust)   
+  enable_language (Fortran) 
+endif() 
+
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 #BUG in CMake 3.7.x a policy error in find OpenMP raises unwanted warings
@@ -43,7 +50,7 @@ ELSE()
   MESSAGE(ERROR "Unknown choice for WITH_PRECICE")
 ENDIF()
 
-SET(KERNEL "ROSENHEAD" CACHE STRING "Kernel to be used for the FMM")
+SET(KERNEL "ROSENHEAD" CACHE STRING "Kernel to be used for the FMM") #Switch default to HOA? 
 SET_PROPERTY(CACHE KERNEL PROPERTY STRINGS "ROSENHEAD" "HOA")
 IF(KERNEL STREQUAL "ROSENHEAD")
   ADD_DEFINITIONS(-DDUST_KERNEL=1)
@@ -58,34 +65,36 @@ OPTION (USE_OpenMP "Use OpenMP to enamble <omp.h>" ON)
 
 # Find OpenMP
 if(APPLE AND USE_OpenMP)
-    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-        set(OpenMP_C "${CMAKE_C_COMPILER}")
-        set(OpenMP_C_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
-        set(OpenMP_C_LIB_NAMES "libomp" "libgomp" "libiomp5")
-        set(OpenMP_libomp_LIBRARY ${OpenMP_C_LIB_NAMES})
-        set(OpenMP_libgomp_LIBRARY ${OpenMP_C_LIB_NAMES})
-        set(OpenMP_libiomp5_LIBRARY ${OpenMP_C_LIB_NAMES})
-    endif()
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      set(OpenMP_CXX "${CMAKE_CXX_COMPILER}")
-      set(OpenMP_CXX_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
-      set(OpenMP_CXX_LIB_NAMES "libomp" "libgomp" "libiomp5")
-      set(OpenMP_libomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-      set(OpenMP_libgomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-      set(OpenMP_libiomp5_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-    endif()
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set(OpenMP_C "${CMAKE_C_COMPILER}")
+    set(OpenMP_C_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
+    set(OpenMP_C_LIB_NAMES "libomp" "libgomp" "libiomp5")
+    set(OpenMP_libomp_LIBRARY ${OpenMP_C_LIB_NAMES})
+    set(OpenMP_libgomp_LIBRARY ${OpenMP_C_LIB_NAMES})
+    set(OpenMP_libiomp5_LIBRARY ${OpenMP_C_LIB_NAMES})
+  endif()
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(OpenMP_CXX "${CMAKE_CXX_COMPILER}")
+    set(OpenMP_CXX_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
+    set(OpenMP_CXX_LIB_NAMES "libomp" "libgomp" "libiomp5")
+    set(OpenMP_libomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+    set(OpenMP_libgomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+    set(OpenMP_libiomp5_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+  endif()
 endif()
 
 if(USE_OpenMP)
   find_package(OpenMP REQUIRED)
 endif(USE_OpenMP)
 
-find_package(CUDA REQUIRED) 
-if (CUDA_FOUND)
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
-  set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
-  set(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
-  set(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link --ptxas-options=-v --device-debug -lineinfo")
+if (USE_GPU) 
+  find_package(CUDA REQUIRED) 
+  if (CUDA_FOUND)
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
+    set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
+    set(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
+    set(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link --ptxas-options=-v --device-debug -lineinfo")
+  endif()
 endif()
 
 find_package(OpenMP)
@@ -122,10 +131,8 @@ ENDIF()
 #> Lapack -------------------------------------------------------
 OPTION(DUST_MKL "Use MKL libraries instead of BLAS/LAPACK" OFF)
 IF (DUST_MKL)
-#  SET(BLA_VENDOR "Intel") #search only for intel libraries
-  find_package(MKL REQUIRED)
+  find_package(MKL REQUIRED) 
   LIST(APPEND incldirs ${MKL_INCLUDE_DIRS}) 
-  #LIST(APPEND linkedlibs ${MKL_LIBRARIES} pthread dl)
   LIST(APPEND linkedlibs "-Wl,--start-group" ${MKL_LIBRARIES} "-Wl,--end-group" pthread dl)
   IF(CMAKE_Fortran_COMPILER_ID MATCHES "Intel") 
     set(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS_RELEASE} -mkl")
@@ -133,7 +140,6 @@ IF (DUST_MKL)
     set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS_DEBUG} -mkl")
   ENDIF() 
 ELSE()
-#  SET(BLA_VENDOR "OpenBLAS")
   find_package(LAPACK REQUIRED)
   LIST(APPEND linkedlibs ${LAPACK_LIBRARIES})
 ENDIF()
@@ -187,69 +193,103 @@ execute_process(COMMAND
 #add files
 file(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/general/*.f90
-                          ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90 
                           ${PROJECT_SOURCE_DIR}/src/aeroel/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/linsys/*.f90
                           ${PROJECT_SOURCE_DIR}/src/io/*.f90
                           ${PROJECT_SOURCE_DIR}/src/post/*.f90
                           ${PROJECT_SOURCE_DIR}/src/options/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/viscosity/*.f90
-                          ${PROJECT_SOURCE_DIR}/src/fmm/*.f90)
-IF (WITH_PRECICE STREQUAL "YES")
+                          ${PROJECT_SOURCE_DIR}/src/fmm/*.f90) 
+
+IF (WITH_PRECICE STREQUAL "YES") # add precice files 
   file(GLOB sources_precice ${PROJECT_SOURCE_DIR}/src/precice/*.f90)
   list(APPEND F90_SRC ${sources_precice} )
 ENDIF()
+if (USE_GPU)  # add interface with NVCC 
+  file(GLOB source_cuda  ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90) 
+  list(APPEND F90_SRC ${source_cuda} ) 
+endif()
 
 #create a library DUST
 add_library(dustlibF90 OBJECT ${F90_SRC})
 add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>) 
 
-# CUDA (TODO ADD IF)
-include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
-set(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
-
-# cuda compile and link 
-file(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
-
-add_library(cuda_objects OBJECT ${CUDA_SRC})
-set_target_properties(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
-add_library(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
-set_target_properties(cuda_functions PROPERTIES CUDA_STANDARD 14)
+# CUDA 
+if (USE_GPU)
+  include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
+  set(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
+  # add cuda files  
+  file(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
+  add_library(cuda_objects OBJECT ${CUDA_SRC}) 
+  # create cuda library 
+  set_target_properties(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
+  add_library(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
+  set_target_properties(cuda_functions PROPERTIES CUDA_STANDARD 14)
+endif() 
 
 
 #add executables to be compiled
+if (USE_GPU) 
+  #dust
+  add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
+  add_dependencies(dust dustlib cuda_functions)
+  target_link_libraries(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
+  target_include_directories(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-#dust
-add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
-add_dependencies(dust dustlib cuda_functions)
-target_link_libraries(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
-target_include_directories(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  #dust_pre
+  add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
+  add_dependencies(dust_pre dustlib cuda_functions)
+  target_link_libraries(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  target_include_directories(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-#dust_pre
-add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
-add_dependencies(dust_pre dustlib cuda_functions)
-target_link_libraries(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-target_include_directories(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  #dust_post 
+  add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
+  add_dependencies(dust_post dustlib cuda_functions)
+  target_link_libraries(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  target_include_directories(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-#dust_post 
-add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
-add_dependencies(dust_post dustlib cuda_functions)
-target_link_libraries(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-target_include_directories(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  #dust_test 
+  add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
+  add_dependencies(dust_test dustlib cuda_functions)
+  target_link_libraries(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  target_include_directories(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-#dust_test 
-add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
-add_dependencies(dust_test dustlib cuda_functions)
-target_link_libraries(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-target_include_directories(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  #dust_post_test 
+  add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
+  add_dependencies(dust_post_test dustlib cuda_functions)
+  target_link_libraries(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  target_include_directories(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-#dust_post_test 
-add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
-add_dependencies(dust_post_test dustlib cuda_functions)
-target_link_libraries(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-target_include_directories(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+else() 
 
-# only for testing pipline! 
+  # dust 
+  add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
+  add_dependencies(dust dustlib)
+  target_link_libraries(dust dustlib ${linkedlibs})
+
+  #dust_pre
+  add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
+  add_dependencies(dust_pre dustlib)
+  target_link_libraries(dust_pre  dustlib ${linkedlibs})
+
+  #dust_post
+  add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
+  add_dependencies(dust_post dustlib)
+  target_link_libraries(dust_post  dustlib ${linkedlibs})
+
+  #dust_test
+  add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
+  add_dependencies(dust_test dustlib)
+  target_link_libraries(dust_test dustlib ${linkedlibs})
+
+  #dust_post_test
+  add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
+  add_dependencies(dust_post_test dustlib)
+  target_link_libraries(dust_post_test dustlib ${linkedlibs})
+
+endif()
+
+# copy the binary to the usr/local/bin folder
 install(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)
 
 
