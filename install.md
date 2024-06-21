@@ -1,30 +1,35 @@
 # Binary packages
+
 Pre-compiled binary packages are available for Ubuntu 20.04 (focal) and 22.04 (jammy). They include only the standalone DUST version, without the preCICE-MBDyn coupling.
 
 For Ubuntu, you can download and install DUST as follows:
+
 - Download the related package from the [release page](https://public.gitlab.polimi.it/DAER/dust/-/releases)
 - Move to the directory where you download the package and run
+
   ```bash
     sudo apt install ./dust_0.7.2b-1_amd64_focal.deb
   ```
+
 Change `focal` to `jammy` in the line above according to your version.
+
 # Build DUST from source
+
 If you need the coupled preCICE-MBDyn version of DUST, or if you wish to develop the software, you have to build it from source.
-## Requirements:
+
+## Requirements
 
 To build DUST are required:
 
 - a Fortran compiler
-- CMake 
+- CMake
 - a Lapack/BLAS implementation
 - an HDF5 library
 <br/>supported and tested versions: <ins>1.10</ins> , <ins> 1.12</ins><br/>
 - a CGNS library
 <br/>supported and tested versions: <ins>3.4.0</ins> , <ins>4.3.0</ins><br/>
 
-
-
-A Fortran compiler, CMake and a Lapack implementation can be found pre-packed 
+A Fortran compiler, CMake and a Lapack implementation can be found pre-packed
 in most Linux distributions.
 
 ## Ubuntu 20.04 or above
@@ -35,6 +40,7 @@ in most Linux distributions.
   ```bash
   sudo apt install gcc g++ gfortran
   ```
+
 </details>
 
 <details>
@@ -60,24 +66,28 @@ in most Linux distributions.
   ```bash
   cmake -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE -DWITH_PRECICE=$WITH_PRECICE ../
   ```
+
   where:
   - **$CMAKE_BUILD_TYPE** can be **Release** or **Debug**
   - **$WITH_PRECICE** can be **YES** or **NO**
 
-  For example: 
+  For example:
 
   ```bash
   cmake -DCMAKE_BUILD_TYPE=Release -DWITH_PRECICE=NO ../
   ```
 
 - If you want to compile with intel MKL libraries first (optional):
+
   ```bash
   source /opt/intel/oneapi/setvars.sh
   ```
-  then: 
+
+  then:
+
   ```bash
   cmake -DDUST_MKL=YES ../ 
-  ``` 
+  ```
   
 - **Build DUST**:
 
@@ -90,6 +100,7 @@ in most Linux distributions.
   ```bash
   sudo make install
   ```
+
   The default install folder should be /usr/local/bin
 
   Other install folders can be set by setting
@@ -99,18 +110,50 @@ in most Linux distributions.
   ```
 
 </details>
-## CUDA 
-  ```bash 
-  nvcc -c -O3 -Xcompiler -fPIC -use_fast_math UpdateWake.cu -o UpdateWake.o
+
+## CUDA Acceleration
+
+<details>
+  <summary markdown="span"><b>Compilers</b></summary>
+
+- Download the latest CUDA toolkit from NVIDIA website:
+  <https://developer.nvidia.com/cuda-downloads?target_os=Linux&target_arch=x86_64>
+  
+  At the end export the folliwing path in your ~/.bashrc file:
+
+  ```bash
+  export PATH='/opt/nvidia/hpc_sdk/Linux_x86_64/24.1/compilers/bin':$PATH
   ```
 
-  ```bash 
-  nvcc -shared -Xcompiler -fPIC -o libUpdateWake.so UpdateWake.o -lcudart
-  ```
-  
+- Link the cudart library in the /usr/lib folder:
+
   ```bash
   sudo ln -sf /usr/local/cuda/lib64/libcudart.so /usr/lib/libcudart.so
-  ``` 
+  ```
+
+</details>
+
+<details>
+  <summary markdown="span"><b>Configuration</b></summary>
+
+- **Configure** cmake with the additional option USE_GPU:
+
+  ```bash
+  cmake -DUSE_GPU=ON ../
+  ```
+
+</details>
+
+<details>
+  <summary markdown="span"><b>Installation</b></summary>
+
+- Install DUST (with root privileges if needed):
+
+  ```bash
+  sudo make install  
+  ```
+
+</details>
 
 ## Apple Silicon
 
@@ -147,11 +190,13 @@ Then export llvm libraries:
   ```bash
   mkdir build && cd build
   ```
+
 - CGNS folder is located in /opt/homebrew, therefore the cmake command will be:
 
   ```bash
   cmake -DCMAKE_BUILD_TYPE=Release -DWITH_PRECICE=NO -DCGNS_LIB=/opt/homebrew/lib -DCGNS_INC=/opt/homebrew/include ../
   ```
+
 - Build DUST:
 
   ```bash
@@ -163,6 +208,7 @@ Then export llvm libraries:
   ```bash
   sudo make install
   ```
+
 </details>
 
 ## Coupling with preCICE-MBDyn
@@ -178,6 +224,7 @@ The adapters are located in the *utils/adapter* folder. To add to the system pat
   <summary markdown="span">preCICE</summary>
 
 #### preCICE
+
 For some systems, preCICE is available in form of a pre-build package or a package recipe.
 Visit:
 
@@ -186,7 +233,7 @@ Visit:
 After installing the library, you need to get the python binding for preCICE with:
 
   ```bash
-  $ pip install pyprecice
+  pip install pyprecice
   ```
 
 </details>
@@ -195,11 +242,13 @@ After installing the library, you need to get the python binding for preCICE wit
   <summary markdown="span">MBDyn</summary>
 
 #### MBDyn
-Visit <https://www.mbdyn.org/Installation.html>. 
+
+Visit <https://www.mbdyn.org/Installation.html>.
 
 MBDyn must be compiled on branch **develop**. During the configuration phase enable the following options:
+
  ```bash
   ./configure --enable-netcdf --with-lapack --enable-python
   ```
-</details>
 
+</details>

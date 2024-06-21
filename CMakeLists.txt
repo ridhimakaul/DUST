@@ -1,26 +1,26 @@
 #Specify minimum version of Cmake
-cmake_minimum_required(VERSION 2.6...3.21)
+CMAKE_MINIMUM_REQUIRED(VERSION 2.6...3.21)
 
 #Project name
 OPTION(USE_GPU "Use GPU for acceleration" OFF) 
-if (USE_GPU) 
-  project(Dust LANGUAGES Fortran CUDA CXX C)
-else() 
-  project(Dust)   
-  enable_language (Fortran) 
-endif() 
+IF (USE_GPU) 
+  PROJECT(Dust LANGUAGES Fortran CUDA CXX C)
+ELSE() 
+  PROJECT(Dust)   
+  ENABLE_LANGUAGE(Fortran) 
+ENDIF() 
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 #BUG in CMake 3.7.x a policy error in find OpenMP raises unwanted warings
-if(POLICY CMP0012)
-  cmake_policy(SET CMP0012 NEW)
-endif()
+IF(POLICY CMP0012)
+  CMAKE_POLICY(SET CMP0012 NEW)
+ENDIF()
 
 #CMake 3.15.2 raises blocking warnings unless setting:
-if(POLICY CMP0074)
-  cmake_policy(SET CMP0074 NEW)
-endif()
+IF(POLICY CMP0074)
+  CMAKE_POLICY(SET CMP0074 NEW)
+ENDIF()
 
 #Set folders
 SET(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
@@ -40,7 +40,7 @@ ELSE()
   MESSAGE(ERROR "Unknown computational precision")
 ENDIF()
 
-SET(WITH_PRECICE "NO" CACHE STRING "Compile with PreCICE")
+set(WITH_PRECICE "NO" CACHE STRING "Compile with PreCICE")
 SET_PROPERTY(CACHE WITH_PRECICE PROPERTY STRINGS "NO" "YES")
 IF(WITH_PRECICE STREQUAL "YES")
   ADD_DEFINITIONS(-DUSE_PRECICE)
@@ -61,47 +61,37 @@ ELSE()
 ENDIF()
 
 # =========== COMPILER ========================
-OPTION (USE_OpenMP "Use OpenMP to enamble <omp.h>" ON)
+OPTION(USE_OpenMP "Use OpenMP to enamble <omp.h>" ON)
 
-# Find OpenMP
-if(APPLE AND USE_OpenMP)
-  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-    set(OpenMP_C "${CMAKE_C_COMPILER}")
-    set(OpenMP_C_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
-    set(OpenMP_C_LIB_NAMES "libomp" "libgomp" "libiomp5")
-    set(OpenMP_libomp_LIBRARY ${OpenMP_C_LIB_NAMES})
-    set(OpenMP_libgomp_LIBRARY ${OpenMP_C_LIB_NAMES})
-    set(OpenMP_libiomp5_LIBRARY ${OpenMP_C_LIB_NAMES})
-  endif()
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(OpenMP_CXX "${CMAKE_CXX_COMPILER}")
-    set(OpenMP_CXX_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
-    set(OpenMP_CXX_LIB_NAMES "libomp" "libgomp" "libiomp5")
-    set(OpenMP_libomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-    set(OpenMP_libgomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-    set(OpenMP_libiomp5_LIBRARY ${OpenMP_CXX_LIB_NAMES})
-  endif()
-endif()
+# Apple silicon 
+IF(APPLE AND USE_OpenMP)
+  IF(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    SET(OpenMP_C "${CMAKE_C_COMPILER}")
+    SET(OpenMP_C_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
+    SET(OpenMP_C_LIB_NAMES "libomp" "libgomp" "libiomp5")
+    SET(OpenMP_libomp_LIBRARY ${OpenMP_C_LIB_NAMES})
+    SET(OpenMP_libgomp_LIBRARY ${OpenMP_C_LIB_NAMES})
+    SET(OpenMP_libiomp5_LIBRARY ${OpenMP_C_LIB_NAMES})
+  ENDIF()
+  IF(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    SET(OpenMP_CXX "${CMAKE_CXX_COMPILER}")
+    SET(OpenMP_CXX_FLAGS "-fopenmp=libomp -Wno-unused-command-line-argument")
+    SET(OpenMP_CXX_LIB_NAMES "libomp" "libgomp" "libiomp5")
+    SET(OpenMP_libomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+    SET(OpenMP_libgomp_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+    SET(OpenMP_libiomp5_LIBRARY ${OpenMP_CXX_LIB_NAMES})
+  ENDIF()
+ENDIF()
 
-if(USE_OpenMP)
-  find_package(OpenMP REQUIRED)
-endif(USE_OpenMP)
+IF(USE_OpenMP)
+  FIND_PACKAGE(OpenMP REQUIRED)
+ENDIF(USE_OpenMP)
 
-if (USE_GPU) 
-  find_package(CUDA REQUIRED) 
-  if (CUDA_FOUND)
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
-    set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
-    set(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
-    set(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link --ptxas-options=-v --device-debug -lineinfo")
-  endif()
-endif()
-
-find_package(OpenMP)
-if (OPENMP_FOUND)
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${OpenMP_Fortran_FLAGS}")
-  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
-endif()
+FIND_PACKAGE(OpenMP)
+IF (OPENMP_FOUND)
+  SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${OpenMP_Fortran_FLAGS}")
+  SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
+ENDIF()
 
 IF (NOT CMAKE_BUILD_TYPE)
   SET (CMAKE_BUILD_TYPE Release CACHE STRING
@@ -111,41 +101,55 @@ IF (NOT CMAKE_BUILD_TYPE)
 ENDIF (NOT CMAKE_BUILD_TYPE)
 
 IF (CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -cpp ")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -Wno-unused-function -Wno-character-truncation ")
-  set(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
-  set(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
-  #set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -ggdb -g -O0 -pedantic -Wall -Wconversion -Wconversion-extra -fcheck=all -fcheck=bounds -std=f2008ts -fall-intrinsics -finit-real=snan -ffpe-trap=invalid -finit-integer=-666 -Wintrinsics-std -fbacktrace")
-  set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -ggdb -g -O0 -fopenmp -pedantic -Wall -Wconversion -Wconversion-extra -fcheck=all -fcheck=bounds  -fall-intrinsics -finit-real=snan -ffpe-trap=invalid -finit-integer=-666 -Wintrinsics-std -fbacktrace -Wno-unused-dummy-argument")
+  SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -cpp ")
+  SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -Wno-unused-function -Wno-character-truncation ")
+  SET(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
+  SET(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
+  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -ggdb -g -O0 -fopenmp -pedantic -Wall 
+                                -Wconversion -Wconversion-extra -fcheck=all -fcheck=bounds  
+                                -fall-intrinsics -finit-real=snan -ffpe-trap=invalid -finit-integer=-666 
+                                -Wintrinsics-std -fbacktrace -Wno-unused-dummy-argument")
 ELSEIF(CMAKE_Fortran_COMPILER_ID MATCHES "Intel") 
-  #set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -standard-semantics")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fpp -heap-arrays 10")
-  set(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O2 -g -xHost")
-  set(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS}  -O2 -g -xHost")
-  set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -g -O0 -stand f08 -check all -check noarg_temp_created -warn all -fpe0 -traceback -ftrapuv -fp-stack-check -assume norealloc_lhs")
+  SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fpp -heap-arrays 10")
+  SET(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O2 -g -xHost")
+  SET(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS}  -O2 -g -xHost")
+  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -g -O0 -stand f08 -check all 
+                                -check noarg_temp_created -warn all -fpe0 -traceback -ftrapuv 
+                                -fp-stack-check -assume norealloc_lhs")
 ELSE()
-  message(ERROR "Unknown compiler")
+  MESSAGE(ERROR "Unknown compiler")
 ENDIF()
 
+# CUDA NVCC Compiler 
+IF (USE_GPU) 
+  FIND_PACKAGE(CUDA REQUIRED) 
+  IF (CUDA_FOUND)
+    SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
+    SET(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
+    SET(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
+    SET(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link 
+                                                                  --ptxas-options=-v --device-debug -lineinfo")
+  ENDIF()
+ENDIF()
 
 #> Lapack -------------------------------------------------------
 OPTION(DUST_MKL "Use MKL libraries instead of BLAS/LAPACK" OFF)
 IF (DUST_MKL)
-  find_package(MKL REQUIRED) 
+  FIND_PACKAGE(MKL REQUIRED) 
   LIST(APPEND incldirs ${MKL_INCLUDE_DIRS}) 
   LIST(APPEND linkedlibs "-Wl,--start-group" ${MKL_LIBRARIES} "-Wl,--end-group" pthread dl)
   IF(CMAKE_Fortran_COMPILER_ID MATCHES "Intel") 
-    set(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS_RELEASE} -mkl")
-    set(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS_PROFILE} -mkl")
-    set(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS_DEBUG} -mkl")
+    SET(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS_RELEASE} -mkl")
+    SET(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS_PROFILE} -mkl")
+    SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS_DEBUG} -mkl")
   ENDIF() 
 ELSE()
-  find_package(LAPACK REQUIRED)
+  FIND_PACKAGE(LAPACK REQUIRED)
   LIST(APPEND linkedlibs ${LAPACK_LIBRARIES})
 ENDIF()
 
 #> HDF5 ---------------------------------------------------------
-find_package(HDF5 REQUIRED COMPONENTS C Fortran)
+FIND_PACKAGE(HDF5 REQUIRED COMPONENTS C Fortran)
 LIST(APPEND linkedlibs ${HDF5_LIBRARIES})
 
 #> CGNS ---------------------------------------------------------
@@ -162,25 +166,25 @@ IF(WITH_PRECICE STREQUAL "YES")
 ENDIF()
 
 #set the includes
-include_directories(${incldirs} ${PRECICE_INC} ${CGNS_INC} ${HDF5_INCLUDE_DIRS})
+INCLUDE_DIRECTORIES(${incldirs} ${PRECICE_INC} ${CGNS_INC} ${HDF5_INCLUDE_DIRS})
 
 #set the link path
-link_directories(${PRECICE_LIB} ${CGNS_LIB} ${HDF5_LIBRARY_DIRS})
+LINK_DIRECTORIES(${PRECICE_LIB} ${CGNS_LIB} ${HDF5_LIBRARY_DIRS})
 
 #Generate the version
-execute_process(COMMAND
+EXECUTE_PROCESS(COMMAND
   git describe --match=NeVeRmAtCh --always --abbrev=40 --dirty
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   OUTPUT_VARIABLE GIT_SHA1
   ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-execute_process(COMMAND
+EXECUTE_PROCESS(COMMAND
   git describe
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   OUTPUT_VARIABLE GIT_VERS
   ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-execute_process(COMMAND
+EXECUTE_PROCESS(COMMAND
   git symbolic-ref -q --short HEAD
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   OUTPUT_VARIABLE GIT_BRAN
@@ -191,7 +195,7 @@ execute_process(COMMAND
 
 
 #add files
-file(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
+FILE(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/general/*.f90
                           ${PROJECT_SOURCE_DIR}/src/aeroel/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/linsys/*.f90
@@ -202,94 +206,96 @@ file(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90
                           ${PROJECT_SOURCE_DIR}/src/fmm/*.f90) 
 
 IF (WITH_PRECICE STREQUAL "YES") # add precice files 
-  file(GLOB sources_precice ${PROJECT_SOURCE_DIR}/src/precice/*.f90)
-  list(APPEND F90_SRC ${sources_precice} )
-ENDIF()
-if (USE_GPU)  # add interface with NVCC 
-  file(GLOB source_cuda  ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90) 
-  list(APPEND F90_SRC ${source_cuda} ) 
+  FILE(GLOB F90_SRC_PRECICE ${PROJECT_SOURCE_DIR}/src/precice/*.f90)
+  LIST(APPEND F90_SRC ${F90_SRC_PRECICE})
 endif()
 
+IF (USE_GPU)  # add interface with NVCC 
+  FILE(GLOB F90_SRC_CUDA  ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90) 
+  LIST(APPEND F90_SRC ${F90_SRC_CUDA}) 
+ENDIF()
+
 #create a library DUST
-add_library(dustlibF90 OBJECT ${F90_SRC})
-add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>) 
+ADD_LIBRARY(dustlibF90 OBJECT ${F90_SRC})
+ADD_LIBRARY(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>) 
 
 # CUDA 
-if (USE_GPU)
-  include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
-  set(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
+IF (USE_GPU)
+  INCLUDE_DIRECTORIES(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
+  SET(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
   # add cuda files  
-  file(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
-  add_library(cuda_objects OBJECT ${CUDA_SRC}) 
+  FILE(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
+  ADD_LIBRARY(cuda_objects OBJECT ${CUDA_SRC}) 
   # create cuda library 
-  set_target_properties(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
-  add_library(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
-  set_target_properties(cuda_functions PROPERTIES CUDA_STANDARD 14)
-endif() 
+  SET_TARGET_PROPERTIES(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
+  ADD_LIBRARY(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
+  SET_TARGET_PROPERTIES(cuda_functions PROPERTIES CUDA_STANDARD 14)
+ENDIF() 
 
 
 #add executables to be compiled
-if (USE_GPU) 
+IF (USE_GPU) 
+
   #dust
-  add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
-  add_dependencies(dust dustlib cuda_functions)
-  target_link_libraries(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
-  target_include_directories(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  ADD_EXECUTABLE(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
+  ADD_DEPENDENCIES(dust dustlib cuda_functions)
+  TARGET_LINK_LIBRARIES(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
+  TARGET_INCLUDE_DIRECTORIES(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
   #dust_pre
-  add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
-  add_dependencies(dust_pre dustlib cuda_functions)
-  target_link_libraries(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-  target_include_directories(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  ADD_EXECUTABLE(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
+  ADD_DEPENDENCIES(dust_pre dustlib cuda_functions)
+  TARGET_LINK_LIBRARIES(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  TARGET_INCLUDE_DIRECTORIES(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
   #dust_post 
-  add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
-  add_dependencies(dust_post dustlib cuda_functions)
-  target_link_libraries(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-  target_include_directories(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  ADD_EXECUTABLE(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
+  ADD_DEPENDENCIES(dust_post dustlib cuda_functions)
+  TARGET_LINK_LIBRARIES(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  TARGET_INCLUDE_DIRECTORIES(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
   #dust_test 
-  add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
-  add_dependencies(dust_test dustlib cuda_functions)
-  target_link_libraries(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-  target_include_directories(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  ADD_EXECUTABLE(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
+  ADD_DEPENDENCIES(dust_test dustlib cuda_functions)
+  TARGET_LINK_LIBRARIES(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  TARGET_INCLUDE_DIRECTORIES(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
   #dust_post_test 
-  add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
-  add_dependencies(dust_post_test dustlib cuda_functions)
-  target_link_libraries(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-  target_include_directories(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  ADD_EXECUTABLE(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
+  ADD_DEPENDENCIES(dust_post_test dustlib cuda_functions)
+  TARGET_LINK_LIBRARIES(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  TARGET_INCLUDE_DIRECTORIES(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
-else() 
+ELSE() 
 
   # dust 
-  add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
-  add_dependencies(dust dustlib)
-  target_link_libraries(dust dustlib ${linkedlibs})
+  ADD_EXECUTABLE(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
+  ADD_DEPENDENCIES(dust dustlib)
+  TARGET_LINK_LIBRARIES(dust dustlib ${linkedlibs})
 
   #dust_pre
-  add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
-  add_dependencies(dust_pre dustlib)
-  target_link_libraries(dust_pre  dustlib ${linkedlibs})
+  ADD_EXECUTABLE(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
+  ADD_DEPENDENCIES(dust_pre dustlib)
+  TARGET_LINK_LIBRARIES(dust_pre  dustlib ${linkedlibs})
 
   #dust_post
-  add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
-  add_dependencies(dust_post dustlib)
-  target_link_libraries(dust_post  dustlib ${linkedlibs})
+  ADD_EXECUTABLE(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
+  ADD_DEPENDENCIES(dust_post dustlib)
+  TARGET_LINK_LIBRARIES(dust_post  dustlib ${linkedlibs})
 
   #dust_test
-  add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
-  add_dependencies(dust_test dustlib)
-  target_link_libraries(dust_test dustlib ${linkedlibs})
+  ADD_EXECUTABLE(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
+  ADD_DEPENDENCIES(dust_test dustlib)
+  TARGET_LINK_LIBRARIES(dust_test dustlib ${linkedlibs})
 
   #dust_post_test
-  add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
-  add_dependencies(dust_post_test dustlib)
-  target_link_libraries(dust_post_test dustlib ${linkedlibs})
+  ADD_EXECUTABLE(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
+  ADD_DEPENDENCIES(dust_post_test dustlib)
+  TARGET_LINK_LIBRARIES(dust_post_test dustlib ${linkedlibs})
 
-endif()
+ENDIF()
 
 # copy the binary to the usr/local/bin folder
-install(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)
+INSTALL(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)
 
 
