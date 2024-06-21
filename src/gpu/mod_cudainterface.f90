@@ -71,6 +71,7 @@ interface
     ! output
     real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
   end subroutine cuda_apply_multipole
+
 end interface 
 
 contains 

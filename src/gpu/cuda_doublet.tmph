@@ -1,0 +1,19 @@
+#ifndef CUDA_DOUBLET_CUH
+#define CUDA_DOUBLET_CUH
+
+#include <cuda_runtime.h>
+#include <math.h>
+#include "cuda_math.cuh"
+#include "cuda_interface.cuh"
+
+extern __device__ void cuda_potential_calc_doublet(float *cen, float *nor, 
+                                                float *pos, float *nver, 
+                                                float *edge_vec,   
+                                                int *prev_tri, int *prev_quad);
+
+extern __device__ void cuda_velocity_calc_doublet(); 
+
+extern __device__ void cuda_gradient_calc_doublet(); 
+
+
+#endif /* CUDA_DOUBLET_CUH */

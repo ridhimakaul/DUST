@@ -1,0 +1,71 @@
+#include <cuda_runtime.h>
+#include <math.h>
+#include "cuda_math.cuh"
+#include "cuda_doublet.cuh"
+#include "cuda_interface.cuh" 
+
+__device__ void cuda_potential_calc_doublet(float* cen, float* nor, 
+                                            float* pos, int* nver, float* edge_vec,                         int*       prev_tri, int* prev_quad) 
+{
+    float ei[3] = {0.0f, 0.0f, 0.0f};
+    float radius = norm(pos - cen);
+    //Control point(Q) : distance(normal proj) of the point<pos> from the panel<this>
+    float zQ = dot_product(nor, pos - cen); 
+
+    float dou = 0.0f; 
+    for (int i1 = 0; i1 < *nver; i1++)
+    {
+        if (*nver == 3) // maybe it is usefull to sepate the two voids 
+            {
+            int indm1 = prev_tri[i1];
+            } 
+        else if (*nver == 4)
+            {
+            int indm1 = prev_quad[i1];
+            };
+            
+        ei[0] = pos[0] - ver[i1*3  ]; 
+        ei[1] = pos[1] - ver[i1*3+1];
+        ei[2] = pos[2] - ver[i1*3+2];
+
+        float norm_ei = 0.0f; 
+        norm_ei = norm(ei); 
+        ei = ei/norm_ei;
+
+        ap1[0] = edge_vec[i1*3  ] - ei[0]*dot_product(edge_vec[i1*3  ], ei); 
+        ap1[1] = edge_vec[i1*3+1] - ei[1]*dot_product(edge_vec[i1*3+1], ei);
+        ap1[2] = edge_vec[i1*3+2] - ei[2]*dot_product(edge_vec[i1*3+2], ei); 
+
+        am1[0] = edge_vec[indm1*3  ] + ei[0]*dot_product(edge_vec[indm1*3  ], ei);
+        am1[1] = edge_vec[indm1*3+1] + ei[1]*dot_product(edge_vec[indm1*3+1], ei);
+        am1[2] = edge_vec[indm1*3+2] + ei[2]*dot_product(edge_vec[indm1*3+2], ei);
+
+        ap1n = norm(ap1); 
+        am1n = norm(am1); 
+        ap1nxam1n = ap1n*am1n; 
+
+        if (ap1nxam1n < const_eps) 
+        {
+            sinB = 0.0f;
+            cosB = 1.0f;
+        }
+        else
+        {
+            cross_a = cross_product(am1, ap1);
+            sinB = dot_product(ei, cross_a)/ap1nxam1n;
+            cosB = dot_product(am1, ap1)/ap1nxam1n;
+        };
+        
+    }; 
+
+};
+
+__device__ void cuda_velocity_calc_doublet() 
+{
+
+};
+
+__device__ void cuda_gradient_calc_doublet() 
+{
+
+};

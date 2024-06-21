@@ -5,6 +5,7 @@
 #include <math.h>
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh" 
+//#include "cuda_doublet.cuh" 
 
 #ifdef __cplusplus
 extern "C"
