@@ -33,9 +33,7 @@ interface
     real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
     real(c_float), dimension(3*max_prt), intent(out) :: result_diff
   end subroutine cuda_direct_sum
-end interface
 
-interface
   subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
                             cen, elem_cen,                     &
                             dir, mag, rVortex,                 &
@@ -47,9 +45,7 @@ interface
     real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
     real(c_float), dimension(n_elems*3), intent(out) :: result_vel
   end subroutine cuda_update_vel
-end interface
 
-interface
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                 part_idx_start, part_intlist_npart, part_intlist_idx,                &
                                 octree_leaf_cen,                                                     &
@@ -76,7 +72,6 @@ interface
     real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
   end subroutine cuda_apply_multipole
 end interface 
-
 
 
 end module mod_cudainterface 

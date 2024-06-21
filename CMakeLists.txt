@@ -1,8 +1,8 @@
 #Specify minimum version of Cmake
 cmake_minimum_required(VERSION 2.6...3.21)
-enable_language (Fortran)
+#enable_language (Fortran)
 #Project name
-project(Dust)
+project(Dust LANGUAGES Fortran CUDA CXX C) 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 #BUG in CMake 3.7.x a policy error in find OpenMP raises unwanted warings
@@ -183,7 +183,7 @@ execute_process(COMMAND
 
 
 #add files
-file(GLOB_RECURSE sources ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
+file(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
                           ${PROJECT_SOURCE_DIR}/src/general/*.f90
                           ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90 
                           ${PROJECT_SOURCE_DIR}/src/aeroel/*.f90 
@@ -195,39 +195,58 @@ file(GLOB_RECURSE sources ${PROJECT_SOURCE_DIR}/src/geo/*.f90
                           ${PROJECT_SOURCE_DIR}/src/fmm/*.f90)
 IF (WITH_PRECICE STREQUAL "YES")
   file(GLOB sources_precice ${PROJECT_SOURCE_DIR}/src/precice/*.f90)
-  list(APPEND sources ${sources_precice} )
+  list(APPEND F90_SRC ${sources_precice} )
 ENDIF()
 
-#create a library
-add_library(dustlibF90 OBJECT ${sources})
-add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90> ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_math.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_vortpart.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_direct_sum.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_update_vel.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_apply_multipole.o
-                                                        ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/cuda_flowfield_part.o)
-target_link_libraries(dustlib PRIVATE cudart)
+#create a library DUST
+add_library(dustlibF90 OBJECT ${F90_SRC})
+add_library(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>) 
+
+# CUDA (TODO ADD IF)
+include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
+set(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
+
+set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link) 
+# cuda compile and link 
+file(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
+
+add_library(cuda_objects OBJECT ${CUDA_SRC})
+set_target_properties(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
+add_library(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
+set_target_properties(cuda_functions PROPERTIES CUDA_STANDARD 14)
+
 
 #add executables to be compiled
+
+#dust
 add_executable(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
-add_dependencies(dust dustlib)
-target_link_libraries(dust dustlib ${linkedlibs} stdc++)
+add_dependencies(dust dustlib cuda_functions)
+target_link_libraries(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
+target_include_directories(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
+#dust_pre
 add_executable(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
-add_dependencies(dust_pre dustlib)
-target_link_libraries(dust_pre  dustlib ${linkedlibs} stdc++)
+add_dependencies(dust_pre dustlib cuda_functions)
+target_link_libraries(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+target_include_directories(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
+#dust_post 
 add_executable(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
-add_dependencies(dust_post dustlib)
-target_link_libraries(dust_post  dustlib ${linkedlibs} stdc++)
+add_dependencies(dust_post dustlib cuda_functions)
+target_link_libraries(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+target_include_directories(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
+#dust_test 
 add_executable(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
-add_dependencies(dust_test dustlib)
-target_link_libraries(dust_test dustlib ${linkedlibs} stdc++)
+add_dependencies(dust_test dustlib cuda_functions)
+target_link_libraries(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+target_include_directories(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
+#dust_post_test 
 add_executable(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
-add_dependencies(dust_post_test dustlib)
-target_link_libraries(dust_post_test dustlib ${linkedlibs} stdc++)
+add_dependencies(dust_post_test dustlib cuda_functions)
+target_link_libraries(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+target_include_directories(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
 
 # only for testing pipline! 
 install(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)
