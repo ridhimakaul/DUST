@@ -2,8 +2,8 @@
 CMAKE_MINIMUM_REQUIRED(VERSION 2.6...3.21)
 
 #Project name
-OPTION(USE_GPU "Use GPU for acceleration" OFF) 
-IF (USE_GPU) 
+OPTION(USE_CUDA "Enable CUDA for acceleration" OFF) 
+IF (USE_CUDA) 
   PROJECT(Dust LANGUAGES Fortran CUDA CXX C)
 ELSE() 
   PROJECT(Dust)   
@@ -12,7 +12,7 @@ ENDIF()
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-#BUG in CMake 3.7.x a policy error in find OpenMP raises unwanted warings
+#BUG in CMake 3.7.x policy error in finding OpenMP raises unwanted warnings
 IF(POLICY CMP0012)
   CMAKE_POLICY(SET CMP0012 NEW)
 ENDIF()
@@ -29,7 +29,7 @@ SET(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/lib)
 SET(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/lib)
 
 
-# =========== Options ========================
+# ======================= OPTIONS ========================
 SET(PRECISION "DOUBLE" CACHE STRING "Computation precision")
 SET_PROPERTY(CACHE PRECISION PROPERTY STRINGS "DOUBLE" "SINGLE")
 IF(PRECISION STREQUAL "SINGLE")
@@ -60,7 +60,7 @@ ELSE()
   MESSAGE(ERROR "Unknown computational precision")
 ENDIF()
 
-# =========== COMPILER ========================
+# ======================== COMPILER ========================
 OPTION(USE_OpenMP "Use OpenMP to enamble <omp.h>" ON)
 
 # Apple silicon 
@@ -94,10 +94,8 @@ IF (OPENMP_FOUND)
 ENDIF()
 
 IF (NOT CMAKE_BUILD_TYPE)
-  SET (CMAKE_BUILD_TYPE Release CACHE STRING
-      "Choose the type of build, options are: Debug Release."
-      FORCE)
-  SET_PROPERTY(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release)
+  SET (CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build, options are: Debug or Release." FORCE)
+  SET_PROPERTY(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Release Debug)
 ENDIF (NOT CMAKE_BUILD_TYPE)
 
 IF (CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
@@ -105,36 +103,33 @@ IF (CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
   SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -Wno-unused-function -Wno-character-truncation ")
   SET(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
   SET(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS} -O3 -g -fopenmp")
-  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -ggdb -g -O0 -fopenmp -pedantic -Wall 
-                                -Wconversion -Wconversion-extra -fcheck=all -fcheck=bounds  
-                                -fall-intrinsics -finit-real=snan -ffpe-trap=invalid -finit-integer=-666 
-                                -Wintrinsics-std -fbacktrace -Wno-unused-dummy-argument")
+  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -ggdb -g -O0 -fopenmp -pedantic -Wall -Wconversion -Wconversion-extra -fcheck=all -fcheck=bounds -fall-intrinsics -finit-real=snan -ffpe-trap=invalid -finit-integer=-666 -Wintrinsics-std -fbacktrace -Wno-unused-dummy-argument")
 ELSEIF(CMAKE_Fortran_COMPILER_ID MATCHES "Intel") 
   SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fpp -heap-arrays 10")
   SET(CMAKE_Fortran_FLAGS_RELEASE "${CMAKE_Fortran_FLAGS} -O2 -g -xHost")
   SET(CMAKE_Fortran_FLAGS_PROFILE "${CMAKE_Fortran_FLAGS}  -O2 -g -xHost")
-  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -g -O0 -stand f08 -check all 
-                                -check noarg_temp_created -warn all -fpe0 -traceback -ftrapuv 
-                                -fp-stack-check -assume norealloc_lhs")
+  SET(CMAKE_Fortran_FLAGS_DEBUG "${CMAKE_Fortran_FLAGS} -g -O0 -stand f08 -check all -check noarg_temp_created -warn all -fpe0 -traceback -ftrapuv -fp-stack-check -assume norealloc_lhs")
 ELSE()
   MESSAGE(ERROR "Unknown compiler")
 ENDIF()
 
 # CUDA NVCC Compiler 
-IF (USE_GPU) 
+IF (USE_CUDA) 
   FIND_PACKAGE(CUDA REQUIRED) 
   IF (CUDA_FOUND)
     SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
     SET(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
     SET(CMAKE_CUDA_NVCC_FLAGS_RELEASE "${CUDA_NVCC_FLAGS} -O3 -use_fast_math -c -Xcompiler -fPIC -device-link") 
-    SET(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link 
-                                                                  --ptxas-options=-v --device-debug -lineinfo")
+    SET(CMAKE_CUDA_NVCC_FLAGS_DEBUG   "${CUDA_NVCC_FLAGS} -G -g -O0 -c -Xcompiler -fPIC -device-link --ptxas-options=-v --device-debug -lineinfo")
   ENDIF()
 ENDIF()
 
+
+# ======================== LIBRARIES ============================
+
 #> Lapack -------------------------------------------------------
-OPTION(DUST_MKL "Use MKL libraries instead of BLAS/LAPACK" OFF)
-IF (DUST_MKL)
+OPTION(USE_MKL "Use MKL libraries instead of BLAS/LAPACK" OFF)
+IF (USE_MKL)
   FIND_PACKAGE(MKL REQUIRED) 
   LIST(APPEND incldirs ${MKL_INCLUDE_DIRS}) 
   LIST(APPEND linkedlibs "-Wl,--start-group" ${MKL_LIBRARIES} "-Wl,--end-group" pthread dl)
@@ -153,7 +148,6 @@ FIND_PACKAGE(HDF5 REQUIRED COMPONENTS C Fortran)
 LIST(APPEND linkedlibs ${HDF5_LIBRARIES})
 
 #> CGNS ---------------------------------------------------------
-# Add CGNS installation (for the moment could not make it look for it autonomously)
 SET(CGNS_INC "/usr/include" CACHE STRING "Include path for cgns headers") 
 SET(CGNS_LIB "/usr/lib" CACHE STRING "Path of the cgns library") 
 LIST(APPEND linkedlibs cgns)
@@ -170,6 +164,8 @@ INCLUDE_DIRECTORIES(${incldirs} ${PRECICE_INC} ${CGNS_INC} ${HDF5_INCLUDE_DIRS})
 
 #set the link path
 LINK_DIRECTORIES(${PRECICE_LIB} ${CGNS_LIB} ${HDF5_LIBRARY_DIRS})
+
+# ======================== VERSION ============================
 
 #Generate the version
 EXECUTE_PROCESS(COMMAND
@@ -190,9 +186,10 @@ EXECUTE_PROCESS(COMMAND
   OUTPUT_VARIABLE GIT_BRAN
   ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-#configure_file( "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90.in" 
-#                "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90")
+configure_file( "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90.in" 
+                "${PROJECT_SOURCE_DIR}/src/general/mod_version.f90")
 
+# ======================== SOURCE_FILE ============================
 
 #add files
 FILE(GLOB_RECURSE F90_SRC ${PROJECT_SOURCE_DIR}/src/geo/*.f90 
@@ -210,8 +207,8 @@ IF (WITH_PRECICE STREQUAL "YES") # add precice files
   LIST(APPEND F90_SRC ${F90_SRC_PRECICE})
 endif()
 
-IF (USE_GPU)  # add interface with NVCC 
-  FILE(GLOB F90_SRC_CUDA  ${PROJECT_SOURCE_DIR}/src/gpu/mod_cudainterface.f90) 
+IF (USE_CUDA)  # add interface with NVCC 
+  FILE(GLOB F90_SRC_CUDA  ${PROJECT_SOURCE_DIR}/src/cuda/mod_cudainterface.f90) 
   LIST(APPEND F90_SRC ${F90_SRC_CUDA}) 
 ENDIF()
 
@@ -220,52 +217,53 @@ ADD_LIBRARY(dustlibF90 OBJECT ${F90_SRC})
 ADD_LIBRARY(dustlib STATIC $<TARGET_OBJECTS:dustlibF90>) 
 
 # CUDA 
-IF (USE_GPU)
-  INCLUDE_DIRECTORIES(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/gpu) 
+IF (USE_CUDA)
+  INCLUDE_DIRECTORIES(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${PROJECT_SOURCE_DIR}/src/cuda) 
   SET(CMAKE_CUDA_SEPARABLE_COMPILATION ON) 
-  # add cuda files  
-  FILE(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/gpu/*.cu) 
+  # add Cuda files  
+  FILE(GLOB_RECURSE CUDA_SRC ${PROJECT_SOURCE_DIR}/src/cuda/*.cu) 
   ADD_LIBRARY(cuda_objects OBJECT ${CUDA_SRC}) 
-  # create cuda library 
+  # create Cuda library 
   SET_TARGET_PROPERTIES(cuda_objects PROPERTIES CUDA_SEPARABLE_COMPILATION ON) 
   ADD_LIBRARY(cuda_functions STATIC $<TARGET_OBJECTS:cuda_objects>) 
   SET_TARGET_PROPERTIES(cuda_functions PROPERTIES CUDA_STANDARD 14)
   TARGET_LINK_LIBRARIES(cuda_functions PRIVATE cudart)
 ENDIF() 
 
+# ======================== LINK EXECUTABLE ============================
 
 #add executables to be compiled
-IF (USE_GPU) 
+IF (USE_CUDA) 
 
   #dust
   ADD_EXECUTABLE(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
   ADD_DEPENDENCIES(dust dustlib cuda_functions)
   TARGET_LINK_LIBRARIES(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
-  TARGET_INCLUDE_DIRECTORIES(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  TARGET_INCLUDE_DIRECTORIES(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_pre
   ADD_EXECUTABLE(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
   ADD_DEPENDENCIES(dust_pre dustlib cuda_functions)
   TARGET_LINK_LIBRARIES(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-  TARGET_INCLUDE_DIRECTORIES(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  TARGET_INCLUDE_DIRECTORIES(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_post 
   ADD_EXECUTABLE(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
   ADD_DEPENDENCIES(dust_post dustlib cuda_functions)
   TARGET_LINK_LIBRARIES(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
-  TARGET_INCLUDE_DIRECTORIES(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  TARGET_INCLUDE_DIRECTORIES(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_test 
   ADD_EXECUTABLE(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
   ADD_DEPENDENCIES(dust_test dustlib cuda_functions)
   TARGET_LINK_LIBRARIES(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-  TARGET_INCLUDE_DIRECTORIES(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  TARGET_INCLUDE_DIRECTORIES(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_post_test 
   ADD_EXECUTABLE(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
   ADD_DEPENDENCIES(dust_post_test dustlib cuda_functions)
   TARGET_LINK_LIBRARIES(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
-  TARGET_INCLUDE_DIRECTORIES(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu) 
+  TARGET_INCLUDE_DIRECTORIES(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
 ELSE() 
 
@@ -296,7 +294,7 @@ ELSE()
 
 ENDIF()
 
-# copy the binary to the usr/local/bin folder
+# copy binaries in usr/local/bin 
 INSTALL(TARGETS dust dust_pre dust_post dust_test dust_post_test DESTINATION bin)
 
 

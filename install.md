@@ -86,7 +86,7 @@ in most Linux distributions.
   then:
 
   ```bash
-  cmake -DDUST_MKL=YES ../ 
+  cmake -DUSE_MKL=YES ../ 
   ```
   
 - **Build DUST**:
@@ -136,10 +136,10 @@ in most Linux distributions.
 <details>
   <summary markdown="span"><b>Configuration</b></summary>
 
-- **Configure** cmake with the additional option USE_GPU:
+- **Configure** cmake with the additional option USE_CUDA:
 
   ```bash
-  cmake -DUSE_GPU=ON ../
+  cmake -DUSE_CUDA=ON ../
   ```
 
 </details>
