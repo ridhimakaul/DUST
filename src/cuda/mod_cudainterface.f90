@@ -16,8 +16,8 @@ interface
                             result_vel, result_rotu, result_stretch, result_diff)    &
                             bind(C, name = "cuda_direct_sum")
     use iso_c_binding
-    integer(c_int),                      intent(in)  :: n_prt
-    integer(c_int),                      intent(in)  :: max_prt
+    integer(c_int),              value,  intent(in)  :: n_prt
+    integer(c_int),              value,  intent(in)  :: max_prt
     integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
     real(c_float), dimension(3*max_prt), intent(in)  :: cen 
     real(c_float), dimension(3*max_prt), intent(in)  :: dir

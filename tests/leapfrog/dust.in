@@ -20,7 +20,7 @@ particles_file = leapfrog.dat
 ! Model parameters ---------------------
 vortex_rad   = 0.0735    !lambda=1
 rankine_rad  = 0.0735
-fmm = T
+fmm = F
 vortstretch = T
 diffusion = T
 divergence_filtering = T
@@ -35,7 +35,7 @@ particles_box_max = (/  2.0,  2.0,  11.0/)
 box_length = 4
 n_box = (/1,1,3/)
 octree_origin = (/-2.0, -2.0, -1.0/)
-n_octree_levels = 6
+n_octree_levels = 5
 min_octree_part = 5
 multipole_degree = 4
 

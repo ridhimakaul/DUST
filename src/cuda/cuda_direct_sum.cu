@@ -2,6 +2,7 @@
 #include <cuda.h>
 #include <math.h>
 #include "cuda_math.cuh"
+#include "cuda_interface.cuh"  
 #include "cuda_vortpart.cuh"  
 
 __device__ __constant__  bool d_use_vs;  
@@ -102,6 +103,7 @@ void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
     float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol;  
     float *d_stretch, *d_rotu, *d_vels, *d_diff;
     
+    cudaError_t cudaStatus;
     // Copy data from host to constantArray
     cudaMemcpyToSymbol(d_use_vs,      &use_vs, sizeof(bool));    
     cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
@@ -153,4 +155,10 @@ void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
     cudaFree(d_vels);
     cudaFree(d_diff);
     cudaFree(d_vol);
+
+    cudaStatus = cudaGetLastError();
+    if (cudaStatus != cudaSuccess) {
+        fprintf(stderr, " --- kernel launch failed --- : %s\n", cudaGetErrorString(cudaStatus));
+    }
+
 }
