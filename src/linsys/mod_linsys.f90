@@ -554,9 +554,9 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
         end subroutine UpdateVel
       end interface
   
-    !> FORTRAN - CUDA_C++ Binding for cuda_build_row_gpu
+    !> FORTRAN - CUDA_C++ Binding for cuda_build_row
         interface
-        subroutine cuda_build_row_gpu(sp_cen, vl_cen, idsurfpan, idvortlatt, &
+        subroutine cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
                                  b_vec_static, norm, &
                                  uvort, edge_len, area, &
                                  n_ver, verp, tang, &
@@ -565,7 +565,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
                                  ub, wind, ntot, &
                                  nst, nst_sp, size_sp, &
                                  b_vec, A_mat) & 
-          bind(C, name="cuda_build_row_gpu")
+          bind(C, name="cuda_build_row")
           use iso_c_binding
           real(c_float), dimension(*), intent(in) :: sp_cen, vl_cen, &
                                                      b_vec_static, norm, &
@@ -578,7 +578,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
           integer(c_int), dimension(*), intent(in) :: idvortlatt
           real(c_float), dimension(ntot), intent(out) :: b_vec
           real(c_float), dimension(ntot*3), intent(out) :: A_mat
-        end subroutine cuda_build_row_gpu
+        end subroutine cuda_build_row
       end interface
     
       !> Data for update vortex-induced velocity on implicit elements in CUDA
@@ -839,7 +839,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   
   
       !> 2.4) Call CUDA
-      call cuda_build_row_gpu(sp_cen, vl_cen, idsurfpan, idvortlatt, &
+      call cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
                          b_vec_static, norm, &
                          uvort, edge_len, area, &
                          n_ver, verp, tang, &
