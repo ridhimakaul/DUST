@@ -23,37 +23,40 @@ __global__ void cuda_update_particle(int n_prt, int *id_part,
         float ru[3] = {0.0f, 0.0f, 0.0f};
         float df[3] = {0.0f, 0.0f, 0.0f};
 
-        int p_idx_vec = ip * 3;
+        // particle_idx
+        int p_idx = id_part[ip] - 1;
+        int p_idx_vec = p_idx * 3;
         // get particle position
         float cen_p[3] = {cen[p_idx_vec], cen[p_idx_vec + 1], cen[p_idx_vec + 2]};
         // get particle direction
         float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]};
         // get particle magnitude
-        float mag_p[1] = {mag[ip]};
+        float mag_p[1] = {mag[p_idx]};
         // get particle alpha_p = mag_p * dir_p
         float alpha_p[3] = {mag_p[0] * dir_p[0], mag_p[0] * dir_p[1], mag_p[0] * dir_p[2]};
         // get particle volume
-        float vol_p[1] = {vol[ip]};
+        float vol_p[1] = {vol[p_idx]};
         // get particle Rvortex
-        float rVortex_p[1] = {rVortex[ip]}; 
+        float rVortex_p[1] = {rVortex[p_idx]}; 
 
 
         for (int iq = 0; iq < n_prt; iq++) {
 
-            int q_idx_vec = 3 * iq; 
+            int q_idx = id_part[iq] - 1; 
+            int q_idx_vec = 3 * q_idx; 
             // get particle position
             float cen_q[3] = {cen[q_idx_vec], cen[q_idx_vec + 1], cen[q_idx_vec + 2]};
             // get particle direction
             float dir_q[3] = {dir[q_idx_vec], dir[q_idx_vec + 1], dir[q_idx_vec + 2]};
             // get particle magnitude
-            float mag_q[1] = {mag[iq]};
+            float mag_q[1] = {mag[q_idx]};
             // get particle alpha_q = mag_q * dir_q
             float alpha_q[3] = {mag_q[0] * dir_q[0], mag_q[0] * dir_q[1], mag_q[0] * dir_q[2]};
             // get particle volume
-            float vol_q[1] = {vol[iq]};
+            float vol_q[1] = {vol[q_idx]};
             // get particle Rvortex
-            float rVortex_q[1] = {rVortex[iq]}; 
-            if (ip != iq) // if the particles are not the same 
+            float rVortex_q[1] = {rVortex[q_idx]}; 
+            if (p_idx != q_idx) // if the particles are not the same 
             {
                 compute_all_vortpart(cen_p, cen_q, 
                                     dir_p, dir_q, 
