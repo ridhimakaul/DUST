@@ -135,7 +135,7 @@ void cuda_direct_sum(int n_prt, int max_prt, int id_part[],
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
     
     // call the kernel
-    cuda_update_particle<<<blocksPerGrid, threadsPerBlock>>>(n_prt, id_part, d_cen, d_dir, d_mag, d_rVortex, d_vol,
+    cuda_update_particle<<<blocksPerGrid, threadsPerBlock>>>(n_prt, d_id_part, d_cen, d_dir, d_mag, d_rVortex, d_vol,
                                                             d_vels, d_stretch, d_rotu, d_diff);
 
     // copy the result back to the host (CPU)
