@@ -82,8 +82,14 @@ use mod_linsys_vars, only: &
 use mod_wake, only: & 
   t_wake
 
+use mod_wind, only: &
+  variable_wind
+
 use iso_c_binding, only:  &
   c_double, c_int, c_float, c_bool 
+
+use mod_cudainterface, only: &
+  cuda_update_vel, cuda_build_row
 
 !----------------------------------------------------------------------
 
@@ -94,20 +100,7 @@ public :: initialize_linsys, assemble_linsys, assemble_linsys_GPU, assemble_lins
 
 private
 
-character(len=*), parameter :: this_mod_name = 'mod_linsys'
-
-interface
-  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,            &
-                            cen, elem_cen, dir, mag, rVortex, result_vel) & 
-                            bind(C, name="cuda_update_vel")
-    use iso_c_binding
-    integer(c_int)                                       :: n_prt, max_prt, n_elems
-    integer(c_int),  dimension(*), intent(in)            :: id_part
-    real(c_float),   dimension(*), intent(in)            :: elem_cen, cen, dir, mag, rVortex
-    real(c_float),   dimension(n_elems*3), intent(out)   :: result_vel
-  end subroutine cuda_update_vel
-end interface
-    
+character(len=*), parameter :: this_mod_name = 'mod_linsys'    
 !----------------------------------------------------------------------
 
 contains
@@ -540,159 +533,125 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
 
 
   subroutine assemble_linsys_GPU_total(linsys, geo, elems, expl_elems, wake) 
+    type(t_linsys), intent(inout)      :: linsys
+    type(t_geo), intent(in)            :: geo
+    type(t_impl_elem_p), intent(inout) :: elems(:)
+    type(t_expl_elem_p), intent(in)    :: expl_elems(:)
+    type(t_wake), intent(in)           :: wake
+    
+    !> Data for update vortex-induced velocity on implicit elements in CUDA
+    integer(c_int),   allocatable :: id_part(:)
+    real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
+    real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
+    real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
+    real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
+    real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
+    real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
+      
+    real(wp)                   :: pos(3), v(3), vel(3)        ! Declare end-vortex subroutine arrays
+  
+    !> !> Data for building the linear system in CUDA
+    real(c_float), dimension(:), allocatable   :: b_vec
+    real(c_float), dimension(:), allocatable   :: A_mat
+    real(c_float), allocatable :: sp_cen(:)
+    real(c_float), allocatable :: vl_cen(:)
+    integer(c_int),  allocatable :: idsurfpan(:)
+    integer(c_int),  allocatable :: idvortlatt(:)
+    real(c_float), allocatable :: b_vec_static(:)
+    real(c_float), allocatable :: norm(:)
+    real(c_float), allocatable :: uvort(:)
+    real(c_float), allocatable :: edge_len(:)
+    real(c_float), allocatable :: area(:)
+    real(c_float), allocatable :: n_ver(:)
+    real(c_float), allocatable :: verp(:)
+    real(c_float), allocatable :: tang(:)
+    real(c_float), allocatable :: edge_uni(:)
+    real(c_float), allocatable :: sinTi(:)
+    real(c_float), allocatable :: cosTi(:)
+    real(c_float), allocatable :: bernoulli_source_id(:)
+    real(c_float), allocatable :: bernoulli_source(:)
+    real(c_float), allocatable :: ub(:)
+    real(c_float), allocatable :: wind(:)
+    real(wp) :: wind_vec(3)
+  
+    real(wp)                           :: rhoinf, Pinf
+  
+    integer                            :: ie, ip,  ie_i, nst, nst_sp, ntot
+    integer                            :: n_prt, max_prt, n_elems, size_sp
+    
+    !> Free-stream conditions
+    Pinf   = sim_param%P_inf
+    rhoinf = sim_param%rho_inf
+    
+    !> Linear system definition
+    nst  = linsys%nstatic
+    ntot = linsys%rank
+    nst_sp = linsys%nstatic_sp
+    
+    !> Particles number and control points number
+    n_prt = wake%n_prt
+    max_prt = wake%nmax_prt
+    n_elems = size(elems) ! center control points on implicit elements panels
+    
+    !> 1) Compute vortex induced velocity on control points
+    !> 1.1) Allocate memory for the arrays needed to CUDA
+    allocate(id_part(n_prt));            id_part = 0
+    allocate(cen(3*max_prt));            cen = 0.0_wp      
+    allocate(dir(3*max_prt));            dir = 0.0_wp
+    allocate(mag(max_prt));              mag = 0.0_wp
+    allocate(rVortex(max_prt));          rVortex = 0.0_wp
+    allocate(result_vel(3*n_elems));     result_vel = 0.0_wp
+    allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
 
-    !> FORTRAN - CUDA_C++ Binding for vortex induced velocity
-      use iso_c_binding, only: c_double, c_int, c_float
-        interface
-        subroutine UpdateVel(cen, elem_cen, dir, mag, rVortex, size_wake, &
-          size_cens, result_vel) & 
-          bind(C, name="UpdateVel")
-          use iso_c_binding
-          real(c_float), dimension(*), intent(in) :: elem_cen, cen, dir, mag, rVortex
-          integer(c_int), value :: size_wake, size_cens
-          real(c_float), dimension(size_cens*3), intent(out) :: result_vel
-        end subroutine UpdateVel
-      end interface
-  
-    !> FORTRAN - CUDA_C++ Binding for cuda_build_row
-        interface
-        subroutine cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
-                                 b_vec_static, norm, &
-                                 uvort, edge_len, area, &
-                                 n_ver, verp, tang, &
-                                 edge_uni, sinTi, cosTi, & 
-                                 bernoulli_source_id, bernoulli_source, &
-                                 ub, wind, ntot, &
-                                 nst, nst_sp, size_sp, &
-                                 b_vec, A_mat) & 
-          bind(C, name="cuda_build_row")
-          use iso_c_binding
-          real(c_float), dimension(*), intent(in) :: sp_cen, vl_cen, &
-                                                     b_vec_static, norm, &
-                                                     uvort, edge_len, area, &
-                                                     n_ver, verp, tang, &
-                                                     edge_uni, sinTi, cosTi, &
-                                                     bernoulli_source_id, bernoulli_source, ub, wind
-          integer(c_int), value :: ntot, nst, nst_sp, size_sp
-          integer(c_int), dimension(*), intent(in) :: idsurfpan
-          integer(c_int), dimension(*), intent(in) :: idvortlatt
-          real(c_float), dimension(ntot), intent(out) :: b_vec
-          real(c_float), dimension(ntot*3), intent(out) :: A_mat
-        end subroutine cuda_build_row
-      end interface
+    !> 1.2) Arrays definition
+    do ip = 1, n_prt
+      id_part(ip)                = wake%part_p(ie)%p%id
+      cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1),   kind=4)   
+      cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%cen(2),   kind=4)   
+      cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%cen(3),   kind=4)   
+      dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%dir(1),   kind=4)   
+      dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%dir(2),   kind=4)   
+      dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%dir(3),   kind=4)   
+      rVortex(id_part(ip))       = real(wake%part_p(ie)%p%r_Vortex, kind=4) 
+      mag(id_part(ip))           = real(wake%part_p(ie)%p%mag,      kind=4)  
+    end do
+
     
-      !> Data for update vortex-induced velocity on implicit elements in CUDA
-      real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
-      real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
-      real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
-      real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
-      real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
-      real(c_float), dimension(:), allocatable :: result_vel    ! Declare the induced velocity result array
-      
-      real(wp)                   :: pos(3), v(3), vel(3)        ! Declare end-vortex subroutine arrays
-  
-      !> !> Data for building the linear system in CUDA
-      real(c_float), dimension(:), allocatable   :: b_vec
-      real(c_float), dimension(:), allocatable   :: A_mat
-      real(c_float), allocatable :: sp_cen(:)
-      real(c_float), allocatable :: vl_cen(:)
-      integer(c_int),  allocatable :: idsurfpan(:)
-      integer(c_int),  allocatable :: idvortlatt(:)
-      real(c_float), allocatable :: b_vec_static(:)
-      real(c_float), allocatable :: norm(:)
-      real(c_float), allocatable :: uvort(:)
-      real(c_float), allocatable :: edge_len(:)
-      real(c_float), allocatable :: area(:)
-      real(c_float), allocatable :: n_ver(:)
-      real(c_float), allocatable :: verp(:)
-      real(c_float), allocatable :: tang(:)
-      real(c_float), allocatable :: edge_uni(:)
-      real(c_float), allocatable :: sinTi(:)
-      real(c_float), allocatable :: cosTi(:)
-      real(c_float), allocatable :: bernoulli_source_id(:)
-      real(c_float), allocatable :: bernoulli_source(:)
-      real(c_float), allocatable :: ub(:)
-      real(c_float), allocatable :: wind(:)
-      real(wp) :: wind_vec(3)
-  
-      type(t_linsys), intent(inout)      :: linsys
-      type(t_geo), intent(in)            :: geo
-      type(t_impl_elem_p), intent(inout) :: elems(:)
-      type(t_expl_elem_p), intent(in)    :: expl_elems(:)
-      type(t_wake), intent(in)           :: wake
-      real(wp)                           :: rhoinf, Pinf
-  
-      integer                            :: ie, ie_i, nst, nst_sp, ntot
-      integer                            :: size_wake, size_cens, size_sp
-    
-      !> Free-stream conditions
-      Pinf   = sim_param%P_inf
-      rhoinf = sim_param%rho_inf
-    
-      !> Linear system definition
-      nst  = linsys%nstatic
-      ntot = linsys%rank
-      nst_sp = linsys%nstatic_sp
-    
-      !> Particles number and control points number
-      size_wake = wake%n_prt
-      size_cens = size(elems) ! center control points on implicit elements panels
-    
-      !> 1) Compute vortex induced velocity on control points
-      !> 1.1) Allocate memory for the arrays needed to CUDA
-      allocate(cen(3*size_wake));            cen = 0.0_wp      
-      allocate(dir(3*size_wake));            dir = 0.0_wp
-      allocate(mag(size_wake));              mag = 0.0_wp
-      allocate(rVortex(size_wake));          rVortex = 0.0_wp
-      allocate(result_vel(size_cens*3));     result_vel = 0.0_wp
-      allocate(elem_cen(3*size_cens));       elem_cen = 0.0_wp 
-      
-      !> 1.2) Arrays definition
-      do ie = 1, size_wake
-        cen((ie-1)*3 + 1) = wake%part_p(ie)%p%cen(1) 
-        cen((ie-1)*3 + 2) = wake%part_p(ie)%p%cen(2) 
-        cen((ie-1)*3 + 3) = wake%part_p(ie)%p%cen(3) 
-        dir((ie-1)*3 + 1) = wake%part_p(ie)%p%dir(1) 
-        dir((ie-1)*3 + 2) = wake%part_p(ie)%p%dir(2) 
-        dir((ie-1)*3 + 3) = wake%part_p(ie)%p%dir(3) 
-        rVortex(ie)       = wake%part_p(ie)%p%r_Vortex
-        mag(ie)           = wake%part_p(ie)%p%mag    
-      end do
-    
-      do ie = 1, size_cens
+      do ie = 1, n_elems
         elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
         elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
         elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
       end do
     
       !> 1.3) Compute the vortex particle induced velocity with GPU
-      call UpdateVel(cen, elem_cen, dir, mag, rVortex, &
-      size_wake, size_cens, result_vel)
-    
-      !> 1.4) Update vortex induced velocity on elements control points
+      ! Compute the vortex particles induced velocity with GPU
+      call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
+                          cen, elem_cen,                     &
+                          dir, mag, rVortex,                 &
+                          result_vel) 
+
+      !> 1.4) Update vortex induced velocity on elements control points due to end vort
       do ie = 1, ntot
   
         ! Add end-vortex contributions:
         vel = 0.0_wp
         pos = elems(ie)%p%cen
-  
-        do ie_i=1,size(wake%end_vorts)
+        do ie_i = 1,size(wake%end_vorts)
           call wake%end_vorts(ie_i)%compute_vel(pos,  v)
           vel = vel+ v*one_4pi
         enddo
-        
+
         ! Update induced velocity
         elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
         elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
         elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
       end do
       
-     !> 1.5) Deallocate the arrays
-      deallocate(cen, dir, mag, rVortex, elem_cen, result_vel) 
+    !> 1.5) Deallocate the arrays
+    deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
   
-     !> 2) Generate the matrix without the wake correction
-     !> 2.1) Define elems number, number of surface panels, number of statc surface panels:
-       
+    !> 2) Generate the matrix without the wake correction
+    !> 2.1) Define elems number, number of surface panels, number of statc surface panels:
       ntot = linsys%rank
       size_sp = linsys%n_sp
       nst  = linsys%nstatic
@@ -804,7 +763,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   
         ! Static RHS matrix
         do ie_i = 1, ntot
-           b_vec_static((ie-1)*ntot + ie_i) = linsys%b_static(ie,ie_i)
+          b_vec_static((ie-1)*ntot + ie_i) = linsys%b_static(ie,ie_i)
         end do
         
       end do
@@ -812,7 +771,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       ! Vortex lattices index array -> it contains the indeces of the vortex lattice elements 
       ! within the elems structure AND the RHS "b" array
       ie_i = 0
-      do ie = 1,ntot
+      do ie = 1, ntot
         select type( el => elems(ie)%p ); class is(t_vortlatt)
           ie_i= ie_i + 1
           idvortlatt(ie_i) = el%id ! get from here the vortex lattice id
@@ -831,23 +790,22 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       end do
   
       ! Vortex lattices center array (first positions are the static surface panels, the rest are dynamic)
-      do ie = 1, ntot-size_sp
+      do ie = 1, ntot - size_sp
         vl_cen((ie-1)*3 + 1) = elems(idvortlatt(ie))%p%cen(1)
         vl_cen((ie-1)*3 + 2) = elems(idvortlatt(ie))%p%cen(2)
         vl_cen((ie-1)*3 + 3) = elems(idvortlatt(ie))%p%cen(3)
       end do
   
-  
       !> 2.4) Call CUDA
-      call cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
-                         b_vec_static, norm, &
-                         uvort, edge_len, area, &
-                         n_ver, verp, tang, &
-                         edge_uni, sinTi, cosTi, & 
-                         bernoulli_source_id, bernoulli_source, &
-                         ub, wind, ntot, &
-                         nst, nst_sp, size_sp, &
-                         b_vec, A_mat)
+      !call cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
+      !                    b_vec_static, norm, &
+      !                    uvort, edge_len, area, &
+      !                    n_ver, verp, tang, &
+      !                    edge_uni, sinTi, cosTi, & 
+      !                    bernoulli_source_id, bernoulli_source, &
+      !                    ub, wind, ntot, &
+      !                    nst, nst_sp, size_sp, &
+      !                    b_vec, A_mat)
   
   
       !! ** PRINT DEBUG **

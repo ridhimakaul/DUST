@@ -5,7 +5,7 @@ use iso_c_binding, only: &
 
 implicit none 
 
-public :: cuda_direct_sum, cuda_update_vel, cuda_apply_multipole 
+public :: cuda_direct_sum, cuda_update_vel, cuda_build_row, cuda_apply_multipole
 
 private 
 
@@ -34,10 +34,10 @@ interface
     real(c_float), dimension(3*max_prt), intent(out) :: result_diff
   end subroutine cuda_direct_sum
 
-  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
-                            cen, elem_cen,                     &
-                            dir, mag, rVortex,                 &
-                            result_vel) & 
+  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,  &
+                            cen, elem_cen,                      &
+                            dir, mag, rVortex,                  &
+                            result_vel)                         & 
                             bind(C, name="cuda_update_vel")
     use iso_c_binding
     integer(c_int),                            value :: n_prt, max_prt, n_elems
@@ -45,6 +45,31 @@ interface
     real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
     real(c_float), dimension(n_elems*3), intent(out) :: result_vel
   end subroutine cuda_update_vel
+
+  subroutine cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt,  &
+                            b_vec_static, norm,                     &
+                            uvort, edge_len, area,                  &
+                            n_ver, verp, tang,                      &
+                            edge_uni, sinTi, cosTi,                 & 
+                            bernoulli_source_id, bernoulli_source,  &
+                            ub, wind, ntot,                         &
+                            nst, nst_sp, size_sp,                   &
+                            b_vec, A_mat)                           & 
+                            bind(C, name="cuda_build_row")
+    use iso_c_binding
+    real(c_float), dimension(*),          intent(in) :: sp_cen, vl_cen
+    real(c_float), dimension(*),          intent(in) :: b_vec_static, norm
+    real(c_float), dimension(*),          intent(in) :: uvort, edge_len, area
+    real(c_float), dimension(*),          intent(in) :: n_ver, verp, tang
+    real(c_float), dimension(*),          intent(in) :: edge_uni, sinTi, cosTi
+    real(c_float), dimension(*),          intent(in) :: bernoulli_source_id, bernoulli_source 
+    real(c_float), dimension(*),          intent(in) :: ub, wind
+    integer(c_int), value,                intent(in) :: ntot, nst, nst_sp, size_sp
+    integer(c_int), dimension(*),         intent(in) :: idsurfpan
+    integer(c_int), dimension(*),         intent(in) :: idvortlatt
+    real(c_float), dimension(ntot),      intent(out) :: b_vec
+    real(c_float), dimension(ntot*ntot), intent(out) :: A_mat
+  end subroutine cuda_build_row
 
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                 part_idx_start, part_intlist_npart, part_intlist_idx,                &

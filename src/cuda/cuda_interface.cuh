@@ -46,6 +46,19 @@ extern "C"
                         float *result_vel
                         );
 
+    void cuda_build_row 
+                        (
+                        float sp_cen[], float vl_cen[], int idsurfpan[], int idvortlatt[],
+                        float b_vec_static[], float norm[],
+                        float uvort[], float edge_len[], float area[],
+                        float n_ver[], float verp[], float tang[],
+                        float edge_uni[], float sinTi[], float cosTi[],
+                        float bernoulli_source_id[], float bernoulli_source[],
+                        float ub[], float wind[],
+                        int ntot, int nst, int nst_sp, int size_sp,
+                        float *b_vec, float *A_mat
+                        );
+
 #ifdef __cplusplus
 }
 #endif
