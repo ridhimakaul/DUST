@@ -2,7 +2,8 @@
 #include <cuda.h>
 #include <math.h>
 #include "cuda_math.cuh"
-//#include "cuda_doublet.cuh"
+#include "cuda_doublet.cuh"
+#include "cuda_interface.cuh"
 
 __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan, int *idvortlatt,
                                    float *b_vec_static, float *normal,

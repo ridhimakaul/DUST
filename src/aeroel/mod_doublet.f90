@@ -245,7 +245,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
       ! === TEST THRESHOLDS ===
       !> Relative threshold ---
       if ( hi .gt. this%edge_len(i1)*r_Rankine ) then
-        v_dou = v_dou + ( (this%edge_len(i1)-ai)/r2 + ai/r1 )/(hi**2.0_wp) * &
+        v_dou = v_dou + ( (this%edge_len(i1)-ai)/R2 + ai/R1 )/(hi**2.0_wp) * &
                         cross(this%edge_uni(:,i1),hv)
       else
         ! === TEST THRESHOLDS ===

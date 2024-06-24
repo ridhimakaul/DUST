@@ -350,9 +350,9 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
 
     call potential_calc_doublet(this, pdou, pos)
 
-    phix = - phix 
-    phiy = - phiy 
-    pdou = - pdou 
+    phix = -phix 
+    phiy = -phiy 
+    pdou = -pdou 
 
   end if
 
@@ -1028,7 +1028,7 @@ end subroutine create_chtls_stencil_surfpan
 !!
 !! The subroutine calculates all the relevant geometrical quantities of a
 !! surface panel
-subroutine calc_geo_data_surfpan(this,vert)
+subroutine calc_geo_data_surfpan(this, vert)
   class(t_surfpan), intent(inout) :: this
   real(wp), intent(in) :: vert(:,:)
 

@@ -1,0 +1,239 @@
+#include <cuda_runtime.h>
+#include <math.h>
+#include "cuda_math.cuh"
+#include "cuda_geo.cuh" 
+
+// quad
+//vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z, 4x, 4y, 4z}
+//        0   1   2   3   4   5   6   7   8   9  10  11
+// ver_1 = {0 1 2}
+// ver_2 = {3 4 5}
+// ver_3 = {6 7 8}
+// ver_4 = {9 10 11}
+
+// tria
+// vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z}
+//         0   1   2   3   4   5   6   7   8
+// ver_1 = {0 1 2}
+// ver_2 = {3 4 5}
+// ver_3 = {6 7 8}
+
+__device__ void calc_geo_data_quad(float *vert, float *verp, 
+                                    float *cen, float *nor, float area,  
+                                    float *tang_1, float *tang_2, 
+                                    float *edge_vec, float *edge_uni, 
+                                    float *cosTi, float *sinTi)
+{   
+    // calculate center of the panel
+    int n_ver = 4;
+    float cen[3] = {0.0f, 0.0f, 0.0f};
+    
+
+    for (int i1 = 0; i1 < n_ver; i1++)
+    {
+        cen[0] += vert[i1 * 3];
+        cen[1] += vert[i1 * 3 + 1];
+        cen[2] += vert[i1 * 3 + 2];
+    }
+
+    cen[0] = cen[0] / n_ver;
+    cen[1] = cen[1] / n_ver;
+    cen[2] = cen[2] / n_ver; 
+
+    // diagonal vector of the panel 
+    float diag_1[3] = {0.0f, 0.0f, 0.0f};
+    float diag_2[3] = {0.0f, 0.0f, 0.0f};
+    float nor[3] = {0.0f, 0.0f, 0.0f};
+    // calculate normal of the panel
+    // this%ver(:,3) - this%ver(:,1)
+    diag_1[0] = vert[6] - vert[0]; 
+    diag_1[1] = vert[7] - vert[1]; 
+    diag_2[2] = vert[8] - vert[2];
+    // this%ver(:,4) - this%ver(:,2)
+    diag_2[0] = vert[9] - vert[3];
+    diag_2[1] = vert[10] - vert[4]; 
+    diag_2[2] = vert[11] - vert[5];
+    cross(diag_1, diag_2, nor);
+
+    // area of the panel
+    float area = 0.5 * normf(2, nor);
+    
+    // normalize norm
+    float norm_nor = normf(2, nor);
+    nor[0] = nor[0]/norm_nor;
+    nor[1] = nor[1]/norm_nor;
+    nor[2] = nor[2]/norm_nor;
+
+    // local tangent unit vector
+    float tanl[3] = {0.0f, 0.0f, 0.0f};
+    float tang_1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_2[3] = {0.0f, 0.0f, 0.0f};
+    // this%ver(:,nsides) + this%ver(:,1)
+    tanl[0] = 0.5f*(vert[9] - vert[0]) - cen[0]; 
+    tanl[1] = 0.5f*(vert[10] - vert[1]) - cen[1];
+    tanl[2] = 0.5f*(vert[11] - vert[2]) - cen[2];
+    
+    float norm_tanl = normf(2, tanl);
+    tang_1[0] = tanl[0] / norm_tanl;
+    tang_1[1] = tanl[1] / norm_tanl;
+    tang_1[2] = tanl[2] / norm_tanl;
+    cross(nor, tang_1, tang_2);
+
+    // vector connecting two consecutive vertices
+    float edge_vec[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_uni[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_len[4] = {0.0f, 0.0f, 0.0f, 0.0f}; 
+    float cosTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float sinTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float verp[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+
+    for (int i1 = 0; i1 < n_ver; i1++)
+    {
+        int indp1 = next_quad[i1];
+        float curr_ver[3] = {vert[i1 * 3], vert[i1 * 3 + 1], vert[i1 * 3 + 2]}; 
+        float curr_vec[3] = {0.0f, 0.0f, 0.0f};
+        float curr_uni[3] = {0.0f, 0.0f, 0.0f}; 
+        float dist[3] = {0.0f, 0.0f, 0.0f};
+
+        curr_vec[0] = vert[indp1 * 3] - vert[i1 * 3];
+        curr_vec[1] = vert[indp1 * 3 + 1] - vert[i1 * 3 + 1];
+        curr_vec[2] = vert[indp1 * 3 + 2] - vert[i1 * 3 + 2];
+        // length of the edge
+        edge_len[i1] = normf(2, curr_vec);
+        // vector of the edge
+        edge_vec[i1 * 3] = curr_vec[0];
+        edge_vec[i1 * 3 + 1] = curr_vec[1];
+        edge_vec[i1 * 3 + 2] = curr_vec[2];
+        // unit vector of the edge
+        curr_uni[0] = curr_vec[0] / edge_len[i1];
+        curr_uni[1] = curr_vec[1] / edge_len[i1];
+        curr_uni[2] = curr_vec[2] / edge_len[i1];
+        edge_uni[i1 * 3] = curr_uni[0];
+        edge_uni[i1 * 3 + 1] = curr_uni[1];
+        edge_uni[i1 * 3 + 2] = curr_uni[2];
+        // surface panel own field (only for source)
+        dot_product(tang_1, curr_uni, &cosTi[i1]);
+        dot_product(tang_2, curr_uni, &sinTi[i1]);
+        // project the vertex to the plane
+        dist[0] = curr_ver[0] - cen[0];
+        dist[1] = curr_ver[1] - cen[1];
+        dist[2] = curr_ver[2] - cen[2];
+        // projected vertex on mean plane
+        float res_dot = 0.0f;
+        dot_product(dist, nor, &res_dot);
+        verp[i1 * 3]     = curr_ver[0] - nor[0] * res_dot; 
+        verp[i1 * 3 + 1] = curr_ver[1] - nor[1] * res_dot;
+        verp[i1 * 3 + 2] = curr_ver[2] - nor[2] * res_dot;
+    }
+}
+
+__device__ void calc_geo_data_tri(float *vert, float *verp,
+                                   float *cen, float *nor, float area,
+                                   float *tang_1, float *tang_2,
+                                   float *edge_vec, float *edge_uni,
+                                   float *cosTi, float *sinTi)
+{
+    // calculate center of the panel
+    int n_ver = 3;
+    float cen[3] = {0.0f, 0.0f, 0.0f};
+
+    for (int i1 = 0; i1 < n_ver; i1++)
+    {
+        cen[0] += vert[i1 * 3];
+        cen[1] += vert[i1 * 3 + 1];
+        cen[2] += vert[i1 * 3 + 2];
+    }
+
+    cen[0] = cen[0] / n_ver;
+    cen[1] = cen[1] / n_ver;
+    cen[2] = cen[2] / n_ver;
+
+    // calculate normal of the panel
+    
+    float diag_1[3] = {0.0f, 0.0f, 0.0f};
+    float diag_2[3] = {0.0f, 0.0f, 0.0f};
+    float nor[3] = {0.0f, 0.0f, 0.0f};
+    // this%ver(:,3) - this%ver(:,2)
+    // diagonal vector of the panel
+    diag_1[0] = vert[6] - vert[3];
+    diag_1[1] = vert[7] - vert[4];
+    diag_2[2] = vert[8] - vert[5];
+    // this%ver(:,1) - this%ver(:,2)
+    diag_2[0] = vert[0] - vert[3];
+    diag_2[1] = vert[1] - vert[4];
+    diag_2[2] = vert[2] - vert[5];
+
+    cross(diag_1, diag_2, nor);
+
+    // area of the panel
+    float area = 0.5 * normf(2, nor);
+
+    // normalize normal vector
+    float norm_nor = normf(2, nor);
+    nor[0] = nor[0] / norm_nor;
+    nor[1] = nor[1] / norm_nor;
+    nor[2] = nor[2] / norm_nor;
+
+    // local tangent unit vector
+    float tanl[3] = {0.0f, 0.0f, 0.0f};
+    float tang_1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_2[3] = {0.0f, 0.0f, 0.0f};
+
+    tanl[0] = 0.5f * (vert[6] - vert[0]) - cen[0];
+    tanl[1] = 0.5f * (vert[7] - vert[1]) - cen[1];
+    tanl[2] = 0.5f * (vert[8] - vert[2]) - cen[2];
+
+    float norm_tanl = normf(2, tanl);
+    tang_1[0] = tanl[0] / norm_tanl;
+    tang_1[1] = tanl[1] / norm_tanl;
+    tang_1[2] = tanl[2] / norm_tanl;
+    cross(nor, tang_1, tang_2);
+
+    // vector connecting two consecutive vertices
+    float edge_vec[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_uni[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_len[3] = {0.0f, 0.0f, 0.0f};
+    float cosTi[3] = {0.0f, 0.0f, 0.0f};
+    float sinTi[3] = {0.0f, 0.0f, 0.0f};
+    float verp[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+
+    for (int i1 = 0; i1 < n_ver; i1++)
+    {
+        int indp1 = next_tri[i1];
+        float curr_ver[3] = {vert[i1 * 3], vert[i1 * 3 + 1], vert[i1 * 3 + 2]};
+        float curr_vec[3] = {0.0f, 0.0f, 0.0f};
+        float curr_uni[3] = {0.0f, 0.0f, 0.0f};
+        float dist[3] = {0.0f, 0.0f, 0.0f};
+
+        curr_vec[0] = vert[indp1 * 3] - vert[i1 * 3];
+        curr_vec[1] = vert[indp1 * 3 + 1] - vert[i1 * 3 + 1];
+        curr_vec[2] = vert[indp1 * 3 + 2] - vert[i1 * 3 + 2];
+        // length of the edge
+        edge_len[i1] = normf(2, curr_vec);
+        // vector of the edge
+        edge_vec[i1 * 3] = curr_vec[0];
+        edge_vec[i1 * 3 + 1] = curr_vec[1];
+        edge_vec[i1 * 3 + 2] = curr_vec[2];
+        // unit vector of the edge
+        curr_uni[0] = curr_vec[0] / edge_len[i1];
+        curr_uni[1] = curr_vec[1] / edge_len[i1];
+        curr_uni[2] = curr_vec[2] / edge_len[i1];
+        edge_uni[i1 * 3] = curr_uni[0];
+        edge_uni[i1 * 3 + 1] = curr_uni[1];
+        edge_uni[i1 * 3 + 2] = curr_uni[2];
+        // surface panel own field (only for source)
+        dot_product(tang_1, curr_uni, &cosTi[i1]);
+        dot_product(tang_2, curr_uni, &sinTi[i1]);
+        // project the vertex to the plane
+        dist[0] = curr_ver[0] - cen[0];
+        dist[1] = curr_ver[1] - cen[1];
+        dist[2] = curr_ver[2] - cen[2];
+        // projected vertex on mean plane
+        float res_dot = 0.0f;
+        dot_product(dist, nor, &res_dot);
+        verp[i1 * 3] = curr_ver[0] - nor[0] * res_dot;
+        verp[i1 * 3 + 1] = curr_ver[1] - nor[1] * res_dot;
+        verp[i1 * 3 + 2] = curr_ver[2] - nor[2] * res_dot;
+    }
+}
+
