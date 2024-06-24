@@ -1,0 +1,18 @@
+comp_name = right_wing
+geo_file = wing_p.in
+ref_tag = Right
+
+comp_name = right_wing2
+geo_file = wing_v.in
+ref_tag = Right2
+
+comp_name = right_wing3
+geo_file = wing_p.in
+ref_tag = Right3
+
+comp_name = right_wing4
+geo_file = wing_v.in
+ref_tag = Right4
+
+file_name = geo_input.h5 
+

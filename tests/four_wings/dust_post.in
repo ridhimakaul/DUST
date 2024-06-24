@@ -1,0 +1,35 @@
+basename = Postprocessing/post
+data_basename = Output/wings
+
+analysis = {
+  name = v1
+  type = Viz
+
+  format = vtk !tecplot
+
+  start_res = 1
+  end_res = 6
+  step_res = 1
+  wake = T
+
+  variable = Vorticity
+  variable = Pressure
+
+}
+
+
+!analysis = {
+
+type = integral_loads
+name = loads_full
+start_res = 30 
+end_res   = 61
+step_res  = 1
+format   = dat
+
+average = T 
+component = right_wing  
+reference_tag = 0
+
+}
+
