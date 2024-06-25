@@ -605,15 +605,15 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
 
     !> 1.2) Arrays definition
     do ip = 1, n_prt
-      id_part(ip)                = wake%part_p(ie)%p%id
-      cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1),   kind=4)   
-      cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%cen(2),   kind=4)   
-      cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%cen(3),   kind=4)   
-      dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%dir(1),   kind=4)   
-      dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%dir(2),   kind=4)   
-      dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%dir(3),   kind=4)   
-      rVortex(id_part(ip))       = real(wake%part_p(ie)%p%r_Vortex, kind=4) 
-      mag(id_part(ip))           = real(wake%part_p(ie)%p%mag,      kind=4)  
+      id_part(ip)                = ip !wake%part_p(ip)%p%id
+      cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+      cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+      cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+      dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+      dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+      dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+      rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+      mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
     end do
 
     
@@ -797,15 +797,15 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       end do
   
       !> 2.4) Call CUDA
-      !call cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
-      !                    b_vec_static, norm, &
-      !                    uvort, edge_len, area, &
-      !                    n_ver, verp, tang, &
-      !                    edge_uni, sinTi, cosTi, & 
-      !                    bernoulli_source_id, bernoulli_source, &
-      !                    ub, wind, ntot, &
-      !                    nst, nst_sp, size_sp, &
-      !                    b_vec, A_mat)
+      call cuda_build_row(sp_cen, vl_cen, idsurfpan, idvortlatt, &
+                          b_vec_static, norm, &
+                          uvort, edge_len, area, &
+                          n_ver, verp, tang, &
+                          edge_uni, sinTi, cosTi, & 
+                          bernoulli_source_id, bernoulli_source, &
+                          ub, wind, ntot, &
+                          nst, nst_sp, size_sp, &
+                          b_vec, A_mat)
   
   
       !! ** PRINT DEBUG **
@@ -821,7 +821,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       !print *, ntot
       !print *, elems(1)%p%edge_uni
       !print *, edge_uni
-      !print *, b_vec
+      print *, b_vec
       !print *, b_vec_static((2-1)*ntot + 1)
       !print *, b_vec_static((1-1)*ntot + 2)
       !print *, linsys%b_static(1,2)  
@@ -841,6 +841,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
         call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
       enddo
     !$omp end do nowait
+      print *, linsys%b
       !>    Then all the dynamic ones (passing as start and end the whole system)
     !$omp do
       do ie = nst+1, ntot
