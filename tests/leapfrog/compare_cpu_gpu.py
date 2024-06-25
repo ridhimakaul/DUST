@@ -1,10 +1,8 @@
 import numpy as np
 import h5py
-import sys
-import os
 
 sol_dsets = ['/ParticleWake/WakePoints', '/ParticleWake/WakeVort'] 
-sol_descr = ['Particles position   ', 'Particles Intensity  ']
+sol_descr = ['Particles position      ', 'Particles Intensity  ']
 
 folder = './output/' 
 suffix = '.h5'

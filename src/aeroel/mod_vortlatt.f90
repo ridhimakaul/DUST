@@ -171,10 +171,11 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
     call elems(j1)%p%compute_psi( linsys%A(ie,j1), b1,  &
                                   this%cen, this%nor, ie, j1 )
 
+    wind = variable_wind(elems(j1)%p%cen, sim_param%time)
+    
     if (ie .eq. j1) then
       
       !> Diagonal, we are certainly employing vortrin, enforce the b.c. on ie
-      wind = variable_wind(elems(ie)%p%cen, sim_param%time)
       linsys%b(ie) = linsys%b(ie) + &
                 b1*sum(elems(ie)%p%nor*(elems(ie)%p%ub-wind-elems(j1)%p%uvort))
     
@@ -182,8 +183,7 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
 
       !> off-diagonal: if it is a vortrin b1 is zero, if it is a surfpan
       !  enforce the boundary condition on it (j1)
-      wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-      linsys%b(ie) = linsys%b(ie) + &
+      linsys%b(ie) = linsys%b(ie) + & 
                 b1*sum(elems(j1)%p%nor*(elems(j1)%p%ub-wind-elems(j1)%p%uvort))
 
     endif

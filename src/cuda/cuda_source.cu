@@ -2,7 +2,7 @@
 #include <math.h>
 #include "cuda_math.cuh"
 #include "cuda_interface.cuh"
-//#include "cuda_doublet.cuh"
+#include "cuda_doublet.cuh"
 #include "cuda_source.cuh"
 
 __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float *edge_len,  
@@ -66,12 +66,14 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
     sou -= zQ * dou; 
 }
 
-__device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *verp, float *edge_len, 
-                                       float *ver, float *edge_vec, float *cosTi, float *sinTi, 
-                                       float phix, float phiy)
+__device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float *cen, float *verp,
+                                       float *edge_len, float *edge_vec, 
+                                       float *tang_1, float *tang_2, float *nor,
+                                       float *cosTi, float *sinTi,
+                                       float *vel)
 {
-    phix = 0.0f;
-    phiy = 0.0f;
+    float phix = 0.0f;
+    float phiy = 0.0f;
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         int indp1 = 0;
@@ -104,16 +106,17 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *verp, float
         phiy -= souLog * cosTi[i1];
     }; 
 
-    //cuda_potential_calc_doublet(int n_ver, float *cen, float *nor,
-    //                            float *pos, float *ver, float *edge_vec,
-    //                            float pdou);
-    //phix = -phix; 
-    //phiy = -phiy; 
-    //pdou = -pdou;  
-//
-    //vel[0]  = tang[0] * phix + tang[1] * phiy + nor[0] * pdou;
-    //vel[1]  = tang[2] * phix + tang[3] * phiy + nor[1] * pdou;
-    //vel[2]  = tang[4] * phix + tang[5] * phiy + nor[2] * pdou;
+    float pdou = 0.0f;
+    cuda_potential_calc_doublet(n_ver, cen, nor,
+                                pos, ver, edge_vec,
+                                pdou);
+    phix = -phix; 
+    phiy = -phiy; 
+    pdou = -pdou;  
+
+    vel[0]  = tang_1[0] * phix + tang_2[0] * phiy + nor[0] * pdou;
+    vel[1]  = tang_1[1] * phix + tang_2[1] * phiy + nor[1] * pdou;
+    vel[2]  = tang_1[2] * phix + tang_2[2] * phiy + nor[2] * pdou;
 }
 
 

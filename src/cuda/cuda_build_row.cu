@@ -3,23 +3,158 @@
 #include <math.h>
 #include "cuda_math.cuh"
 #include "cuda_doublet.cuh"
+#include "cuda_source.cuh"
+#include "cuda_geo.cuh"
 #include "cuda_interface.cuh"
 
-__global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan, int *idvortlatt,
-                                   float *b_vec_static, float *normal,
-                                   float *uvort, float *edge_len, float *area,
-                                   float *n_ver, float *verp, float *tang,
-                                   float *edge_uni, float *sinTi, float *cosTi,
-                                   float *bernoulli_source_id, float *bernoulli_source,
-                                   float *ub, float *wind,
-                                    int ntot, int nst, int nst_sp, int size_sp,
-                                   float *b_vec_gpu, float *A_mat_gpu)
+__global__ void ker_cuda_build_row_surfpan(int ntot, int ista, int iend, 
+                                            int *id_sp, int *id_vl, int *n_ver, 
+                                            float vert[], float verp[],
+                                            float cen_pan[], float area[],
+                                            float uvort[], float ub[], float wind[],
+                                            float tang_1[], float tang_2[], float normal[],
+                                            float edge_vec[], float edge_uni[], float edge_len[],
+                                            float sinTi[], float cosTi[],
+                                            float b_vec_static[], float b_vec_gpu[], float A_mat_gpu[]) 
+{
+    int ie = blockIdx.x * blockDim.x + threadIdx.x;
+    // data of id panel 
+    float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]}; 
+    if (ie < ntot)
+    {
+        // ** Static Surface panels elements**
+        for (int j1 = 0; j1 < ista - 1; j1++)
+        {
+            float normal_j1[3] = {normal[j1*3], normal[j1*3 + 1], normal[j1*3 + 2]};
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+
+            rel_vel[0] = -wind[j1*3] - uvort[j1*3]; 
+            rel_vel[1] = -wind[j1*3 + 1] - uvort[j1*3 + 1];
+            rel_vel[2] = -wind[j1*3 + 2] - uvort[j1*3 + 2]; 
+
+            float non_penetration = 0.0f;
+            dot_product(normal_j1, rel_vel, &non_penetration);
+            b_vec_gpu[ie] += non_penetration*b_vec_static[ie * ntot + j1]; 
+        }
+
+        // ** Dynamic Surface panels elements ** A_pp
+        for (int j1 = ista; j1 < iend; j1++)
+        {
+            // data of id panel
+            float cen_j1[3] = {cen_pan[j1 * 3], cen_pan[j1 * 3 + 1], cen_pan[j1 * 3 + 2]};
+            float ver_j1[12] = {vert[j1 * 12], vert[j1 * 12 + 1], vert[j1 * 12 + 2],
+                                vert[j1 * 12 + 3], vert[j1 * 12 + 4], vert[j1 * 12 + 5],
+                                vert[j1 * 12 + 6], vert[j1 * 12 + 7], vert[j1 * 12 + 8],
+                                vert[j1 * 12 + 9], vert[j1 * 12 + 10], vert[j1 * 12 + 11]};
+            float normal_j1[3] = {normal[j1 * 3], normal[j1 * 3 + 1], normal[j1 * 3 + 2]};
+            float tang_1_j1[3] = {tang_1[j1 * 3], tang_1[j1 * 3 + 1], tang_1[j1 * 3 + 2]};
+            float tang_2_j1[3] = {tang_2[j1 * 3], tang_2[j1 * 3 + 1], tang_2[j1 * 3 + 2]};
+            float edge_vec_j1[12] = {edge_vec[j1 * 12], edge_vec[j1 * 12 + 1], edge_vec[j1 * 12 + 2],
+                                     edge_vec[j1 * 12 + 3], edge_vec[j1 * 12 + 4], edge_vec[j1 * 12 + 5],
+                                     edge_vec[j1 * 12 + 6], edge_vec[j1 * 12 + 7], edge_vec[j1 * 12 + 8],
+                                     edge_vec[j1 * 12 + 9], edge_vec[j1 * 12 + 10], edge_vec[j1 * 12 + 11]};
+            float edge_uni_j1[12] = {edge_uni[j1 * 12], edge_uni[j1 * 12 + 1], edge_uni[j1 * 12 + 2],
+                                     edge_uni[j1 * 12 + 3], edge_uni[j1 * 12 + 4], edge_uni[j1 * 12 + 5],
+                                     edge_uni[j1 * 12 + 6], edge_uni[j1 * 12 + 7], edge_uni[j1 * 12 + 8],
+                                     edge_uni[j1 * 12 + 9], edge_uni[j1 * 12 + 10], edge_uni[j1 * 12 + 11]};
+            float edge_len_j1[4] = {edge_len[j1 * 4], edge_len[j1 * 4 + 1], edge_len[j1 * 4 + 2], edge_len[j1 * 4 + 3]};
+            float sinTi_j1[4] = {sinTi[j1*4], sinTi[j1*4 + 1], sinTi[j1*4 + 2], sinTi[j1*4 + 3]};
+            float cosTi_j1[4] = {cosTi[j1*4], cosTi[j1*4 + 1], cosTi[j1*4 + 2], cosTi[j1*4 + 3]};
+            int n_ver_j1 = n_ver[j1];
+            float dou = 0.0f; 
+            float sou = 0.0f; 
+
+            if (ie != j1)
+            {
+                cuda_potential_calc_doublet(n_ver_j1, cen_j1, normal_j1, cen_ie, ver_j1, edge_vec_j1, dou);
+            }
+            else
+            {
+                dou = -2.0 * M_PI;
+            }
+
+            A_mat_gpu[ie * ntot + j1] = -dou; 
+
+            // check index panel 
+            if ()
+            {
+                cuda_potential_calc_sou(n_ver_j1, cen_j1, normal_j1, edge_len_j1, cen_ie, ver_j1, verp, edge_vec_j1, dou, sou);
+                b_vec_gpu[ie] += sou; 
+            }
+            else 
+            {
+                b_vec_gpu[ie] += 0.0f; 
+            }
+        }
+    }
+};
+
+__global__ void ker_cuda_build_row_vortlatt(ntot, ista, iend,
+                                            id_sp, id_vl, n_ver,
+                                            d_vert, d_verp,
+                                            d_cen_pan, d_area,
+                                            uvort, ub, wind,
+                                            d_tang_1, d_tang_2, d_normal,
+                                            d_edge_vec, d_edge_uni, d_edge_len,
+                                            d_sinTi, d_cosTi,
+                                            b_vec_static, d_b_vec_gpu, d_A_mat_gpu)
+{
+    int id = blockIdx.x * blockDim.x + threadIdx.x;
+    if (id < ntot)
+    {
+        for (int j = 0; j < ista - 1; j++)
+        {
+            float nor[3] = {normal[j * 3], normal[j * 3 + 1], normal[j * 3 + 2]};
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+
+            rel_vel[0] = -wind[j * 3] - uvort[j * 3];
+            rel_vel[1] = -wind[j * 3 + 1] - uvort[j * 3 + 1];
+            rel_vel[2] = -wind[j * 3 + 2] - uvort[j * 3 + 2];
+
+            float non_penetration = 0.0f;
+            dot_product(nor, rel_vel, &non_penetration);
+            b_vec_gpu[id] += non_penetration * b_vec_static[id * ntot + j];
+
+        }
+        for (int j = ista; j < iend; j++)
+        {
+
+            cuda_velocity_calc_doublet(n_ver, cen, nor, pos, ver, edge_vec, dou); 
+
+            dot_product(nor, vdou, &Aij); 
+            A_mat_gpu[id * ntot + j] = -Aij; 
+
+            if (id != j)
+            {
+                
+            }
+            else
+            {
+
+            }
+        }
+    }
+}; 
+
+
+
+
+/*
+__global__ void ker_cuda_build_row(int ntot, 
+                                    int *id_sp, int *id_vl,
+                                    float vert[], float verp[],
+                                    float cen_pan[], float area[],
+                                    float uvort[], float ub[], float wind[],
+                                    float tang_1[], float tang_2[], float normal[],
+                                    float edge_vec[], float edge_uni[], float edge_len[],
+                                    float sinTi[], float cosTi[],
+                                    float b_vec_static[], float b_vec_gpu[], float A_mat_gpu[]) 
 {
 
     // ** Static Surface panels elements** 
     for (int i = 0; i < nst_sp; i++) 
     {   
-        int id = idsurfpan[i]-1;
+        int id = id_sp[i]-1;
         b_vec_gpu[id] = 0.0f;
     
         //  ** Static part inside the row ** (Checked consistency with cpu)
@@ -34,7 +169,7 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
                                         -wind[(j)*3 + 1]-uvort[(j)*3 + 1], 
                                         -wind[(j)*3 + 2]-uvort[(j)*3 + 2]};
 
-            prod_sum(normal_pan, wind_uvort_pan, sum_result);
+            dot_product(normal_pan, wind_uvort_pan, sum_result); // ** Scalar product **
 
             b_vec_gpu[id] =  b_vec_gpu[id] + b_vec_static[ (id) * ntot + j ] * sum_result[0];
         }
@@ -53,12 +188,12 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
                 dou = -2.0 * M_PI;
             }
 
-            A_mat_gpu[(id)*3 + j] = -dou;
+            A_mat_gpu[id*3 + j] = -dou;
 
             float sou = 0.0f;
-            // cuda_potential_calc_sou(n_ver, cen, nor, edge_len,  
-            //                            pos, ver, verp, 
-            //                            edge_vec, dou, sou)
+            cuda_potential_calc_sou(n_ver, cen, nor, edge_len,  
+                                        pos, ver, verp, 
+                                        edge_vec, dou, sou)
             float b1 =  sou;
 
             float sum_result[1] = {0.0f};
@@ -99,11 +234,6 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
         }
 
         // Moving part inside the loop
-
-
-
-        
-
     }
 
     // ** Dynamic Surface panels elements ** 
@@ -118,92 +248,106 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
         // ** the same of the upper but substituting nst with "1" **
     }
 }
+*/
 
 
-void cuda_build_row(float sp_cen[], float vl_cen[], int idsurfpan[], int idvortlatt[],
-                    float b_vec_static[], float normal[], 
-                    float uvort[], float  edge_len[], float  area[],
-                    float n_ver[], float verp[], float tang[],
-                    float edge_uni[], float sinTi[], float cosTi[], 
-                    float bernoulli_source_id[], float bernoulli_source[], 
-                    float ub[], float wind[], 
-                    int ntot, int nst, int nst_sp, int size_sp, 
-                    float* b_vec, float* A_mat)
+void cuda_build_row(int ntot, int size_sp, int size_vl, int nstatic,
+                    int n_ver[], int id_sp[], int id_vl[],
+                    float vert[],
+                    float uvort[], float ub[], float wind[],
+                    float *A_mat, float *b_vec, float *b_vec_static)
 {
-                
-    float *d_sp_cen, *d_vl_cen, *d_b_vec_static, *d_normal;
-    float *d_uvort, *d_edge_len, *d_area, *d_n_ver, *d_verp, *d_tang, *d_edge_uni, *d_sinTi, *d_cosTi;
-    float *d_bernoulli_source_id, *d_bernoulli_source, *d_ub, *d_wind;
-    float *d_b_vec_gpu, *d_A_mat_gpu;
-    int   *d_idsurfpan, *d_idvortlatt;
+    int   *d_id_sp, *d_id_vl, *d_n_ver; 
+    float *d_vert;  
+    float *d_uvort, *d_ub, *d_wind;
+    float *d_A_mat_gpu, *d_b_vec_gpu, *d_b_vec_static;
 
+    float *d_vert, *d_verp, *d_cen_pan, *d_area;
+    float *d_tang_1, *d_tang_2, *d_normal;
+    float *d_edge_vec, *d_edge_len, *d_edge_uni;
+    float *d_sinTi, *d_cosTi;
+    
     //allocate memory on the device (GPU)
-    cudaMalloc(&d_sp_cen,                 sizeof(float) * 3 * size_sp);
-    cudaMalloc(&d_vl_cen,                 sizeof(float) * 3 * (ntot-size_sp));
-    cudaMalloc(&d_idsurfpan,              sizeof(float) * size_sp);
-    cudaMalloc(&d_idvortlatt,             sizeof(float) * (ntot-size_sp));
-    cudaMalloc(&d_b_vec_static,           sizeof(float) * ntot * ntot);
-    cudaMalloc(&d_normal,                 sizeof(float) * 3 * ntot);
-    cudaMalloc(&d_uvort,                  sizeof(float) * 3 * ntot);
-    cudaMalloc(&d_edge_len,               sizeof(float) * 4 * ntot);
-    cudaMalloc(&d_area,                   sizeof(float) * ntot);
-    cudaMalloc(&d_n_ver,                  sizeof(float) * ntot);
-    cudaMalloc(&d_verp,                   sizeof(float) * 12 * ntot);
-    cudaMalloc(&d_tang,                   sizeof(float) * 6 * ntot);
-    cudaMalloc(&d_edge_uni,               sizeof(float) * 12 * ntot);
-    cudaMalloc(&d_sinTi,                  sizeof(float) * ntot);
-    cudaMalloc(&d_cosTi,                  sizeof(float) * ntot);
-    cudaMalloc(&d_bernoulli_source_id,    sizeof(float) * size_sp);
-    cudaMalloc(&d_bernoulli_source,       sizeof(float) * size_sp);
+    cudaMalloc(&d_id_sp,                  sizeof(int) * 1 * size_sp);
+    cudaMalloc(&d_id_vl,                  sizeof(int) * 1 * size_vl);
+    cudaMalloc(&d_n_ver,                  sizeof(int) * 1 * ntot);
+    cudaMalloc(&d_vert,                   sizeof(float) * 12 * ntot);
+    
     cudaMalloc(&d_ub,                     sizeof(float) * 3 * ntot);
     cudaMalloc(&d_wind,                   sizeof(float) * 3 * ntot);
-    cudaMalloc(&d_b_vec_gpu,              sizeof(float) * ntot);
+    cudaMalloc(&d_uvort,                  sizeof(float) * 3 * ntot);
+
+    cudaMalloc(&d_b_vec_gpu,              sizeof(float) * 1 * ntot);
     cudaMalloc(&d_A_mat_gpu,              sizeof(float) * ntot * ntot);
+    cudaMalloc(&d_b_vec_static,           sizeof(float) * ntot * ntot);
+
+    // allocate output of build geo 
+    cudaMalloc(&d_verp,                   sizeof(float) * 12 * ntot);
+    cudaMalloc(&d_normal,                 sizeof(float) * 3 * ntot);
+    cudaMalloc(&d_cen_pan,                sizeof(float) * 3 * ntot);
+    cudaMalloc(&d_area,                   sizeof(float) * 1 * ntot);
+    cudaMalloc(&d_tang_1,                 sizeof(float) * 3 * ntot);
+    cudaMalloc(&d_tang_2,                 sizeof(float) * 3 * ntot);
+    cudaMalloc(&d_edge_vec,               sizeof(float) * 12 * ntot);
+    cudaMalloc(&d_edge_uni,               sizeof(float) * 12 * ntot); 
+    cudaMalloc(&d_edge_len,               sizeof(float) * 4 * ntot);
+    cudaMalloc(&d_sinTi,                  sizeof(float) * ntot);
+    cudaMalloc(&d_cosTi,                  sizeof(float) * ntot);
 
     // Copy the data from the host to the device (input)
-    cudaMemcpy(d_sp_cen,               sp_cen,               sizeof(float) * 3 * size_sp,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_vl_cen,               vl_cen,               sizeof(float) * 3 * (ntot-size_sp),  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_idsurfpan,            idsurfpan,            sizeof(float) * size_sp,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_idvortlatt,           idvortlatt,           sizeof(float) * (ntot-size_sp),  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_b_vec_static,         b_vec_static,         sizeof(float) * ntot * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_normal,               normal,               sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_uvort,                uvort,                sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_edge_len,             edge_len,             sizeof(float) * 4 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_area,                 area,                 sizeof(float) * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_n_ver,                n_ver,                sizeof(float) * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_verp,                 verp,                 sizeof(float) * 12 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_tang,                 tang,                 sizeof(float) * 6 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_edge_uni,             edge_uni,             sizeof(float) * 12 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_sinTi,                sinTi,                sizeof(float) * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_cosTi,                cosTi,                sizeof(float) * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_bernoulli_source_id,  bernoulli_source_id,  sizeof(float) * size_sp,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_bernoulli_source,     bernoulli_source,     sizeof(float) * size_sp,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_ub,                   ub,                   sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_wind,                 wind,                 sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_b_vec_gpu,            d_b_vec_gpu,          sizeof(float) * ntot,  cudaMemcpyHostToDevice);
-    cudaMemcpy(d_A_mat_gpu,            d_A_mat_gpu,          sizeof(float) * ntot * ntot,  cudaMemcpyHostToDevice);
-    
+    cudaMemcpy(d_id_sp,      id_sp,       sizeof(int) * size_sp,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_id_vl,      id_vl,       sizeof(int) * size_vl,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_n_ver,      n_ver,       sizeof(int) * ntot,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_vert,       vert,        sizeof(float) * 12 * ntot,  cudaMemcpyHostToDevice);
+
+    cudaMemcpy(d_b_vec_static, b_vec_static, sizeof(float) * ntot * ntot,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_uvort,        uvort,        sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_ub,           ub,           sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
+    cudaMemcpy(d_wind,         wind,         sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
+
     // Define the number of threads and blocks
     int threadsPerBlock = 256;
     int max_size = ntot; 
     int blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
+    // call the kernel to build the geometry 
+    ker_cuda_build_geo<<<blocksPerGrid, threadsPerBlock>>>(ntot, d_n_ver, d_vert, d_verp, 
+                                                            d_cen_pan, d_area, 
+                                                            d_tang_1, d_tang_2, d_normal, 
+                                                            d_edge_vec, d_edge_uni, d_edge_len, 
+                                                            d_sinTi, d_cosTi);
     
     // Call the kernel
-    ker_cuda_build_row<<<blocksPerGrid, threadsPerBlock>>>(d_sp_cen, d_vl_cen, d_idsurfpan, d_idvortlatt, 
-                                                            d_b_vec_static, d_normal, d_uvort, d_edge_len, 
-                                                            d_area, d_n_ver, d_verp, d_tang, d_edge_uni,  
-                                                            d_sinTi, d_cosTi, d_bernoulli_source_id, d_bernoulli_source, 
-                                                            d_ub, d_wind, ntot, nst, nst_sp, size_sp, d_b_vec_gpu, d_A_mat_gpu);
 
+    // Idea: split matrix in four submatrices : [A_pp, Apv  = [b_p]
+    //                                            Avp, Avv] = [b_v] 
+    ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>( ntot,  ista,  iend,
+                                                                id_sp,  id_vl, n_ver,
+                                                                d_vert, d_verp,
+                                                                d_cen_pan, d_area,
+                                                                uvort, ub, wind,
+                                                                d_tang_1, d_tang_2, d_normal,
+                                                                d_edge_vec, d_edge_uni, d_edge_len,
+                                                                d_sinTi, d_cosTi,
+                                                                b_vec_static, d_b_vec_gpu, d_A_mat_gpu);
+    
+    ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ntot,  ista,  iend,
+                                                                id_sp,  id_vl, n_ver,
+                                                                d_vert, d_verp,
+                                                                d_cen_pan, d_area,
+                                                                uvort, ub, wind,
+                                                                d_tang_1, d_tang_2, d_normal,
+                                                                d_edge_vec, d_edge_uni, d_edge_len,
+                                                                d_sinTi, d_cosTi,
+                                                                b_vec_static, d_b_vec_gpu, d_A_mat_gpu);
+    
     // Copy the result back to the host (CPU)
     cudaMemcpy(A_mat, d_A_mat_gpu,           sizeof(float) * ntot * ntot, cudaMemcpyDeviceToHost);
     cudaMemcpy(b_vec, d_b_vec_gpu,           sizeof(float) * ntot,        cudaMemcpyDeviceToHost);
 
-    // Cleanup memory
-    cudaFree(d_sp_cen);              
-    cudaFree(d_vl_cen);              
-    cudaFree(d_idsurfpan); 
-    cudaFree(d_idvortlatt);           
+    // Cleanup memory              
+    cudaFree(d_cen_pan);              
+    cudaFree(d_id_sp); 
+    cudaFree(d_id_vl);           
     cudaFree(d_b_vec_static);        
     cudaFree(d_normal);                
     cudaFree(d_uvort);        
@@ -211,13 +355,12 @@ void cuda_build_row(float sp_cen[], float vl_cen[], int idsurfpan[], int idvortl
     cudaFree(d_area);  
     cudaFree(d_n_ver);  
     cudaFree(d_verp);  
-    cudaFree(d_tang);  
+    cudaFree(d_tang_1);
+    cudaFree(d_tang_2);  
     cudaFree(d_edge_uni);  
     cudaFree(d_sinTi);  
-    cudaFree(d_cosTi);         
-    cudaFree(d_bernoulli_source_id); 
-    cudaFree(d_bernoulli_source);    
+    cudaFree(d_cosTi);            
     cudaFree(d_wind);                
     cudaFree(d_b_vec_gpu);           
-    cudaFree(d_A_mat_gpu);           
+    cudaFree(d_A_mat_gpu);            
 }

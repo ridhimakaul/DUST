@@ -234,7 +234,6 @@ ENDIF()
 
 #add executables to be compiled
 IF (USE_CUDA) 
-
   #dust
   ADD_EXECUTABLE(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
   ADD_DEPENDENCIES(dust dustlib cuda_functions)

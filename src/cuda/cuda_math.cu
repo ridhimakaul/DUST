@@ -25,15 +25,3 @@ __device__ void dot_product(const float* a, const float* b, float* prod_v)
 {
     prod_v[0] =  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
-
-//  ** Element per element product and sum **
-__device__ void prod_sum(const float *a, const float *b, float *sum_result)
-{
-    float cross_v[3];
-
-    cross_v[0] = a[0] * b[0];
-    cross_v[1] = a[1] * b[1];
-    cross_v[2] = a[2] * b[2];
-
-    *sum_result = cross_v[0] + cross_v[1] + cross_v[2];
-}

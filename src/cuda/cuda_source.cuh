@@ -1,5 +1,5 @@
-#ifndef CUDA_DOUBLET_CUH
-#define CUDA_DOUBLET_CUH
+#ifndef CUDA_SOURCE_CUH
+#define CUDA_SOURCE_CUH
 
 #include <cuda_runtime.h>
 #include <math.h>

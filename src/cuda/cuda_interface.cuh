@@ -4,8 +4,10 @@
 #include <cuda.h>
 #include <math.h>
 #include "cuda_math.cuh"
+#include "cuda_geo.cuh"
 #include "cuda_vortpart.cuh" 
-//#include "cuda_doublet.cuh" 
+#include "cuda_doublet.cuh" 
+#include "cuda_source.cuh" 
 
 #ifdef __cplusplus
 extern "C"
@@ -48,15 +50,11 @@ extern "C"
 
     void cuda_build_row 
                         (
-                        float sp_cen[], float vl_cen[], int idsurfpan[], int idvortlatt[],
-                        float b_vec_static[], float norm[],
-                        float uvort[], float edge_len[], float area[],
-                        float n_ver[], float verp[], float tang[],
-                        float edge_uni[], float sinTi[], float cosTi[],
-                        float bernoulli_source_id[], float bernoulli_source[],
-                        float ub[], float wind[],
-                        int ntot, int nst, int nst_sp, int size_sp,
-                        float *b_vec, float *A_mat
+                        int ntot, int size_sp, int size_vl, int nstatic,  
+                        int n_ver[], int id_sp[], int id_vl[], 
+                        float vert[],                 
+                        float uvort[], float ub[], float wind[],                  
+                        float *A_mat, float *b_vec, float *b_vec_static       
                         );
 
 #ifdef __cplusplus

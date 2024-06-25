@@ -1,46 +1,107 @@
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh"
-#include "cuda_geo.cuh" 
+#include "cuda_geo.cuh"
+#include "cuda_interface.cuh"
 
-// quad
-//vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z, 4x, 4y, 4z}
-//        0   1   2   3   4   5   6   7   8   9  10  11
-// ver_1 = {0 1 2}
-// ver_2 = {3 4 5}
-// ver_3 = {6 7 8}
-// ver_4 = {9 10 11}
+__global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert, 
+                                  float *d_verp, float *d_cen_pan, float *d_area,
+                                   float *d_tang_1, float *d_tang_2, float *d_normal, 
+                                   float *d_edge_vec, float *d_edge_uni, float *d_edge_len,
+                                   float *d_sinTi, float *d_cosTi)
+{
+    int ie = blockIdx.x * blockDim.x + threadIdx.x;
+    if (ie < ntot) // all elements 
+    {
+        float cen[3] = {0.0f, 0.0f, 0.0f};
+        float area = 0.0f;
+        float nor[3] = {0.0f, 0.0f, 0.0f};
+        float tang_1[3] = {0.0f, 0.0f, 0.0f};
+        float tang_2[3] = {0.0f, 0.0f, 0.0f};
+        float edge_vec[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        float edge_uni[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        float edge_len[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        float cosTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        float sinTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        float verp[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-// tria
-// vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z}
-//         0   1   2   3   4   5   6   7   8
-// ver_1 = {0 1 2}
-// ver_2 = {3 4 5}
-// ver_3 = {6 7 8}
+        float vert[12] = {d_vert[ie * 12], d_vert[ie * 12 + 1], d_vert[ie * 12 + 2],
+                          d_vert[ie * 12 + 3], d_vert[ie * 12 + 4], d_vert[ie * 12 + 5],
+                          d_vert[ie * 12 + 6], d_vert[ie * 12 + 7], d_vert[ie * 12 + 8],
+                          d_vert[ie * 12 + 9], d_vert[ie * 12 + 10], d_vert[ie * 12 + 11]}; 
+        int n_ver = d_n_ver[ie];
+        if (n_ver == 3)
+        {
+            calc_geo_data_tri(vert, 
+                            verp, cen, nor, area, 
+                            tang_1, tang_2, 
+                            edge_vec, edge_uni, edge_len, 
+                            cosTi, sinTi);
+        }
+        else if (n_ver == 4) 
+        {
+            calc_geo_data_quad(vert, 
+                            verp, cen, nor, area, 
+                            tang_1, tang_2, 
+                            edge_vec, edge_uni, edge_len, 
+                            cosTi, sinTi);
+        } 
+        // recompact results in a single array
+        d_cen_pan[ie * 3] = cen[0];
+        d_cen_pan[ie * 3 + 1] = cen[1];
+        d_cen_pan[ie * 3 + 2] = cen[2];
+        d_area[ie] = area;
+        d_normal[ie * 3] = nor[0];
+        d_normal[ie * 3 + 1] = nor[1];
+        d_normal[ie * 3 + 2] = nor[2];
+        d_tang_1[ie * 3] = tang_1[0];
+        d_tang_1[ie * 3 + 1] = tang_1[1];
+        d_tang_1[ie * 3 + 2] = tang_1[2];
+        d_tang_2[ie * 3] = tang_2[0];
+        d_tang_2[ie * 3 + 1] = tang_2[1];
+        d_tang_2[ie * 3 + 2] = tang_2[2];
+        for (int i1 = 0; i1 < n_ver; i1++)
+        {
+            d_verp[ie * 12 + i1 * 3] = verp[i1 * 3];
+            d_verp[ie * 12 + i1 * 3 + 1] = verp[i1 * 3 + 1];
+            d_verp[ie * 12 + i1 * 3 + 2] = verp[i1 * 3 + 2];
+            d_edge_vec[ie * 12 + i1 * 3] = edge_vec[i1 * 3];
+            d_edge_vec[ie * 12 + i1 * 3 + 1] = edge_vec[i1 * 3 + 1];
+            d_edge_vec[ie * 12 + i1 * 3 + 2] = edge_vec[i1 * 3 + 2];
+            d_edge_uni[ie * 12 + i1 * 3] = edge_uni[i1 * 3];
+            d_edge_uni[ie * 12 + i1 * 3 + 1] = edge_uni[i1 * 3 + 1];
+            d_edge_uni[ie * 12 + i1 * 3 + 2] = edge_uni[i1 * 3 + 2];
+            d_edge_len[ie * 4 + i1] = edge_len[i1];
+            d_cosTi[ie * 4 + i1] = cosTi[i1];
+            d_sinTi[ie * 4 + i1] = sinTi[i1];
+        }
+    }
+}
 
-__device__ void calc_geo_data_quad(float *vert, float *verp, 
-                                    float *cen, float *nor, float area,  
-                                    float *tang_1, float *tang_2, 
-                                    float *edge_vec, float *edge_uni, float *edge_len,
-                                    float *cosTi, float *sinTi)
+    // quad
+    // vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z, 4x, 4y, 4z}
+    //        0   1   2   3   4   5   6   7   8   9  10  11
+    // ver_1 = {0 1 2}
+    // ver_2 = {3 4 5}
+    // ver_3 = {6 7 8}
+    // ver_4 = {9 10 11}
+
+    // tria
+    // vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z}
+    //         0   1   2   3   4   5   6   7   8
+    // ver_1 = {0 1 2}
+    // ver_2 = {3 4 5}
+    // ver_3 = {6 7 8}
+
+    __device__ void calc_geo_data_quad(float *vert, float *verp,
+                                       float *cen, float *nor, float area,
+                                       float *tang_1, float *tang_2,
+                                       float *edge_vec, float *edge_uni, float *edge_len,
+                                       float *cosTi, float *sinTi)
 {   
-    // initialize quantities
-    // float cen[3] = {0.0f, 0.0f, 0.0f};
-    // float nor[3] = {0.0f, 0.0f, 0.0f};
-    // float tang_1[3] = {0.0f, 0.0f, 0.0f};
-    // float tang_2[3] = {0.0f, 0.0f, 0.0f};
-    // float edge_vec[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    // float edge_uni[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    // float edge_len[4] = {0.0f, 0.0f, 0.0f, 0.0f}; 
-    // float cosTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    // float sinTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    // float verp[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    
     // calculate center of the panel
     int n_ver = 4;
     
-    
-
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         cen[0] += vert[i1 * 3];
@@ -138,19 +199,6 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
                                    float *cosTi, float *sinTi)
 {
 
-    // initialize quantities
-    //float cen[3] = {0.0f, 0.0f, 0.0f};
-    //float nor[3] = {0.0f, 0.0f, 0.0f};
-    //float edge_vec[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    //float edge_uni[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    //float edge_len[3] = {0.0f, 0.0f, 0.0f};
-    //float cosTi[3] = {0.0f, 0.0f, 0.0f};
-    //float sinTi[3] = {0.0f, 0.0f, 0.0f};
-    //float verp[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    //float tang_1[3] = {0.0f, 0.0f, 0.0f};
-    //float tang_2[3] = {0.0f, 0.0f, 0.0f};
-
-    // calculate center of the panel
     int n_ver = 3;
     
     for (int i1 = 0; i1 < n_ver; i1++)
@@ -159,7 +207,8 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
         cen[1] += vert[i1 * 3 + 1];
         cen[2] += vert[i1 * 3 + 2];
     }
-
+    
+    // calculate center of the panel
     cen[0] = cen[0] / n_ver;
     cen[1] = cen[1] / n_ver;
     cen[2] = cen[2] / n_ver;
