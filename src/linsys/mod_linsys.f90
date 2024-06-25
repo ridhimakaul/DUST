@@ -821,7 +821,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       !print *, ntot
       !print *, elems(1)%p%edge_uni
       !print *, edge_uni
-      print *, b_vec
+      !print *, b_vec
       !print *, b_vec_static((2-1)*ntot + 1)
       !print *, b_vec_static((1-1)*ntot + 2)
       !print *, linsys%b_static(1,2)  
@@ -841,7 +841,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
         call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
       enddo
     !$omp end do nowait
-      print *, linsys%b
       !>    Then all the dynamic ones (passing as start and end the whole system)
     !$omp do
       do ie = nst+1, ntot
