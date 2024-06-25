@@ -4,13 +4,13 @@
 #include "cuda_doublet.cuh"
 #include "cuda_interface.cuh" 
 
-__device__ __global__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, 
+__device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, 
                                             float* pos, float* ver, float* edge_vec,               
                                             float dou) 
 {
     float ei[3] = {0.0f, 0.0f, 0.0f};
     float zQ = 0.0f;
-    float dou = 0.0f;
+    dou = 0.0f;
 
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
     float radius = normf(2, dist); 
@@ -98,11 +98,15 @@ __device__ __global__ void cuda_potential_calc_doublet(int n_ver, float* cen, fl
 
 };
 
-__device__ __global__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, float *edge_uni,
+__device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, float *edge_uni,
                                                      float *pos, float *ver, float *edge_vec, float *edge_len,
                                                      float r_cutoff, float r_Rankine, float *v_dou)
 {
-    float v_dou = 0.0f;
+    // v_dou initialization
+    v_dou[0] = 0.0f;
+    v_dou[1] = 0.0f;
+    v_dou[2] = 0.0f;
+
     // TODO far filed
     for (int i1 = 0; i1 < n_ver; i1++)
     {

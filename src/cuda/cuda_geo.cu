@@ -21,12 +21,24 @@
 __device__ void calc_geo_data_quad(float *vert, float *verp, 
                                     float *cen, float *nor, float area,  
                                     float *tang_1, float *tang_2, 
-                                    float *edge_vec, float *edge_uni, 
+                                    float *edge_vec, float *edge_uni, float *edge_len,
                                     float *cosTi, float *sinTi)
 {   
+    // initialize quantities
+    // float cen[3] = {0.0f, 0.0f, 0.0f};
+    // float nor[3] = {0.0f, 0.0f, 0.0f};
+    // float tang_1[3] = {0.0f, 0.0f, 0.0f};
+    // float tang_2[3] = {0.0f, 0.0f, 0.0f};
+    // float edge_vec[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    // float edge_uni[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    // float edge_len[4] = {0.0f, 0.0f, 0.0f, 0.0f}; 
+    // float cosTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // float sinTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // float verp[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    
     // calculate center of the panel
     int n_ver = 4;
-    float cen[3] = {0.0f, 0.0f, 0.0f};
+    
     
 
     for (int i1 = 0; i1 < n_ver; i1++)
@@ -43,7 +55,7 @@ __device__ void calc_geo_data_quad(float *vert, float *verp,
     // diagonal vector of the panel 
     float diag_1[3] = {0.0f, 0.0f, 0.0f};
     float diag_2[3] = {0.0f, 0.0f, 0.0f};
-    float nor[3] = {0.0f, 0.0f, 0.0f};
+    
     // calculate normal of the panel
     // this%ver(:,3) - this%ver(:,1)
     diag_1[0] = vert[6] - vert[0]; 
@@ -56,7 +68,7 @@ __device__ void calc_geo_data_quad(float *vert, float *verp,
     cross(diag_1, diag_2, nor);
 
     // area of the panel
-    float area = 0.5 * normf(2, nor);
+    area = 0.5 * normf(2, nor);
     
     // normalize norm
     float norm_nor = normf(2, nor);
@@ -66,8 +78,7 @@ __device__ void calc_geo_data_quad(float *vert, float *verp,
 
     // local tangent unit vector
     float tanl[3] = {0.0f, 0.0f, 0.0f};
-    float tang_1[3] = {0.0f, 0.0f, 0.0f};
-    float tang_2[3] = {0.0f, 0.0f, 0.0f};
+
     // this%ver(:,nsides) + this%ver(:,1)
     tanl[0] = 0.5f*(vert[9] - vert[0]) - cen[0]; 
     tanl[1] = 0.5f*(vert[10] - vert[1]) - cen[1];
@@ -80,13 +91,6 @@ __device__ void calc_geo_data_quad(float *vert, float *verp,
     cross(nor, tang_1, tang_2);
 
     // vector connecting two consecutive vertices
-    float edge_vec[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    float edge_uni[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    float edge_len[4] = {0.0f, 0.0f, 0.0f, 0.0f}; 
-    float cosTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float sinTi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float verp[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         int indp1 = next_quad[i1];
@@ -130,13 +134,25 @@ __device__ void calc_geo_data_quad(float *vert, float *verp,
 __device__ void calc_geo_data_tri(float *vert, float *verp,
                                    float *cen, float *nor, float area,
                                    float *tang_1, float *tang_2,
-                                   float *edge_vec, float *edge_uni,
+                                   float *edge_vec, float *edge_uni, float *edge_len,
                                    float *cosTi, float *sinTi)
 {
+
+    // initialize quantities
+    //float cen[3] = {0.0f, 0.0f, 0.0f};
+    //float nor[3] = {0.0f, 0.0f, 0.0f};
+    //float edge_vec[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    //float edge_uni[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    //float edge_len[3] = {0.0f, 0.0f, 0.0f};
+    //float cosTi[3] = {0.0f, 0.0f, 0.0f};
+    //float sinTi[3] = {0.0f, 0.0f, 0.0f};
+    //float verp[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    //float tang_1[3] = {0.0f, 0.0f, 0.0f};
+    //float tang_2[3] = {0.0f, 0.0f, 0.0f};
+
     // calculate center of the panel
     int n_ver = 3;
-    float cen[3] = {0.0f, 0.0f, 0.0f};
-
+    
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         cen[0] += vert[i1 * 3];
@@ -152,7 +168,6 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     
     float diag_1[3] = {0.0f, 0.0f, 0.0f};
     float diag_2[3] = {0.0f, 0.0f, 0.0f};
-    float nor[3] = {0.0f, 0.0f, 0.0f};
     // this%ver(:,3) - this%ver(:,2)
     // diagonal vector of the panel
     diag_1[0] = vert[6] - vert[3];
@@ -166,7 +181,7 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     cross(diag_1, diag_2, nor);
 
     // area of the panel
-    float area = 0.5 * normf(2, nor);
+    area = 0.5 * normf(2, nor);
 
     // normalize normal vector
     float norm_nor = normf(2, nor);
@@ -176,8 +191,6 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
 
     // local tangent unit vector
     float tanl[3] = {0.0f, 0.0f, 0.0f};
-    float tang_1[3] = {0.0f, 0.0f, 0.0f};
-    float tang_2[3] = {0.0f, 0.0f, 0.0f};
 
     tanl[0] = 0.5f * (vert[6] - vert[0]) - cen[0];
     tanl[1] = 0.5f * (vert[7] - vert[1]) - cen[1];
@@ -190,13 +203,6 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     cross(nor, tang_1, tang_2);
 
     // vector connecting two consecutive vertices
-    float edge_vec[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    float edge_uni[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    float edge_len[3] = {0.0f, 0.0f, 0.0f};
-    float cosTi[3] = {0.0f, 0.0f, 0.0f};
-    float sinTi[3] = {0.0f, 0.0f, 0.0f};
-    float verp[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         int indp1 = next_tri[i1];

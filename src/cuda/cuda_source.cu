@@ -70,8 +70,8 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *verp, float
                                        float *ver, float *edge_vec, float *cosTi, float *sinTi, 
                                        float phix, float phiy)
 {
-    float phix = 0.0f;
-    float phiy = 0.0f;
+    phix = 0.0f;
+    phiy = 0.0f;
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         int indp1 = 0;
