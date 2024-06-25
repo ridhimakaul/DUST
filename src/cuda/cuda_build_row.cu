@@ -42,7 +42,24 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
         ///  ** Moving part inside the row ** 
         for (int j = nst; j < ntot; j++)
         {
-            //  ** Call cuda_compute_pot for A(i,j) and b(i) update -> get b1 ** 
+            float dou = 0.0f;
+            if (id != j) 
+            {
+            //  cuda_potential_calc_doublet(n_ver, cen, nor, pos, 
+            //                                ver, edge_vec, dou);                                          
+            } 
+            else 
+            {
+                dou = -2.0 * M_PI;
+            }
+
+            A_mat_gpu[(id)*3 + j] = -dou;
+
+            float sou = 0.0f;
+            // cuda_potential_calc_sou(n_ver, cen, nor, edge_len,  
+            //                            pos, ver, verp, 
+            //                            edge_vec, dou, sou)
+            float b1 =  sou;
 
             float sum_result[1] = {0.0f};
             float normal_pan[3] = {normal[(j-1)*3 + 0], 
@@ -53,7 +70,7 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
 
             prod_sum(normal_pan,(ub_wind_uvort_pan), sum_result);
             
-            // b_vec_gpu[id] = b_vec_gpu[id] + b1 * sum_result[0] ;
+            b_vec_gpu[id] = b_vec_gpu[id] + b1 * sum_result[0] ;
 
         }
 
@@ -82,6 +99,8 @@ __global__ void ker_cuda_build_row(float *sp_cen, float *vl_cen, int *idsurfpan,
         }
 
         // Moving part inside the loop
+
+
 
         
 
