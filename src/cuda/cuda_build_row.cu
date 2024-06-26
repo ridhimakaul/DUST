@@ -2,10 +2,49 @@
 #include <cuda.h>
 #include <math.h>
 #include "cuda_math.cuh"
+#include "cuda_geo.cuh"
 #include "cuda_doublet.cuh"
 #include "cuda_source.cuh"
-#include "cuda_geo.cuh"
+#include "cuda_surfpan.cuh"
+#include "cuda_vortlatt.cuh"
 #include "cuda_interface.cuh"
+
+__device__ __constant__ float r_cutoff = 0.001f; // add to input (but they nerver change)
+__device__ __constant__ float r_Rankine = 0.1f;
+
+__device__ void get_pan_data_j1(float *cen_pan, float *vert, float *verp, float *normal, 
+                                float *tang_1, float *tang_2, float *edge_vec, float *edge_uni, 
+                                float *edge_len, float *sinTi, float *cosTi, int *n_ver, int j1,
+                                float *cen_j1, float *vert_j1, float *verp_j1, float *normal_j1,
+                                float *tang_1_j1, float *tang_2_j1, float *edge_vec_j1, float *edge_uni_j1,
+                                float *edge_len_j1, float *sinTi_j1, float *cosTi_j1, int n_ver_j1)
+{
+    float cen_j1[3] = {cen_pan[j1 * 3], cen_pan[j1 * 3 + 1], cen_pan[j1 * 3 + 2]};
+    float vert_j1[12] = {vert[j1 * 12], vert[j1 * 12 + 1], vert[j1 * 12 + 2],
+                        vert[j1 * 12 + 3], vert[j1 * 12 + 4], vert[j1 * 12 + 5],
+                        vert[j1 * 12 + 6], vert[j1 * 12 + 7], vert[j1 * 12 + 8],
+                        vert[j1 * 12 + 9], vert[j1 * 12 + 10], vert[j1 * 12 + 11]};
+    float verp_j1[12] = {verp[j1 * 12], verp[j1 * 12 + 1], verp[j1 * 12 + 2],
+                        verp[j1 * 12 + 3], verp[j1 * 12 + 4], verp[j1 * 12 + 5],
+                        verp[j1 * 12 + 6], verp[j1 * 12 + 7], verp[j1 * 12 + 8],
+                        verp[j1 * 12 + 9], verp[j1 * 12 + 10], verp[j1 * 12 + 11]};
+    float normal_j1[3] = {normal[j1 * 3], normal[j1 * 3 + 1], normal[j1 * 3 + 2]};
+    float tang_1_j1[3] = {tang_1[j1 * 3], tang_1[j1 * 3 + 1], tang_1[j1 * 3 + 2]};
+    float tang_2_j1[3] = {tang_2[j1 * 3], tang_2[j1 * 3 + 1], tang_2[j1 * 3 + 2]};
+    float edge_vec_j1[12] = {edge_vec[j1 * 12], edge_vec[j1 * 12 + 1], edge_vec[j1 * 12 + 2],
+                             edge_vec[j1 * 12 + 3], edge_vec[j1 * 12 + 4], edge_vec[j1 * 12 + 5],
+                             edge_vec[j1 * 12 + 6], edge_vec[j1 * 12 + 7], edge_vec[j1 * 12 + 8],
+                             edge_vec[j1 * 12 + 9], edge_vec[j1 * 12 + 10], edge_vec[j1 * 12 + 11]};
+    float edge_uni_j1[12] = {edge_uni[j1 * 12], edge_uni[j1 * 12 + 1], edge_uni[j1 * 12 + 2],
+                             edge_uni[j1 * 12 + 3], edge_uni[j1 * 12 + 4], edge_uni[j1 * 12 + 5],
+                             edge_uni[j1 * 12 + 6], edge_uni[j1 * 12 + 7], edge_uni[j1 * 12 + 8],
+                             edge_uni[j1 * 12 + 9], edge_uni[j1 * 12 + 10], edge_uni[j1 * 12 + 11]};
+    float edge_len_j1[4] = {edge_len[j1 * 4], edge_len[j1 * 4 + 1], edge_len[j1 * 4 + 2], edge_len[j1 * 4 + 3]};
+    float  sinTi_j1[4] = {sinTi[j1*4], sinTi[j1*4 + 1], sinTi[j1*4 + 2], sinTi[j1*4 + 3]};
+    float cosTi_j1[4] = {cosTi[j1*4], cosTi[j1*4 + 1], cosTi[j1*4 + 2], cosTi[j1*4 + 3]};
+    int n_ver_j1 = n_ver[j1]; 
+};
+
 
 __global__ void ker_cuda_build_row_surfpan(int ntot, int ista, int iend, 
                                             int *id_sp, int *id_vl, int *n_ver, 
@@ -17,6 +56,24 @@ __global__ void ker_cuda_build_row_surfpan(int ntot, int ista, int iend,
                                             float sinTi[], float cosTi[],
                                             float b_vec_static[], float b_vec_gpu[], float A_mat_gpu[]) 
 {
+    // data init 
+    float cen_j1[3] = {0.0f, 0.0f, 0.0f};
+    float vert_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 
+                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}; 
+    float verp_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 
+                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float normal_j1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_1_j1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_2_j1[3] = {0.0f, 0.0f, 0.0f};
+    float edge_vec_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_uni_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_len_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float sinTi_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float cosTi_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int n_ver_j1 = 0; 
+    
     int ie = blockIdx.x * blockDim.x + threadIdx.x;
     // data of id panel 
     float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]}; 
@@ -37,104 +94,189 @@ __global__ void ker_cuda_build_row_surfpan(int ntot, int ista, int iend,
             b_vec_gpu[ie] += non_penetration*b_vec_static[ie * ntot + j1]; 
         }
 
-        // ** Dynamic Surface panels elements ** A_pp
+        // ** Dynamic Surface panels elements ** [A_pp]
+        for (int j1 = ista; j1 < iend; j1++) // index of the panel 
+        {
+            // data of id panel            
+            get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
+                            tang_1,      tang_2,    edge_vec,     edge_uni, 
+                            edge_len,    sinTi,     cosTi,        n_ver, j1,
+                            cen_j1,      vert_j1,   verp_j1,      normal_j1,
+                            tang_1_j1,   tang_2_j1, edge_vec_j1,  edge_uni_j1,
+                            edge_len_j1, sinTi_j1,  cosTi_j1,     n_ver_j1);
+            float b1 = 0.0f;
+            // surface panel 
+            cuda_compute_pot_surfpan(n_ver_j1, cen_j1, normal_j1, 
+                                    vert_j1, verp_j1, edge_vec_j1, edge_len_j1, 
+                                    A_mat_gpu[ie * ntot + j1], b1, cen_ie, ie, j1); 
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+            float dot_prod = 0.0f;
+            rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+            rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+            rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+            dot_product(normal_j1, rel_vel, &dot_prod);
+            b_vec_gpu[ie] += b1 * dot_prod; 
+
+        } 
+
+        // ** Dynamic Surface panels elements ** [A_pv]
+        for (int j1 = ista; j1 < iend; j1++) // index of the panel 
+        {
+            // data of id panel            
+            get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
+                            tang_1,      tang_2,    edge_vec,     edge_uni, 
+                            edge_len,    sinTi,     cosTi,        n_ver, j1,
+                            cen_j1,      vert_j1,   verp_j1,      normal_j1,
+                            tang_1_j1,   tang_2_j1, edge_vec_j1,  edge_uni_j1,
+                            edge_len_j1, sinTi_j1,  cosTi_j1,     n_ver_j1);
+            float b1 = 0.0f;
+            // vortex lattice panel
+            cuda_compute_pot_vortlatt(n_ver_j1, cen_j1, normal_j1, 
+                                    vert_j1, verp_j1, edge_vec_j1, edge_len_j1, 
+                                    A_mat_gpu[ie * ntot + j1], b1, cen_ie, ie, j1); 
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+            float dot_prod = 0.0f;
+            rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+            rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+            rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+            dot_product(normal_j1, rel_vel, &dot_prod);
+            b_vec_gpu[ie] += b1 * dot_prod; 
+
+        } 
+
+    }
+};
+
+__global__ void ker_cuda_build_row_vortlatt(int ntot, int ista, int iend, 
+                                            int *id_sp, int *id_vl, int *n_ver, 
+                                            float vert[], float verp[],
+                                            float cen_pan[], float area[],
+                                            float uvort[], float ub[], float wind[],
+                                            float tang_1[], float tang_2[], float normal[],
+                                            float edge_vec[], float edge_uni[], float edge_len[],
+                                            float sinTi[], float cosTi[],
+                                            float b_vec_static[], float b_vec_gpu[], float A_mat_gpu[])
+{
+    // data init 
+    float cen_j1[3] = {0.0f, 0.0f, 0.0f};
+    float vert_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 
+                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}; 
+    float verp_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 
+                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float normal_j1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_1_j1[3] = {0.0f, 0.0f, 0.0f};
+    float tang_2_j1[3] = {0.0f, 0.0f, 0.0f};
+    float edge_vec_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_uni_j1[12] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float edge_len_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float sinTi_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float cosTi_j1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int n_ver_j1 = 0; 
+    float non_penetration = 0.0f;
+    int ie = blockIdx.x * blockDim.x + threadIdx.x;
+    
+    // data of id panel 
+    float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]}; 
+    float normal_ie[3] = {normal[ie * 3], normal[ie * 3 + 1], normal[ie * 3 + 2]};
+    if (ie < ntot)
+    {
+        // ** Static Surface panels elements**
+        for (int j1 = 0; j1 < ista - 1; j1++)
+        {
+            float normal_j1[3] = {normal[j1*3], normal[j1*3 + 1], normal[j1*3 + 2]};
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+
+            rel_vel[0] = -wind[j1*3] - uvort[j1*3]; 
+            rel_vel[1] = -wind[j1*3 + 1] - uvort[j1*3 + 1];
+            rel_vel[2] = -wind[j1*3 + 2] - uvort[j1*3 + 2]; 
+
+            dot_product(normal_j1, rel_vel, &non_penetration);
+            b_vec_gpu[ie] += non_penetration*b_vec_static[ie * ntot + j1]; 
+        }
+
+        // ** Dynamic Vortex lattice elements ** [Avp]
         for (int j1 = ista; j1 < iend; j1++)
         {
             // data of id panel
-            float cen_j1[3] = {cen_pan[j1 * 3], cen_pan[j1 * 3 + 1], cen_pan[j1 * 3 + 2]};
-            float ver_j1[12] = {vert[j1 * 12], vert[j1 * 12 + 1], vert[j1 * 12 + 2],
-                                vert[j1 * 12 + 3], vert[j1 * 12 + 4], vert[j1 * 12 + 5],
-                                vert[j1 * 12 + 6], vert[j1 * 12 + 7], vert[j1 * 12 + 8],
-                                vert[j1 * 12 + 9], vert[j1 * 12 + 10], vert[j1 * 12 + 11]};
-            float normal_j1[3] = {normal[j1 * 3], normal[j1 * 3 + 1], normal[j1 * 3 + 2]};
-            float tang_1_j1[3] = {tang_1[j1 * 3], tang_1[j1 * 3 + 1], tang_1[j1 * 3 + 2]};
-            float tang_2_j1[3] = {tang_2[j1 * 3], tang_2[j1 * 3 + 1], tang_2[j1 * 3 + 2]};
-            float edge_vec_j1[12] = {edge_vec[j1 * 12], edge_vec[j1 * 12 + 1], edge_vec[j1 * 12 + 2],
-                                     edge_vec[j1 * 12 + 3], edge_vec[j1 * 12 + 4], edge_vec[j1 * 12 + 5],
-                                     edge_vec[j1 * 12 + 6], edge_vec[j1 * 12 + 7], edge_vec[j1 * 12 + 8],
-                                     edge_vec[j1 * 12 + 9], edge_vec[j1 * 12 + 10], edge_vec[j1 * 12 + 11]};
-            float edge_uni_j1[12] = {edge_uni[j1 * 12], edge_uni[j1 * 12 + 1], edge_uni[j1 * 12 + 2],
-                                     edge_uni[j1 * 12 + 3], edge_uni[j1 * 12 + 4], edge_uni[j1 * 12 + 5],
-                                     edge_uni[j1 * 12 + 6], edge_uni[j1 * 12 + 7], edge_uni[j1 * 12 + 8],
-                                     edge_uni[j1 * 12 + 9], edge_uni[j1 * 12 + 10], edge_uni[j1 * 12 + 11]};
-            float edge_len_j1[4] = {edge_len[j1 * 4], edge_len[j1 * 4 + 1], edge_len[j1 * 4 + 2], edge_len[j1 * 4 + 3]};
-            float sinTi_j1[4] = {sinTi[j1*4], sinTi[j1*4 + 1], sinTi[j1*4 + 2], sinTi[j1*4 + 3]};
-            float cosTi_j1[4] = {cosTi[j1*4], cosTi[j1*4 + 1], cosTi[j1*4 + 2], cosTi[j1*4 + 3]};
-            int n_ver_j1 = n_ver[j1];
-            float dou = 0.0f; 
-            float sou = 0.0f; 
-
-            if (ie != j1)
+            get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
+                            tang_1,      tang_2,    edge_vec,     edge_uni, 
+                            edge_len,    sinTi,     cosTi,        n_ver, j1,
+                            cen_j1,      vert_j1,   verp_j1,      normal_j1,
+                            tang_1_j1,   tang_2_j1, edge_vec_j1,  edge_uni_j1,
+                            edge_len_j1, sinTi_j1,  cosTi_j1,     n_ver_j1);
+            float b1 = 0.0f;
+            // surface panel 
+            cuda_compute_psi_surfpan(n_ver_j1, cen_j1, normal_j1, tang_1_j1, tang_2_j1,
+                                        edge_uni_j1, vert_j1, verp_j1, edge_vec_j1, edge_len_j1, 
+                                        r_cutoff, r_Rankine, cosTi_j1, sinTi_j1,
+                                        A_mat_gpu[ie * ntot + j1], b1, cen_ie, normal_ie, ie, j1); 
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+            if (ie == j1) 
             {
-                cuda_potential_calc_doublet(n_ver_j1, cen_j1, normal_j1, cen_ie, ver_j1, edge_vec_j1, dou);
+                rel_vel[0] = ub[ie*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[ie*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[ie*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+                dot_product(normal_ie, rel_vel, &non_penetration);
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
             else
             {
-                dou = -2.0 * M_PI;
+                rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+                dot_product(normal_j1, rel_vel, &non_penetration);
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
 
-            A_mat_gpu[ie * ntot + j1] = -dou; 
+        }
 
-            // check index panel 
-            if ()
+        for (int j1 = ista; j1 < iend; j1++)
+        {
+            // data of id panel
+            get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
+                            tang_1,      tang_2,    edge_vec,     edge_uni, 
+                            edge_len,    sinTi,     cosTi,        n_ver, j1,
+                            cen_j1,      vert_j1,   verp_j1,      normal_j1,
+                            tang_1_j1,   tang_2_j1, edge_vec_j1,  edge_uni_j1,
+                            edge_len_j1, sinTi_j1,  cosTi_j1,     n_ver_j1);
+            float b1 = 0.0f;
+            // surface panel 
+            cuda_compute_psi_vortlatt(n_ver_j1, cen_j1, normal_j1, tang_1_j1, tang_2_j1,
+                                    edge_uni_j1, cen_ie, normal_ie, vert_j1, verp_j1, edge_vec_j1, 
+                                    edge_len_j1, r_cutoff, r_Rankine, cosTi_j1, sinTi_j1,
+                                    A_mat_gpu[ie * ntot + j1], b1, ie, j1); 
+
+            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+            
+            if (ie == j1) 
             {
-                cuda_potential_calc_sou(n_ver_j1, cen_j1, normal_j1, edge_len_j1, cen_ie, ver_j1, verp, edge_vec_j1, dou, sou);
-                b_vec_gpu[ie] += sou; 
+                rel_vel[0] = ub[ie*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[ie*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[ie*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+                dot_product(normal_ie, rel_vel, &non_penetration);
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
-            else 
+            else
             {
-                b_vec_gpu[ie] += 0.0f; 
+                rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+                dot_product(normal_j1, rel_vel, &non_penetration);
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
         }
     }
 };
 
-__global__ void ker_cuda_build_row_vortlatt(ntot, ista, iend,
-                                            id_sp, id_vl, n_ver,
-                                            d_vert, d_verp,
-                                            d_cen_pan, d_area,
-                                            uvort, ub, wind,
-                                            d_tang_1, d_tang_2, d_normal,
-                                            d_edge_vec, d_edge_uni, d_edge_len,
-                                            d_sinTi, d_cosTi,
-                                            b_vec_static, d_b_vec_gpu, d_A_mat_gpu)
-{
-    int id = blockIdx.x * blockDim.x + threadIdx.x;
-    if (id < ntot)
-    {
-        for (int j = 0; j < ista - 1; j++)
-        {
-            float nor[3] = {normal[j * 3], normal[j * 3 + 1], normal[j * 3 + 2]};
-            float rel_vel[3] = {0.0f, 0.0f, 0.0f};
 
-            rel_vel[0] = -wind[j * 3] - uvort[j * 3];
-            rel_vel[1] = -wind[j * 3 + 1] - uvort[j * 3 + 1];
-            rel_vel[2] = -wind[j * 3 + 2] - uvort[j * 3 + 2];
-
-            float non_penetration = 0.0f;
-            dot_product(nor, rel_vel, &non_penetration);
-            b_vec_gpu[id] += non_penetration * b_vec_static[id * ntot + j];
-
-        }
-        for (int j = ista; j < iend; j++)
-        {
-
-            cuda_velocity_calc_doublet(n_ver, cen, nor, pos, ver, edge_vec, dou); 
-
-            dot_product(nor, vdou, &Aij); 
-            A_mat_gpu[id * ntot + j] = -Aij; 
-
-            if (id != j)
-            {
-                
-            }
-            else
-            {
-
-            }
-        }
-    }
-}; 
 
 
 

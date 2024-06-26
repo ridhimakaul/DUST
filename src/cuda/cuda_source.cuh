@@ -8,13 +8,15 @@
 #include "cuda_interface.cuh"
 
 extern __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float *edge_len,
-                                               float *pos, float *ver, float *verp, float *edge_vec, float dou,
-                                               float sou);
+                                                float *pos, float *ver, float *verp, float *edge_vec, float dou,
+                                                float sou);
 
-extern __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *verp, float *edge_len,
-                                              float *ver, float *edge_vec, float *cosTi, float *sinTi,
-                                              float phix, float phi);
+extern __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float *cen, float *verp,
+                                            float *edge_len, float *edge_vec, 
+                                            float *tang_1, float *tang_2, float *nor,
+                                            float *cosTi, float *sinTi,
+                                            float *vel);
 
 extern __device__ void cuda_gradient_calc_doublet(); // TODO implement
 
-#endif /* CUDA_DOUBLET_CUH */
+#endif /* CUDA_SOURCE_CUH */

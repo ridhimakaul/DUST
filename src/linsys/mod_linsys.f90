@@ -595,15 +595,15 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
 
   !> 1.2) Arrays definition
   do ip = 1, n_prt
-    id_part(ip)                = wake%part_p(ie)%p%id
-    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%cen(1),   kind=4)   
-    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%cen(2),   kind=4)   
-    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%cen(3),   kind=4)   
-    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ie)%p%dir(1),   kind=4)   
-    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ie)%p%dir(2),   kind=4)   
-    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ie)%p%dir(3),   kind=4)   
-    rVortex(id_part(ip))       = real(wake%part_p(ie)%p%r_Vortex, kind=4) 
-    mag(id_part(ip))           = real(wake%part_p(ie)%p%mag,      kind=4)  
+    id_part(ip)                = wake%part_p(ip)%p%id
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
   end do
 
     
@@ -664,8 +664,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     select type(el => elems(ie)%p); class is(t_surfpan)
       ie_pan = ie_pan + 1   !> total counter of panels
       ie_sp = ie_sp + 1     !> counter of surface panels
-      id_sp(ie_sp) = ie_pan !> id of the surface panel in the total number of panels
-
+      id_sp(ie_sp) = ie_pan !> id of the surface panel in the total number of panel
       ! Element vertices: vert = [x1 y1 z1 x2 y2 z2 x3 y3 z3 x4 y4 z4]
       n_ver(ie_pan) = elems(ie)%p%n_ver 
       do ivert = 1, el%n_ver !> if the element is a tria, the last 3 values are 0
