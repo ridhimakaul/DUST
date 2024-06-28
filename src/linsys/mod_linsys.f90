@@ -716,7 +716,17 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
                       vert,                                              &
                       uvort, ub, wind,                                   &
                       A_mat, b_vec, b_vec_static) 
-  
+  write(*,*) 'b_vec', shape(b_vec)
+  write(*,*) 'mat A', shape(A_mat)
+  ! Reshape the matrix 
+  do ie = 1, ntot
+    do ie_i = 1, ntot
+      linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
+    end do
+    write(*,*) linsys%A(ie, :) 
+  end do
+  stop 
+  !linsys%A(1:ntot, 1:ntot) = reshape(A_mat, (/ntot, ntot/)) 
   !> 2.4) Reshape matrix A and vector b
       !! ** PRINT DEBUG **
       !print *, nst
