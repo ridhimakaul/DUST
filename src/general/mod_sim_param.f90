@@ -424,7 +424,8 @@ subroutine create_param_main(prms)
   call prms%CreateRealOption('rho_inf', "free stream density", '1.225')   
   call prms%CreateRealOption('a_inf', "Speed of sound", '340.0')        ! m/s   for dimensional sim
   call prms%CreateRealOption('mu_inf', "Dynamic viscosity", '0.000018') ! kg/ms
-
+  !> GPU options 
+  call prms%CreateLogicalOption('gpu','Employ GPU','F')
   !> Wake 
   call prms%CreateIntOption('n_wake_panels', 'number of wake panels','1')
   call prms%CreateIntOption('n_wake_particles', 'number of wake particles', '10000')
@@ -839,7 +840,8 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
 
   sim_param%nu_inf              = sim_param%mu_inf/sim_param%rho_inf
   sim_param%u_inf               = getrealarray(prms, 'u_inf', 3)
-  
+  !> GPU
+  sim_param%use_gpu              = getlogical(prms, 'gpu') 
   !> Check on reference velocity
   if ( countoption(prms,'u_ref') .gt. 0 ) then
     sim_param%u_ref = getreal(prms, 'u_ref')

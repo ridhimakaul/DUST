@@ -709,7 +709,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     end do
   end do
     
-      
+  write(*,*) 'gpu'
   !> 2.3) Call CUDA interface to assembly the linear system 
   call cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
                       n_ver, id_sp, id_vl,                               &
