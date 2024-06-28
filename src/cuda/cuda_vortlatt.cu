@@ -36,8 +36,8 @@ __device__ void cuda_compute_psi_vortlatt(int n_ver, float *cen, float *nor, flo
                                         float A, float b, int i, int j)
 {
     float vdou[3] = {0.0f, 0.0f, 0.0f};
-    float A = 0.0f;
-    float b = 0.0f;
+    //float A = 0.0f;
+    //float b = 0.0f;
 
     cuda_velocity_calc_doublet(n_ver, cen, nor, edge_uni, pos, ver, edge_vec, edge_len, r_cutoff, r_Rankine, vdou); 
     dot_product(vdou, nor_pos, &A); 

@@ -39,8 +39,8 @@ __device__ void cuda_compute_psi_surfpan(int n_ver, float *cen, float *nor, floa
 {
     float vdou[3] = {0.0f, 0.0f, 0.0f};
     float vsou[3] = {0.0f, 0.0f, 0.0f};
-    float A = 0.0f;
-    float b = 0.0f;
+    //loat A = 0.0f;
+    //loat b = 0.0f;
 
     cuda_velocity_calc_doublet(n_ver, cen, nor, edge_uni, pos, ver, edge_vec, edge_len, r_cutoff, r_Rankine, vdou); 
     dot_product(vdou, nor_pos, &A); 

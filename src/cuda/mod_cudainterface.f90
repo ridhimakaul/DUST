@@ -46,19 +46,20 @@ interface
     real(c_float), dimension(n_elems*3), intent(out) :: result_vel
   end subroutine cuda_update_vel
 
-  subroutine cuda_build_row(ntot, size_sp, size_vl, nstatic,  &
-                            n_ver, id_sp, id_vl,              &
-                            vert,                             &
-                            uvort, ub, wind,                  &
-                            A_mat, b_vec, b_vec_static)       &
+  subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
+                            n_ver, id_sp, id_vl,                               &
+                            vert,                                              &
+                            uvort, ub, wind,                                   &
+                            A_mat, b_vec, b_vec_static)                        &
                             bind(C, name = "cuda_build_row")
     use iso_c_binding
-    integer(c_int), value,                intent(in) :: ntot, nstatic, size_sp, size_vl
+    integer(c_int), value,                intent(in) :: nstatic_sp, nstatic_vl
+    integer(c_int), value,                intent(in) :: ndynamic_sp, ndynamic_vl
     integer(c_int), dimension(*),         intent(in) :: n_ver, id_sp, id_vl
     real(c_float), dimension(*),          intent(in) :: vert
     real(c_float), dimension(*),          intent(in) :: uvort, ub, wind
-    real(c_float), dimension(ntot*ntot), intent(out) :: A_mat, b_vec_static
-    real(c_float), dimension(ntot),      intent(out) :: b_vec
+    real(c_float), dimension(*),         intent(out) :: A_mat, b_vec_static
+    real(c_float), dimension(*),         intent(out) :: b_vec
   end subroutine cuda_build_row
 
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &

@@ -95,7 +95,7 @@ use mod_cudainterface, only: &
 
 implicit none
 
-public :: initialize_linsys, assemble_linsys, assemble_linsys_GPU, assemble_linsys_GPU_total, solve_linsys, &
+public :: initialize_linsys, assemble_linsys, assemble_linsys_GPU, solve_linsys, &
           factorize_kutta, destroy_linsys, dump_linsys
 
 private
@@ -565,7 +565,9 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   real(wp)                           :: rhoinf, Pinf
   real(wp)                           :: pos(3), v(3), vel(3)        
   integer                            :: ie, ip, ivert, idim, ie_i, nst, nst_sp, ntot 
-  integer                            :: n_prt, max_prt, n_elems, size_sp
+  integer                            :: n_prt, max_prt, n_elems, size_sp,  size_vl
+  integer                            :: ndynamic_sp, ndynamic_vl, nstatic_vl, nstatic_sp
+  integer                            :: ie_pan, ie_sp, ie_vl
     
   !> Free-stream conditions
   Pinf   = sim_param%P_inf
@@ -576,8 +578,12 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   size_sp = linsys%n_sp               ! Number of surface panels
   size_vl = linsys%rank - linsys%n_sp ! Number of vortex lattice elements 
   nst     = linsys%nstatic
-  nst_sp  = linsys%nstatic_sp
-    
+  nstatic_sp  = linsys%nstatic_sp     ! Number of static surface panels
+  nstatic_vl  = nst - nst_sp          ! Number of static vortex lattice elements
+  ndynamic_sp = size_sp - nstatic_sp  ! Number of dynamic surface panels
+  ndynamic_vl = size_vl - nstatic_vl  ! Number of dynamic vortex lattice elements
+
+  
   !> Particles number and control points number
   n_prt = wake%n_prt
   max_prt = wake%nmax_prt
@@ -669,7 +675,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       n_ver(ie_pan) = elems(ie)%p%n_ver 
       do ivert = 1, el%n_ver !> if the element is a tria, the last 3 values are 0
         do idim = 1, 3
-          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%vert(idim, ivert)
+          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%ver(idim, ivert)
         end do
       end do
     end select
@@ -681,7 +687,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       n_ver(ie_pan) = elems(ie)%p%n_ver
       do ivert = 1, el%n_ver 
         do idim = 1, 3
-          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%vert(idim, ivert)
+          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%ver(idim, ivert)
         end do
       end do
     end select
@@ -705,11 +711,11 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     
       
   !> 2.3) Call CUDA interface to assembly the linear system 
-  call cuda_build_row(ntot, size_sp, size_vl, nst,       &
-                      n_ver, id_sp, id_vl,               &
-                      vert,                              &
-                      uvort, ub, wind,                   &
-                      A_mat, b_vec, b_vec_static)
+  call cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
+                      n_ver, id_sp, id_vl,                               &
+                      vert,                                              &
+                      uvort, ub, wind,                                   &
+                      A_mat, b_vec, b_vec_static) 
   
   !> 2.4) Reshape matrix A and vector b
       !! ** PRINT DEBUG **
@@ -789,7 +795,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     !$omp end do
     !$omp end parallel
     
-    end subroutine assemble_linsys_GPU_total
+    end subroutine assemble_linsys_GPU
 
 
 !> Solve the linear system. The system is solved using an LU decomposition.

@@ -48,13 +48,12 @@ extern "C"
                         float *result_vel
                         );
 
-    void cuda_build_row 
-                        (
-                        int ntot, int size_sp, int size_vl, int nstatic,  
-                        int n_ver[], int id_sp[], int id_vl[], 
-                        float vert[],                 
-                        float uvort[], float ub[], float wind[],                  
-                        float *A_mat, float *b_vec, float *b_vec_static       
+    void cuda_build_row(
+                        int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynamic_vl, 
+                        int n_ver[], int id_sp[], int id_vl[],
+                        float vert[],
+                        float uvort[], float ub[], float wind[],
+                        float *A_mat, float *b_vec, float *b_vec_static
                         );
 
 #ifdef __cplusplus
