@@ -39,4 +39,5 @@ CMakeFiles/
 *.nc
 *.out 
 *.avi 
+*.ncu-reps
 __pycache__

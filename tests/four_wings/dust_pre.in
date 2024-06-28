@@ -1,18 +1,18 @@
 comp_name = right_wing
 geo_file = wing_p.in
-ref_tag = Right
+ref_tag = Static_sp
 
 comp_name = right_wing2
 geo_file = wing_v.in
-ref_tag = Right2
+ref_tag = Static_vl
 
 comp_name = right_wing3
 geo_file = wing_p.in
-ref_tag = Right3
+ref_tag = Dynamic_sp
 
 comp_name = right_wing4
 geo_file = wing_v.in
-ref_tag = Right4
+ref_tag = Dynamic_vl 
 
 file_name = geo_input.h5 
 

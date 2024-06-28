@@ -692,7 +692,7 @@ it = 1
     t0 = dust_time()
     sel = size(elems) ! total number of elements
     if (sim_param%use_gpu) then
-      call assemble_linsys_gpu(linsys, geo, elems, elems_expl, wake)
+      call assemble_linsys_gpu(linsys, geo, elems, elems_expl, wake) 
     else
       call assemble_linsys(linsys, geo, elems, elems_expl, wake)
     endif 
