@@ -651,7 +651,7 @@ end subroutine unpack_polynomial_expansion_M2L
 
 !> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
 subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
-  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, octree_cell_numb)
+  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, octree_cell_numb, icc_vect)
 
   type(t_octree),          intent(inout) :: octree 
 
@@ -668,7 +668,6 @@ subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
   integer(c_int),  allocatable,  intent(out) :: idx_diff_global(:)
   integer(c_int) ,  intent(out) :: octree_cell_numb
   real(c_float), allocatable,  intent(out) :: a_vel(:)
-
   ! Size of the local multipole expansion
   size_exp_octree = size(octree%leaves(1)%p%mp%b,2)
   nlevels = octree%nlevels
@@ -1161,6 +1160,10 @@ subroutine calculate_multipole(part,octree, n_prt)
   call unpack_polynomial_expansion_M2L(octree%pexp, n_mon, degree, n_mon_d, idx, pwr, fact, nfact)
 
   multipole_use_vs = sim_param%use_vs
+
+  allocate(result_mp_b(3*size_exp_octree*n_prt)); result_mp_b = 0.0_wp
+  allocate(result_mp_c(9*size_exp_octree*n_prt)); result_mp_c = 0.0_wp
+
   call cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
                   n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, &
                   n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
@@ -1177,8 +1180,8 @@ subroutine calculate_multipole(part,octree, n_prt)
   deallocate(pwr)
   deallocate(fact)
   deallocate(nfact)
-  !deallocate(result_mp_b)
-  !deallocate(result_mp_c)
+  deallocate(result_mp_b)
+  deallocate(result_mp_c)
   
 
 !  do l = 1, ll
