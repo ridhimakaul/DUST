@@ -651,7 +651,7 @@ end subroutine unpack_polynomial_expansion_M2L
 
 !> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
 subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
-  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, octree_cell_numb, icc_vect)
+  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, octree_cell_numb)
 
   type(t_octree),          intent(inout) :: octree 
 
