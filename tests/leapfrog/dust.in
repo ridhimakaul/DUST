@@ -12,7 +12,7 @@ output_start = T
 rho_inf = 1.225
 mu_inf = 0.000413 !Re = 3000
 integrator = euler
-gpu = T 
+gpu = T
 
 ! geometry -----------------------------
 particles_file = leapfrog.dat
@@ -20,7 +20,7 @@ particles_file = leapfrog.dat
 ! Model parameters ---------------------
 vortex_rad   = 0.0735    !lambda=1
 rankine_rad  = 0.0735
-fmm = F
+fmm = T
 vortstretch = T
 diffusion = T
 divergence_filtering = T

@@ -5,7 +5,8 @@ use iso_c_binding, only: &
 
 implicit none 
 
-public :: cuda_direct_sum, cuda_update_vel, cuda_build_row, cuda_apply_multipole
+public :: cuda_direct_sum, cuda_update_vel, cuda_build_row, cuda_apply_multipole, &
+          cuda_calculate_multipole
 
 private 
 
@@ -88,6 +89,29 @@ interface
     real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
   end subroutine cuda_apply_multipole
 
+  subroutine cuda_calculate_multipole(idx_diff_active, idx_diff_global, a_vel, &
+    n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,                        &
+    n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
+    multipole_use_vs, result_mp_b, result_mp_c)                             & 
+    bind(C, name = "cuda_calculate_multipole")
+    use iso_c_binding
+    !> Number of monomials, at all the different degrees
+    integer(c_int),  dimension(*), intent(in) :: n_mon_d, idx
+    integer(c_int),  dimension(*), intent(in) :: pwr, fact, nfact
+    !> octree data
+    integer(c_int),        value, intent(in) :: n_mon, degree
+    integer(c_int),        value, intent(in) :: n_prt, size_exp_octree 
+    !> multipole expansion data 
+    integer(c_int), dimension(*), intent(in) :: p_pexp_pwr
+    real(c_float),  dimension(*), intent(in) :: p_mp_b, p_mp_c
+    integer(c_int),  dimension(*), intent(in) :: idx_diff_global
+    real(c_float),  dimension(*), intent(in) :: a_vel
+    !> boolean flags
+    logical(c_bool),       value, intent(in) :: multipole_use_vs
+    logical(c_bool), dimension(*), intent(in):: idx_diff_active
+    ! output
+    real(c_float), dimension(*), intent(out) :: result_mp_b, result_mp_c
+    end subroutine cuda_calculate_multipole
 end interface 
 
 contains 

@@ -77,7 +77,7 @@ use iso_c_binding, only: &
   c_double, c_int, c_float, c_bool
 
 use mod_cudainterface, only: &
-  cuda_apply_multipole
+  cuda_apply_multipole, cuda_calculate_multipole
 !----------------------------------------------------------------------
 
 implicit none
@@ -554,6 +554,202 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   !stop 
 end subroutine initialize_octree
 
+!> Calculate the factorial of a number 
+function nfact_polyexp(this, m) result(nfact)
+  class(t_polyexp) :: this
+  integer, intent(in) :: m(3)
+
+  integer :: nfact
+  integer :: d
+
+  nfact = 1
+  do d = 1 , 3
+    nfact = nfact * this%fact(m(d))
+  enddo
+
+end function nfact_polyexp
+
+subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
+  n_mon_d, idx, pwr, fact, nfact)
+  class(t_polyexp) :: this
+  !> Maximum degree of the polynomial expansion
+  !> Number of monomials of the polynomial expansion
+  integer(c_int) :: nfact_vect(3)
+  integer(c_int), intent(out) :: n_mon, degree
+  !> Number of monomials, at all the different degrees
+  integer(c_int), allocatable, intent(out) :: n_mon_d(:)
+  !> For a given set of degrees in the three dimensions returns the index
+  integer(c_int), allocatable, intent(out) :: idx(:)
+  integer(c_int), allocatable, intent(out) :: pwr(:)
+  integer(c_int), allocatable, intent(out) :: fact(:)
+  integer(c_int), allocatable, intent(out) :: nfact(:)
+
+
+  integer :: i, j, k, ipol, o
+
+  degree=  this%degree
+  !write(*,*) 'this%degree', this%degree
+  
+  allocate(idx((degree+1)*(degree+1)*(degree+1)))
+  allocate(n_mon_d(0:degree))
+
+  ipol = 0
+  do o = 0, degree
+    do i = o, 0, -1
+      do j = o - i, 0, -1
+        k = o - j - i
+        ipol = ipol + 1
+        idx(i*(degree+1)**2 + j*(degree+1) + k + 1) = ipol 
+        !write(*,*) 'this%idx(i,j,k)', i,j,k, this%idx(i,j,k)
+      enddo; 
+    enddo;
+    n_mon_d(o) = ipol
+    !write(*,*) 'this%n_mon_d(o)', this%n_mon_d(o)
+  enddo 
+
+  n_mon = ipol
+
+  allocate(pwr(3*(n_mon + 1)))
+
+  ipol = 0
+  do o = 0,degree
+    do i = o,0,-1
+      do j = o-i, 0, -1
+        k = o-j-i
+        ipol = ipol + 1
+        pwr(ipol*3)     = i
+        pwr(ipol*3 + 1) = j
+        pwr(ipol*3 + 2) = k
+      enddo; 
+    enddo;
+  enddo
+  !write(*,*) 'this%n_mon', this%n_mon
+  !> debug
+  !do i = 1, this%n_mon
+  !  write(*,*) 'this%pwr(:,i)', this%pwr(:,i)
+  !enddo
+  !stop
+
+  allocate(fact(0:degree))
+  fact(0) = 1
+  do o = 1, degree
+    fact(o) = o*fact(o-1)
+  enddo
+  
+  allocate(nfact((degree+1)*(degree+1)*(degree+1)*3))
+
+  do i=0,degree; do j=0,degree; do k=0,degree
+    nfact_vect = nfact_polyexp(this,(/i,j,k/))
+    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 1) = nfact_vect(1)
+    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 2) = nfact_vect(2)
+    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 3) = nfact_vect(3)
+  enddo; enddo; enddo
+
+
+end subroutine unpack_polynomial_expansion_M2L
+
+
+!> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
+subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
+  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree)
+
+  type(t_octree),          intent(inout) :: octree 
+
+  integer :: l, i, j, k, ic, jc, kc, p, icc, icp, jj, idx_cell,il, m, n
+
+  integer(c_int),                  intent(in)   :: n_prt
+  real(c_float), allocatable, intent(out) :: p_mp_b(:)
+  real(c_float), allocatable, intent(out) :: p_mp_c(:)
+  integer(c_int),  allocatable, intent(out) :: p_pexp_pwr(:)
+  integer(c_int),               intent(out) :: size_exp_octree
+
+  integer(c_int) :: nlevels, idx_diff(3)
+  logical(c_bool),  allocatable,  intent(out) :: idx_diff_active(:)
+  integer(c_int),  allocatable,  intent(out) :: idx_diff_global(:)
+
+  real(c_float), allocatable,  intent(out) :: a_vel(:)
+
+  ! Size of the local multipole expansion
+  size_exp_octree = size(octree%leaves(1)%p%mp%b,2)
+  nlevels = octree%nlevels
+
+  ! FIND THE DIMENSION, TO DO BETTER
+  icc = 1
+  do l = 1, nlevels
+      do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+        if(octree%layers(l)%lcells(i,j,k)%active) then
+          do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
+            icc = icc + 1      
+          enddo 
+        endif
+      enddo; enddo; enddo
+  enddo 
+
+    !> Allocate multiple expasion arrays
+  allocate(p_mp_b(3*size_exp_octree*n_prt)); p_mp_b = 0.0_wp
+  allocate(p_mp_c(9*size_exp_octree*n_prt)); p_mp_c = 0.0_wp
+  allocate(p_pexp_pwr(3*size_exp_octree)); p_pexp_pwr = 0.0_wp
+  
+  !> Unpack the multipole expansion arrays for all leaves TODO: move this to a subroutine
+  do m = 1, size_exp_octree
+    p_pexp_pwr((m - 1)*3 + 1) = real(octree%pexp%pwr(1,m), kind=4) !octree%pexp%pwr(1,m) 
+    p_pexp_pwr((m - 1)*3 + 2) = real(octree%pexp%pwr(2,m), kind=4) !octree%pexp%pwr(2,m) 
+    p_pexp_pwr((m - 1)*3 + 3) = real(octree%pexp%pwr(3,m), kind=4) !octree%pexp%pwr(3,m) 
+  enddo
+
+  allocate(idx_diff_global(icc*3))
+  allocate(idx_diff_active(icc))
+  allocate(a_vel(icc*3*octree%pexp%n_mon))
+  
+  !write(*,*) icc
+  icc = 1
+  ic = 1
+  p = 1
+  do l = 1, nlevels
+    !$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
+        do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+          if(octree%layers(l)%lcells(i,j,k)%active) then
+          do m = 1, size_exp_octree
+            p_mp_b((p - 1)*3 + 1) = real(octree%layers(l)%lcells(i,j,k)%mp%b(1,m), kind=4) !octree%leaves(lv)%p%mp%b(1,m) ! 
+            p_mp_b((p - 1)*3 + 2) = real(octree%layers(l)%lcells(i,j,k)%mp%b(2,m), kind=4) !octree%leaves(lv)%p%mp%b(2,m) ! 
+            p_mp_b((p - 1)*3 + 3) = real(octree%layers(l)%lcells(i,j,k)%mp%b(3,m), kind=4) !octree%leaves(lv)%p%mp%b(3,m) ! 
+            !> c (if use stretch)
+            if (sim_param%use_vs) then
+              p_mp_c((p - 1)*9 + 1) = real(octree%layers(l)%lcells(i,j,k)%mp%c(1,1,m), kind=4) !octree%leaves(lv)%p%mp%c(1,1,m)  ! 
+              p_mp_c((p - 1)*9 + 2) = real(octree%layers(l)%lcells(i,j,k)%mp%c(1,2,m), kind=4) !octree%leaves(lv)%p%mp%c(1,2,m)  ! 
+              p_mp_c((p - 1)*9 + 3) = real(octree%layers(l)%lcells(i,j,k)%mp%c(1,3,m), kind=4) !octree%leaves(lv)%p%mp%c(1,3,m)  ! 
+              p_mp_c((p - 1)*9 + 4) = real(octree%layers(l)%lcells(i,j,k)%mp%c(2,1,m), kind=4) !octree%leaves(lv)%p%mp%c(2,1,m)  ! 
+              p_mp_c((p - 1)*9 + 5) = real(octree%layers(l)%lcells(i,j,k)%mp%c(2,2,m), kind=4) !octree%leaves(lv)%p%mp%c(2,2,m)  ! 
+              p_mp_c((p - 1)*9 + 6) = real(octree%layers(l)%lcells(i,j,k)%mp%c(2,3,m), kind=4) !octree%leaves(lv)%p%mp%c(2,3,m)  ! 
+              p_mp_c((p - 1)*9 + 7) = real(octree%layers(l)%lcells(i,j,k)%mp%c(3,1,m), kind=4) !octree%leaves(lv)%p%mp%c(3,1,m)  ! 
+              p_mp_c((p - 1)*9 + 8) = real(octree%layers(l)%lcells(i,j,k)%mp%c(3,2,m), kind=4) !octree%leaves(lv)%p%mp%c(3,2,m)  ! 
+              p_mp_c((p - 1)*9 + 9) = real(octree%layers(l)%lcells(i,j,k)%mp%c(3,3,m), kind=4) !octree%leaves(lv)%p%mp%c(3,3,m)  !      
+            endif 
+            p = p + 1
+          enddo
+            do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
+              idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
+                        (/i,j,k/)
+              idx_diff_global(icc*3) = idx_diff(1)
+              idx_diff_global(icc*3 + 1) = idx_diff(2)
+              idx_diff_global(icc*3 + 2) = idx_diff(3)
+              idx_diff_active(icc) = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active
+              if(idx_diff_active(icc)) then
+                do icp = 1, octree%pexp%n_mon
+                  a_vel(ic*3) =  octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp%a(1,icp)
+                  a_vel(ic*3 + 1) =  octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp%a(2,icp)
+                  a_vel(ic*3 + 2) =  octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp%a(3,icp)
+                  ic = ic + 1
+                enddo
+              endif
+              icc = icc + 1
+            enddo !il
+          endif
+        enddo; enddo; enddo !layer cells i,j,k
+    !$omp end parallel do
+  enddo 
+end subroutine unpack_octree_M2L
+
 !> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
 subroutine unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
                         octree_neighbours, octree_interaction_list, ncells_tot)
@@ -873,7 +1069,7 @@ end subroutine sort_particles
 !----------------------------------------------------------------------
 
 !> Calculate the multipole and local expansion in all the cells
-subroutine calculate_multipole(part,octree)
+subroutine calculate_multipole(part,octree, n_prt)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout) :: octree
 
@@ -881,6 +1077,26 @@ subroutine calculate_multipole(part,octree)
   integer :: ll, n_mp
   integer :: idx_diff(3)
   real(t_realtime) :: tsta , tend
+
+  integer(c_int), allocatable ::idx_diff_global(:)
+  logical(c_bool), allocatable ::idx_diff_active(:)
+  logical(c_bool) :: multipole_use_vs
+  
+  real(c_float),    target,        allocatable :: p_mp_b(:), p_mp_c(:)
+  integer(c_int),   target,        allocatable :: p_pexp_pwr(:) 
+  integer(c_int),                  intent(in)   :: n_prt
+  integer(c_int),   target :: size_exp_octree
+  real(c_float),    allocatable :: result_mp_b(:), result_mp_c(:)
+  real(c_float), allocatable :: a_vel(:)
+
+  integer(c_int) :: n_mon, degree
+  !> Number of monomials, at all the different degrees
+  integer(c_int), allocatable:: n_mon_d(:)
+  !> For a given set of degrees in the three dimensions returns the index
+  integer(c_int), allocatable :: idx(:)
+  integer(c_int), allocatable :: pwr(:)
+  integer(c_int), allocatable :: fact(:)
+  integer(c_int), allocatable :: nfact(:)
 
   tsta = dust_time()
   ll = octree%nlevels
@@ -937,33 +1153,59 @@ subroutine calculate_multipole(part,octree)
   !from the top, interact in the interaction list, then pass to the children
   !(if not already at the lowest level)
   t0 = dust_time()
-  do l = 1, ll
+  call unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
+                         n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree)
 
-  !PROFILE
-!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
-    do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
-      if(octree%layers(l)%lcells(i,j,k)%active) then
-        !> if it is active perform M2L with all the interaction list
-        do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
-          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
-                    (/i,j,k/)
-          
-          !write(*,*) 'idx_diff', idx_diff
-          if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
-          call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
-              octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
-              octree%pexp, &
-              octree%pexp_der, &
-              octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
-              !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
-          endif
-        enddo !il
-      endif
-    enddo; enddo; enddo !layer cells i,j,k
-    
-!$omp end parallel do
-  !PROFILE
-  enddo 
+  call unpack_polynomial_expansion_M2L(octree%pexp, n_mon, degree, n_mon_d, idx, pwr, fact, nfact)
+
+  multipole_use_vs = sim_param%use_vs
+  call cuda_calculate_multipole(idx_diff_active, idx_diff_global, a_vel, &
+                  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, &
+                  n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
+                  multipole_use_vs, result_mp_b, result_mp_c)
+! Deallocate arrays
+  deallocate(idx_diff_active)
+  deallocate(idx_diff_global)
+  deallocate(a_vel)
+  deallocate(p_mp_b)
+  deallocate(p_mp_c)
+  deallocate(p_pexp_pwr)
+  deallocate(n_mon_d)
+  deallocate(idx)
+  deallocate(pwr)
+  deallocate(fact)
+  deallocate(nfact)
+  !deallocate(result_mp_b)
+  !deallocate(result_mp_c)
+  
+
+!  do l = 1, ll
+!
+!  !PROFILE
+!!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
+!    do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+!      if(octree%layers(l)%lcells(i,j,k)%active) then
+!        !> if it is active perform M2L with all the interaction list
+!        do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
+!          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
+!                    (/i,j,k/)
+!          
+!          !write(*,*) 'idx_diff', idx_diff
+!          if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
+!          !call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
+!          !    octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
+!          !    octree%pexp, &
+!          !    octree%pexp_der, &
+!          !    octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+!          !    !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
+!          endif
+!        enddo !il
+!      endif
+!    enddo; enddo; enddo !layer cells i,j,k
+!    
+!!$omp end parallel do
+!  !PROFILE
+!  enddo 
 
   t1 = dust_time()
   write(msg,'(A, F9.3,A)') 'Calculated M2L layer in: ' , t1 - t0,' s.'

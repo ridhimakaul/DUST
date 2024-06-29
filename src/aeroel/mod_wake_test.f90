@@ -216,7 +216,7 @@ subroutine prepare_wake(wake, octree)
 
   if (sim_param%use_fmm) then
     call sort_particles(wake%wake_parts, wake%n_prt, octree)
-    call calculate_multipole(wake%part_p, octree)
+    call calculate_multipole(wake%part_p, octree, wake%n_prt)
   endif
 
   !==>Recreate structures and pointers, if particles are present
