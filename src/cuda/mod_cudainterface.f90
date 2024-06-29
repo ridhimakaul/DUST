@@ -89,7 +89,7 @@ interface
     real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
   end subroutine cuda_apply_multipole
 
-  subroutine cuda_calculate_multipole(idx_diff_active, idx_diff_global, a_vel, &
+  subroutine cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
     n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,                        &
     n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
     multipole_use_vs, result_mp_b, result_mp_c)                             & 
@@ -99,7 +99,7 @@ interface
     integer(c_int),  dimension(*), intent(in) :: n_mon_d, idx
     integer(c_int),  dimension(*), intent(in) :: pwr, fact, nfact
     !> octree data
-    integer(c_int),        value, intent(in) :: n_mon, degree
+    integer(c_int),        value, intent(in) :: n_mon, degree,octree_cell_numb
     integer(c_int),        value, intent(in) :: n_prt, size_exp_octree 
     !> multipole expansion data 
     integer(c_int), dimension(*), intent(in) :: p_pexp_pwr

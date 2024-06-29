@@ -651,7 +651,7 @@ end subroutine unpack_polynomial_expansion_M2L
 
 !> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
 subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
-  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree)
+  n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, octree_cell_numb)
 
   type(t_octree),          intent(inout) :: octree 
 
@@ -666,7 +666,7 @@ subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
   integer(c_int) :: nlevels, idx_diff(3)
   logical(c_bool),  allocatable,  intent(out) :: idx_diff_active(:)
   integer(c_int),  allocatable,  intent(out) :: idx_diff_global(:)
-
+  integer(c_int) ,  intent(out) :: octree_cell_numb
   real(c_float), allocatable,  intent(out) :: a_vel(:)
 
   ! Size of the local multipole expansion
@@ -748,6 +748,7 @@ subroutine unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
         enddo; enddo; enddo !layer cells i,j,k
     !$omp end parallel do
   enddo 
+  octree_cell_numb = icc
 end subroutine unpack_octree_M2L
 
 !> Unpack the octree structure in array form for the GPU kernel  (NOT NEEDED FOR THE MOMENT)
@@ -1088,6 +1089,7 @@ subroutine calculate_multipole(part,octree, n_prt)
   integer(c_int),   target :: size_exp_octree
   real(c_float),    allocatable :: result_mp_b(:), result_mp_c(:)
   real(c_float), allocatable :: a_vel(:)
+  integer(c_int) :: octree_cell_numb
 
   integer(c_int) :: n_mon, degree
   !> Number of monomials, at all the different degrees
@@ -1154,12 +1156,12 @@ subroutine calculate_multipole(part,octree, n_prt)
   !(if not already at the lowest level)
   t0 = dust_time()
   call unpack_octree_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
-                         n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree)
+                         n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,octree_cell_numb)
 
   call unpack_polynomial_expansion_M2L(octree%pexp, n_mon, degree, n_mon_d, idx, pwr, fact, nfact)
 
   multipole_use_vs = sim_param%use_vs
-  call cuda_calculate_multipole(idx_diff_active, idx_diff_global, a_vel, &
+  call cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
                   n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, &
                   n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
                   multipole_use_vs, result_mp_b, result_mp_c)
