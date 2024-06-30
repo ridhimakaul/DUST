@@ -574,7 +574,7 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
   class(t_polyexp) :: this
   !> Maximum degree of the polynomial expansion
   !> Number of monomials of the polynomial expansion
-  integer(c_int) :: nfact_vect(3)
+  integer(c_int) :: nfact_vect(3),degree_dev
   integer(c_int), intent(out) :: n_mon, degree
   !> Number of monomials, at all the different degrees
   integer(c_int), allocatable, intent(out) :: n_mon_d(:)
@@ -588,18 +588,20 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
   integer :: i, j, k, ipol, o
 
   degree=  this%degree
+  degree_dev = 2*degree + 2
   !write(*,*) 'this%degree', this%degree
   
-  allocate(idx((degree+1)*(degree+1)*(degree+1)))
-  allocate(n_mon_d(0:degree))
+  allocate(idx((degree_dev+1)*(degree_dev+1)*(degree_dev+1)))
+  allocate(n_mon_d(0:degree_dev))
 
   ipol = 0
-  do o = 0, degree
+  do o = 0, degree_dev
     do i = o, 0, -1
       do j = o - i, 0, -1
         k = o - j - i
         ipol = ipol + 1
-        idx(i*(degree+1)**2 + j*(degree+1) + k + 1) = ipol 
+        !write(*,*) i,j,k
+        idx(i*(degree_dev+1)**2 + j*(degree_dev+1) + k + 1) = ipol 
         !write(*,*) 'this%idx(i,j,k)', i,j,k, this%idx(i,j,k)
       enddo; 
     enddo;
@@ -609,17 +611,18 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
 
   n_mon = ipol
 
-  allocate(pwr(3*(n_mon + 1)))
+  allocate(pwr(3*n_mon))
 
   ipol = 0
   do o = 0,degree
     do i = o,0,-1
       do j = o-i, 0, -1
         k = o-j-i
-        pwr(ipol*3 + 1)     = i
-        pwr(ipol*3 + 2) = j
-        pwr(ipol*3 + 3) = k
         ipol = ipol + 1
+        pwr(ipol*3 ) = i
+        pwr(ipol*3 + 1) = j
+        pwr(ipol*3 + 2) = k
+
       enddo; 
     enddo;
   enddo
@@ -637,13 +640,13 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
     fact(o) = o*fact(o-1)
   enddo
   
-  allocate(nfact((degree+1)*(degree+1)*(degree+1)*3))
+  allocate(nfact((degree_dev+1)*(degree_dev+1)*(degree_dev+1)*3))
 
-  do i=0,degree; do j=0,degree; do k=0,degree
+  do i=0,degree_dev; do j=0,degree_dev; do k=0,degree_dev
     nfact_vect = nfact_polyexp(this,(/i,j,k/))
-    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 1) = nfact_vect(1)
-    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 2) = nfact_vect(2)
-    nfact((i*(degree+1)**2 + j*(degree+1) + k) * 3 + 3) = nfact_vect(3)
+    nfact((i*(degree_dev+1)**2 + j*(degree_dev+1) + k) * 3 + 1) = nfact_vect(1)
+    nfact((i*(degree_dev+1)**2 + j*(degree_dev+1) + k) * 3 + 2) = nfact_vect(2)
+    nfact((i*(degree_dev+1)**2 + j*(degree_dev+1) + k) * 3 + 3) = nfact_vect(3)
   enddo; enddo; enddo
 
 
@@ -874,11 +877,11 @@ subroutine unpack_octree_updated_M2L(octree, idx_diff_active, idx_diff_global, a
 
               if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
                 do is = 1,n_mon_d(degree-1)
-                  D((icc + is*n_mon_d(degree-1))*3)     = &
+                  D((icc*n_mon_d(degree-1) + is)*3)     = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(1,is)
-                  D((icc + is*n_mon_d(degree-1))*3 + 1) = &
+                  D((icc*n_mon_d(degree-1) + is)*3 + 1) = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(2,is)
-                  D((icc + is*n_mon_d(degree-1))*3 + 2) = &
+                  D((icc*n_mon_d(degree-1) + is)*3 + 2) = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(3,is)
                 enddo
                 do is = 1,n_mon_d(degree-2)

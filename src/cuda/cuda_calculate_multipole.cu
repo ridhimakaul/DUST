@@ -24,6 +24,7 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                                      int n_mon,
                                      int degree){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
+    int degree_dev = degree*2 + 2;
     if (i < octree_cell_numb){
         int idx[3] ={0,0,0};
         int idx_der[1] ={0};
@@ -39,7 +40,7 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                 idx[1] = d_pwr[j*3+1] + d_pwr[z*3+1];
                 idx[2] = d_pwr[j*3+2] + d_pwr[z*3+2];
 
-                idx_der[0] = d_idx[(idx[0])*(degree + 1)*(degree + 1) + (idx[1])*(degree + 1) + (idx[2])];
+                idx_der[0] = d_idx[idx[0]*(degree_dev + 1)*(degree_dev + 1) + idx[1]*(degree_dev + 1) + idx[2]];
 
                 mult[0] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 1];
                 mult[1] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 2];
@@ -52,12 +53,13 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                 mult[0] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 1]);
                 mult[1] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 2]);
                 mult[2] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 3]);
-            //printf("%i\n", idx_der[0]);
+                printf("%i\n", idx[0]);
 
-                Der[0] = d_D[(i + (idx_der[0])*(d_n_mon_d[degree-2]))*3];
+                Der[0] = d_D[(i + (idx_der[0]-1)*(d_n_mon_d[degree-2]-1))*3];
+                // printf("%i\n",idx_der[0]);
                 Der[1] = d_D[i*3+1];
                 Der[2] = d_D[i*3+2];
-                //printf("%i\n", (i + (idx_der[0])*(d_n_mon_d[degree-2]))*3);
+                //printf("%f\n", d_D[190000]);
                 //a[0] = d_a_vel[z*3];
                 //a[1] = d_a_vel[z*3+1];
                 //a[2] = d_a_vel[z*3+2];
@@ -137,7 +139,7 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     cudaMalloc(&d_pexp_pwr,   sizeof(int)*3*size_exp_octree);
     cudaMalloc(&d_n_mon_d,   sizeof(int)*(degree+1));
     cudaMalloc(&d_idx,       sizeof(int)*(degree+1)*(degree+1)*(degree+1));
-    cudaMalloc(&d_pwr,       sizeof(int)*3*(n_mon + 1));
+    cudaMalloc(&d_pwr,       sizeof(int)*3*n_mon);
     cudaMalloc(&d_fact,      sizeof(int)*(degree+1));
     cudaMalloc(&d_nfact,     sizeof(int)*(degree+1)*(degree+1)*(degree+1)*3);
     cudaMalloc(&d_D,      sizeof(float)*(degree-1)*octree_cell_numb*3);
@@ -152,7 +154,7 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     cudaMemcpy(d_pexp_pwr, p_pexp_pwr,  sizeof(int)*3*size_exp_octree,cudaMemcpyHostToDevice);
     cudaMemcpy(d_n_mon_d,n_mon_d,   sizeof(int)*(degree+1),cudaMemcpyHostToDevice);
     cudaMemcpy(d_idx,    idx,       sizeof(int)*(degree+1)*(degree+1)*(degree+1),cudaMemcpyHostToDevice);
-    cudaMemcpy(d_pwr,    pwr,       sizeof(int)*3*(n_mon + 1),cudaMemcpyHostToDevice);
+    cudaMemcpy(d_pwr,    pwr,       sizeof(int)*3*n_mon,cudaMemcpyHostToDevice);
 
     cudaMemcpy(d_fact,   fact,      sizeof(int)*(degree+1),cudaMemcpyHostToDevice);
     cudaMemcpy(d_nfact,  nfact,     sizeof(int)*(degree+1)*(degree+1)*(degree+1)*3,cudaMemcpyHostToDevice);
