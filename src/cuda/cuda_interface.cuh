@@ -60,7 +60,7 @@ extern "C"
                         (int octree_cell_numb,bool idx_diff_active[],int idx_diff_global[],float a_vel[], 
                         int n_prt,float p_mp_b[],float p_mp_c [],int p_pexp_pwr[],int size_exp_octree,                     
                         int n_mon,int degree, int n_mon_d[], int idx[], int pwr[], int fact[], int nfact[], 
-                        bool multipole_use_vs, float *result_mp_b, float  *result_mp_c);
+                        bool multipole_use_vs, float D[],float Dc[],float *result_mp_b, float  *result_mp_c);
 #ifdef __cplusplus
 }
 #endif

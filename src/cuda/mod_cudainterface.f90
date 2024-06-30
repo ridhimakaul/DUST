@@ -92,7 +92,7 @@ interface
   subroutine cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
     n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,                        &
     n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
-    multipole_use_vs, result_mp_b, result_mp_c)                             & 
+    multipole_use_vs,D,Dc, result_mp_b, result_mp_c)                             & 
     bind(C, name = "cuda_calculate_multipole")
     use iso_c_binding
     !> Number of monomials, at all the different degrees
@@ -105,7 +105,7 @@ interface
     integer(c_int), dimension(*), intent(in) :: p_pexp_pwr
     real(c_float),  dimension(*), intent(in) :: p_mp_b, p_mp_c
     integer(c_int),  dimension(*), intent(in) :: idx_diff_global
-    real(c_float),  dimension(*), intent(in) :: a_vel
+    real(c_float),  dimension(*), intent(in) :: a_vel, D,Dc
     !> boolean flags
     logical(c_bool),       value, intent(in) :: multipole_use_vs
     logical(c_bool), dimension(*), intent(in):: idx_diff_active
