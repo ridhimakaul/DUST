@@ -125,6 +125,7 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     int  *d_idx_diff_global,*d_pexp_pwr, *d_n_mon_d, *d_idx, *d_pwr, *d_fact, *d_nfact;
     float *d_a_vel,*d_mp_b, *d_mp_c,*d_D,*d_Dc;
 
+    int degree_dev = degree*2 +2;
     cudaError_t cudaStatus;
 
     // Copy data from host to constant memory
@@ -138,10 +139,10 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     cudaMalloc(&d_mp_c,   sizeof(float)*9*size_exp_octree*n_prt);
     cudaMalloc(&d_pexp_pwr,   sizeof(int)*3*size_exp_octree);
     cudaMalloc(&d_n_mon_d,   sizeof(int)*(degree+1));
-    cudaMalloc(&d_idx,       sizeof(int)*(degree+1)*(degree+1)*(degree+1));
+    cudaMalloc(&d_idx,       sizeof(int)*(degree_dev+1)*(degree_dev+1)*(degree_dev+1));
     cudaMalloc(&d_pwr,       sizeof(int)*3*n_mon);
     cudaMalloc(&d_fact,      sizeof(int)*(degree+1));
-    cudaMalloc(&d_nfact,     sizeof(int)*(degree+1)*(degree+1)*(degree+1)*3);
+    cudaMalloc(&d_nfact,     sizeof(int)*(degree_dev+1)*(degree_dev+1)*(degree_dev+1)*3);
     cudaMalloc(&d_D,      sizeof(float)*(degree-1)*octree_cell_numb*3);
     cudaMalloc(&d_Dc,     sizeof(float)*(degree-2)*octree_cell_numb*9);
 
