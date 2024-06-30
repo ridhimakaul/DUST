@@ -39,7 +39,7 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                 idx[0] = d_pwr[j*3] + d_pwr[z*3];
                 idx[1] = d_pwr[j*3+1] + d_pwr[z*3+1];
                 idx[2] = d_pwr[j*3+2] + d_pwr[z*3+2];
-
+                //printf("%i\n %i\n %i\n", idx[0], idx[1],idx[2]);
                 idx_der[0] = d_idx[idx[0]*(degree_dev + 1)*(degree_dev + 1) + idx[1]*(degree_dev + 1) + idx[2]];
 
                 mult[0] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 1];
@@ -53,7 +53,7 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                 mult[0] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 1]);
                 mult[1] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 2]);
                 mult[2] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 3]);
-                printf("%i\n", idx[0]);
+
 
                 Der[0] = d_D[(i + (idx_der[0]-1)*(d_n_mon_d[degree-2]-1))*3];
                 // printf("%i\n",idx_der[0]);

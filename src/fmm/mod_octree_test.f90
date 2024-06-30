@@ -618,11 +618,11 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
     do i = o,0,-1
       do j = o-i, 0, -1
         k = o-j-i
-        ipol = ipol + 1
-        pwr(ipol*3 ) = i
-        pwr(ipol*3 + 1) = j
-        pwr(ipol*3 + 2) = k
 
+        pwr(ipol*3  +1) = i
+        pwr(ipol*3 + 2) = j
+        pwr(ipol*3 + 3) = k
+        ipol = ipol + 1
       enddo; 
     enddo;
   enddo
