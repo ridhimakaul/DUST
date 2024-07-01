@@ -36,8 +36,8 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
                                 pos[1] - verp[indp1 * 3 + 1], 
                                 pos[2] - verp[indp1 * 3 + 2]};
 
-        float R1 = normf(2, dist_p_i1);
-        float R2 = normf(2, dist_p_indp1);
+        float R1 = normf(3, dist_p_i1);
+        float R2 = normf(3, dist_p_indp1);
         float denominator = R1 * R2 - edge_len[i1];
         if (denominator < 1e-6)
         {
@@ -48,9 +48,9 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
             float dist_p_indp1[3] = {pos[0] - ver[indp1 * 3],
                                      pos[1] - ver[indp1 * 3 + 1],
                                      pos[2] - ver[indp1 * 3 + 2]};
-            float R1 = normf(2, dist_p_i1);
-            float R2 = normf(2, dist_p_indp1);
-            float denominator = R1 * R2 - edge_len[i1];
+            float R1 = normf(3, dist_p_i1);
+            float R2 = normf(3, dist_p_indp1);
+            denominator = R1 * R2 - edge_len[i1];
         }
         float numerator = R1 * R2 + edge_len[i1];
         float souLog = logf(numerator / denominator);
@@ -92,10 +92,10 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
         float dist_p_indp1[3] = {pos[0] - verp[indp1 * 3],
                                  pos[1] - verp[indp1 * 3 + 1],
                                  pos[2] - verp[indp1 * 3 + 2]};
-        float R1 = normf(2, dist_p_i1);
-        float R2 = normf(2, dist_p_indp1);
+        float R1 = normf(3, dist_p_i1);
+        float R2 = normf(3, dist_p_indp1);
         float souLog = 0.0f;
-        if (R1 + R2 - edge_len[i1] > 1e-6)
+        if ((R1 + R2 - edge_len[i1]) > 1e-6)
         {
             float denominator = R1 + R2 - edge_len[i1];
             float numerator = R1 + R2 + edge_len[i1];
@@ -114,9 +114,9 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
     phiy = -phiy; 
     pdou = -pdou;  
 
-    vel[0]  = tang_1[0] * phix + tang_2[0] * phiy + nor[0] * pdou;
-    vel[1]  = tang_1[1] * phix + tang_2[1] * phiy + nor[1] * pdou;
-    vel[2]  = tang_1[2] * phix + tang_2[2] * phiy + nor[2] * pdou;
+    vel[0] = tang_1[0] * phix + tang_2[0] * phiy + nor[0] * pdou;
+    vel[1] = tang_1[1] * phix + tang_2[1] * phiy + nor[1] * pdou;
+    vel[2] = tang_1[2] * phix + tang_2[2] * phiy + nor[2] * pdou;
 }
 
 

@@ -567,7 +567,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   integer                            :: ie, ip, ivert, idim, ie_i, nst, nst_sp, ntot 
   integer                            :: n_prt, max_prt, n_elems, size_sp,  size_vl
   integer                            :: ndynamic_sp, ndynamic_vl, nstatic_vl, nstatic_sp
-  integer                            :: ie_pan, ie_sp, ie_vl
+  integer                            :: ie_pan, ie_sp, ie_vl, je
     
   !> Free-stream conditions
   Pinf   = sim_param%P_inf
@@ -579,11 +579,10 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   size_vl = linsys%rank - linsys%n_sp ! Number of vortex lattice elements 
   nst     = linsys%nstatic
   nstatic_sp  = linsys%nstatic_sp     ! Number of static surface panels
-  nstatic_vl  = nst - nst_sp          ! Number of static vortex lattice elements
+  nstatic_vl  = nst - nstatic_sp          ! Number of static vortex lattice elements
   ndynamic_sp = size_sp - nstatic_sp  ! Number of dynamic surface panels
   ndynamic_vl = size_vl - nstatic_vl  ! Number of dynamic vortex lattice elements
 
-  
   !> Particles number and control points number
   n_prt = wake%n_prt
   max_prt = wake%nmax_prt
@@ -660,7 +659,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   !> results 
   allocate(A_mat(ntot*ntot));        A_mat = 0.0_wp
   allocate(b_vec(ntot));             b_vec = 0.0_wp
-  allocate(b_vec_static(ntot*ntot)); b_vec_static = 0.0_wp
+  allocate(b_vec_static(nst*nst));   b_vec_static = 0.0_wp
 
   !> 2.2) Unpack quantities
   ie_pan = 0
@@ -695,36 +694,38 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     do idim = 1, 3
       !> body velocity for each element 
       ub((ie-1)*3 + idim) = elems(ie)%p%ub(idim)
-    
       !> vortex induced velocity for each element
       uvort((ie-1)*3 + idim) = elems(ie)%p%uvort(idim)
-    
       !> free stream velocity for each element
       wind_vec = variable_wind(elems(ie)%p%cen, sim_param%time)
       wind((ie-1)*3 + idim) = wind_vec(idim)
     end do
     
-    do ie_i = 1, ntot
-      b_vec_static((ie-1)*ntot + ie_i) = linsys%b_static(ie, ie_i)
-    end do
-  end do
     
-  write(*,*) 'gpu'
+  end do
+  
+  do ie = 1, nst !> row
+    do je = 1, nst !> column
+      b_vec_static((ie-1)*nst + je) = linsys%b_static(ie, je)
+    enddo
+  enddo 
+
+  !write(*,*) 'gpu'
   !> 2.3) Call CUDA interface to assembly the linear system 
   call cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
                       n_ver, id_sp, id_vl,                               &
                       vert,                                              &
                       uvort, ub, wind,                                   &
                       A_mat, b_vec, b_vec_static) 
-  write(*,*) 'b_vec', shape(b_vec)
-  write(*,*) 'mat A', shape(A_mat)
+  !write(*,*) 'b_vec', shape(b_vec)
+  !write(*,*) 'mat A', shape(A_mat)
   ! Reshape the matrix 
-  do ie = 1, ntot
-    do ie_i = 1, ntot
-      linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
-    end do
-    write(*,*) linsys%A(ie, :) 
-  end do
+  !do ie = 1, ntot
+  !  do ie_i = 1, ntot
+  !    linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
+  !  end do
+  !  write(*,*) linsys%A(ie, :) 
+  !end do
   stop 
   !linsys%A(1:ntot, 1:ntot) = reshape(A_mat, (/ntot, ntot/)) 
   !> 2.4) Reshape matrix A and vector b

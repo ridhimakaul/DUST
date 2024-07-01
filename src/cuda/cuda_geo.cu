@@ -1,3 +1,4 @@
+#include <iostream>
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh"
@@ -50,7 +51,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
         d_cen_pan[ie * 3] = cen[0];
         d_cen_pan[ie * 3 + 1] = cen[1];
         d_cen_pan[ie * 3 + 2] = cen[2];
-        d_area[ie] = area;
+        //d_area[ie] = area[0];
         d_normal[ie * 3] = nor[0];
         d_normal[ie * 3 + 1] = nor[1];
         d_normal[ie * 3 + 2] = nor[2];
@@ -75,8 +76,41 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
             d_cosTi[ie * 4 + i1] = cosTi[i1];
             d_sinTi[ie * 4 + i1] = sinTi[i1];
         }
+        // debug
+        /*
+        if (ie == 0)
+        {
+            printf("cen: %f %f %f\n", cen[0], cen[1], cen[2]);
+            printf("darea: %f\n", d_area[ie]);
+            printf("nor: %f %f %f\n", nor[0], nor[1], nor[2]);
+            printf("tang_1: %f %f %f\n", tang_1[0], tang_1[1], tang_1[2]);
+            printf("tang_2: %f %f %f\n", tang_2[0], tang_2[1], tang_2[2]);
+            printf("abs nor %f:\n", 0.5f*normf(3, nor));
+
+            for (int i1 = 0; i1 < n_ver; i1++)
+            {
+
+                printf("vert: %f %f %f\n", vert[i1 * 3], vert[i1 * 3 + 1], vert[i1 * 3 + 2]);
+                printf("edge_vec: %f %f %f\n", edge_vec[i1 * 3], edge_vec[i1 * 3 + 1], edge_vec[i1 * 3 + 2]);
+                printf("edge_uni: %f %f %f\n", edge_uni[i1 * 3], edge_uni[i1 * 3 + 1], edge_uni[i1 * 3 + 2]);
+                printf("edge_len: %f\n", edge_len[i1]);
+                printf("cosTi: %f\n", cosTi[i1]);
+                printf("sinTi: %f\n", sinTi[i1]);
+            } 
+            
+            //printf("diag: %f\n ", vert[6] - vert[0]);
+            //printf("diag: %f\n ", vert[7] - vert[1]);
+            //printf("diag: %f\n ", vert[8] - vert[2]);
+            //printf("diag: %f\n ", vert[9] - vert[3]);
+            //printf("diag: %f\n ", vert[10] - vert[4]);
+            //printf("diag: %f\n ", vert[11] - vert[5]);
+        }
+        */
     }
+    
 }
+
+
 
     // quad
     // vert = {1x, 1y, 1z, 2x, 2y, 2z, 3x, 3y, 3z, 4x, 4y, 4z}
@@ -126,13 +160,13 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
     diag_2[0] = vert[9] - vert[3];
     diag_2[1] = vert[10] - vert[4]; 
     diag_2[2] = vert[11] - vert[5];
-    cross(diag_1, diag_2, nor);
+    cross(diag_1, diag_2, nor); 
 
     // area of the panel
-    area = 0.5 * normf(2, nor);
+    area = 0.5f*normf(3, nor);
     
     // normalize norm
-    float norm_nor = normf(2, nor);
+    float norm_nor = normf(3, nor);
     nor[0] = nor[0]/norm_nor;
     nor[1] = nor[1]/norm_nor;
     nor[2] = nor[2]/norm_nor;
@@ -164,7 +198,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
         curr_vec[1] = vert[indp1 * 3 + 1] - vert[i1 * 3 + 1];
         curr_vec[2] = vert[indp1 * 3 + 2] - vert[i1 * 3 + 2];
         // length of the edge
-        edge_len[i1] = normf(2, curr_vec);
+        edge_len[i1] = normf(3, curr_vec);
         // vector of the edge
         edge_vec[i1 * 3] = curr_vec[0];
         edge_vec[i1 * 3 + 1] = curr_vec[1];
@@ -230,10 +264,10 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     cross(diag_1, diag_2, nor);
 
     // area of the panel
-    area = 0.5 * normf(2, nor);
+    area = 0.5 * normf(3, nor);
 
     // normalize normal vector
-    float norm_nor = normf(2, nor);
+    float norm_nor = normf(3, nor);
     nor[0] = nor[0] / norm_nor;
     nor[1] = nor[1] / norm_nor;
     nor[2] = nor[2] / norm_nor;
@@ -245,7 +279,7 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     tanl[1] = 0.5f * (vert[7] - vert[1]) - cen[1];
     tanl[2] = 0.5f * (vert[8] - vert[2]) - cen[2];
 
-    float norm_tanl = normf(2, tanl);
+    float norm_tanl = normf(3, tanl);
     tang_1[0] = tanl[0] / norm_tanl;
     tang_1[1] = tanl[1] / norm_tanl;
     tang_1[2] = tanl[2] / norm_tanl;
@@ -264,7 +298,7 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
         curr_vec[1] = vert[indp1 * 3 + 1] - vert[i1 * 3 + 1];
         curr_vec[2] = vert[indp1 * 3 + 2] - vert[i1 * 3 + 2];
         // length of the edge
-        edge_len[i1] = normf(2, curr_vec);
+        edge_len[i1] = normf(3, curr_vec);
         // vector of the edge
         edge_vec[i1 * 3] = curr_vec[0];
         edge_vec[i1 * 3 + 1] = curr_vec[1];
