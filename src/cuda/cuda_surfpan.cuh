@@ -13,13 +13,13 @@
 extern __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor,
                                             float *ver, float *verp, 
                                             float *edge_vec, float *edge_len,      
-                                            float A, float b, float *pos, int i, int j); 
+                                            float *A, float *b, float *pos, int i, int j); 
 
 extern __device__ void cuda_compute_psi_surfpan(int n_ver, float *cen, float *nor, float *tang_1, float *tang_2,
                                             float *edge_uni, float *ver, float *verp, 
                                             float *edge_vec, float *edge_len,
                                             float r_cutoff, float r_Rankine, float *cosTi, float *sinTi, 
-                                            float A, float b, float *pos, float *nor_pos, int i, int j); 
+                                            float *A, float *b, float *pos, float *nor_pos, int i, int j); 
 
 extern __device__ void cuda_compute_vel_surfpan(int n_ver, float *cen, float *nor, float *tang_1, float *tang_2,
                                             float *edge_uni, float *ver,

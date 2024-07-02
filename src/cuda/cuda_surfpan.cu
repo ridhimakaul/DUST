@@ -10,7 +10,7 @@
 __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor,
                                         float *ver, float *verp, 
                                         float *edge_vec, float *edge_len,      
-                                        float A, float b, float *pos, int i, int j)
+                                        float *A, float *b, float *pos, int i, int j)
 {
     float dou = 0.0f;
     float sou = 0.0f;
@@ -23,11 +23,11 @@ __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor,
         dou = -2.0 * M_PI;
     }
     
-    A = -dou; 
+    A[0] = -dou; 
 
     cuda_potential_calc_sou(n_ver, cen, nor, edge_len, pos, ver, verp, edge_vec, dou, sou); 
 
-    b = sou; 
+    b[0] = sou; 
 
 }
 
@@ -35,21 +35,21 @@ __device__ void cuda_compute_psi_surfpan(int n_ver, float *cen, float *nor, floa
                                         float *edge_uni, float *ver, float *verp, 
                                         float *edge_vec, float *edge_len,
                                         float r_cutoff, float r_Rankine, float *cosTi, float *sinTi, 
-                                        float A, float b, float *pos, float *nor_pos, int i, int j)
+                                        float *A, float *b, float *pos, float *nor_pos, int i, int j)
 {
     float vdou[3] = {0.0f, 0.0f, 0.0f};
     float vsou[3] = {0.0f, 0.0f, 0.0f};
-    //loat A = 0.0f;
-    //loat b = 0.0f;
 
+    //debug
     cuda_velocity_calc_doublet(n_ver, cen, nor, edge_uni, pos, ver, edge_vec, edge_len, r_cutoff, r_Rankine, vdou); 
-    dot_product(vdou, nor_pos, &A); 
+    
+    dot_product(vdou, nor_pos, A); 
 
     cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou); 
     vsou[0] = -vsou[0];
     vsou[1] = -vsou[1];
     vsou[2] = -vsou[2];
-    dot_product(vsou, nor_pos, &b); 
+    dot_product(vsou, nor_pos, b); 
 }
 
 __device__ void cuda_compute_vel_surfpan(int n_ver, float *cen, float *nor, float *tang_1, float *tang_2,

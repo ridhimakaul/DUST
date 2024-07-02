@@ -34,7 +34,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
         if (n_ver == 3)
         {
             calc_geo_data_tri(vert, 
-                            verp, cen, nor, area, 
+                            verp, cen, nor, &area, 
                             tang_1, tang_2, 
                             edge_vec, edge_uni, edge_len, 
                             cosTi, sinTi);
@@ -42,7 +42,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
         else if (n_ver == 4) 
         {
             calc_geo_data_quad(vert, 
-                            verp, cen, nor, area, 
+                            verp, cen, nor, &area, 
                             tang_1, tang_2, 
                             edge_vec, edge_uni, edge_len, 
                             cosTi, sinTi);
@@ -51,7 +51,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
         d_cen_pan[ie * 3] = cen[0];
         d_cen_pan[ie * 3 + 1] = cen[1];
         d_cen_pan[ie * 3 + 2] = cen[2];
-        //d_area[ie] = area[0];
+        d_area[ie] = area;
         d_normal[ie * 3] = nor[0];
         d_normal[ie * 3 + 1] = nor[1];
         d_normal[ie * 3 + 2] = nor[2];
@@ -128,7 +128,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
     // ver_3 = {6 7 8}
 
     __device__ void calc_geo_data_quad(float *vert, float *verp,
-                                       float *cen, float *nor, float area,
+                                       float *cen, float *nor, float *area,
                                        float *tang_1, float *tang_2,
                                        float *edge_vec, float *edge_uni, float *edge_len,
                                        float *cosTi, float *sinTi)
@@ -163,7 +163,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
     cross(diag_1, diag_2, nor); 
 
     // area of the panel
-    area = 0.5f*normf(3, nor);
+    area[0] = 0.5f*normf(3, nor);
     
     // normalize norm
     float norm_nor = normf(3, nor);
@@ -227,7 +227,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
 }
 
 __device__ void calc_geo_data_tri(float *vert, float *verp,
-                                   float *cen, float *nor, float area,
+                                   float *cen, float *nor, float *area,
                                    float *tang_1, float *tang_2,
                                    float *edge_vec, float *edge_uni, float *edge_len,
                                    float *cosTi, float *sinTi)
@@ -264,7 +264,7 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     cross(diag_1, diag_2, nor);
 
     // area of the panel
-    area = 0.5 * normf(3, nor);
+    area[0] = 0.5f*normf(3, nor);
 
     // normalize normal vector
     float norm_nor = normf(3, nor);
