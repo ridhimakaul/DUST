@@ -622,11 +622,12 @@ subroutine unpack_polynomial_expansion_M2L(this, n_mon, degree, &
         pwr(ipol*3  +1) = i
         pwr(ipol*3 + 2) = j
         pwr(ipol*3 + 3) = k
+        !write(*,*) i, j, k
         ipol = ipol + 1
       enddo; 
     enddo;
   enddo
- 
+
   !write(*,*) 'this%n_mon', this%n_mon
   !> debug
   !do i = 1, this%n_mon
@@ -877,11 +878,11 @@ subroutine unpack_octree_updated_M2L(octree, idx_diff_active, idx_diff_global, a
 
               if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
                 do is = 1,n_mon_d(degree-1)
-                  D((icc*n_mon_d(degree-1) + is)*3)     = &
+                  D((icc+ is*n_mon_d(degree-1))*3)     = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(1,is)
-                  D((icc*n_mon_d(degree-1) + is)*3 + 1) = &
+                  D((icc + is*n_mon_d(degree-1))*3 + 1) = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(2,is)
-                  D((icc*n_mon_d(degree-1) + is)*3 + 2) = &
+                  D((icc + is*n_mon_d(degree-1))*3 + 2) = &
                   octree%layers(l)%ker_der( idx_diff(1),idx_diff(2),idx_diff(3))%D(3,is)
                 enddo
                 do is = 1,n_mon_d(degree-2)
@@ -1351,7 +1352,7 @@ subroutine calculate_multipole(part,octree, n_prt)
 
   call cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
                   n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, &
-                  n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
+                  octree%pexp%n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
                   multipole_use_vs, D,Dc, result_mp_b, result_mp_c)
 ! Deallocate arrays
   deallocate(idx_diff_active)
@@ -1369,7 +1370,7 @@ subroutine calculate_multipole(part,octree, n_prt)
   deallocate(result_mp_c)
   deallocate(D)
   deallocate(Dc) 
-
+stop
 !  do l = 1, ll
 !
 !  !PROFILE
