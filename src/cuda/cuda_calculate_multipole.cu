@@ -54,19 +54,19 @@ float *d_result_mp_c){
                 Der[1] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1 -1]))*3 +1];
                 Der[2] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1 -1]))*3 +2];
 
-                a[0] = d_a_vel[z*3];
-                a[1] = d_a_vel[z*3+1];
-                a[2] = d_a_vel[z*3+2];
+                a[0] = d_a_vel[(i + z*n_mon)*3];
+                a[1] = d_a_vel[(i + z*n_mon)*3+1];
+                a[2] = d_a_vel[(i + z*n_mon)*3+2];
                 // Der is wrong, due to d_D
 
                 //printf("%f\n", mult[0]);
 
                 cross(Der, a, cross_v);
-                //printf("%f\n",a[0]);
+   
                 sum_v[0] = sum_v[0] + mult[0]*cross_v[0];
                 sum_v[1] = sum_v[1] + mult[0]*cross_v[1];
                 sum_v[2] = sum_v[2] + mult[0]*cross_v[2];
-
+              // printf("%f, %f , %f\n",a[0], a[1], a[2]);
                 if (d_multipole_use_vs) {
                     Der[0] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3];
                     Der[1] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 1];
