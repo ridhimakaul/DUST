@@ -1242,7 +1242,7 @@ subroutine calculate_multipole(part,octree, n_prt)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout) :: octree
 
-  integer :: i, j, k, lv, l, child, il
+  integer :: i, j, k, lv, l, child, il, ip, is
   integer :: ll, n_mp
   integer :: idx_diff(3)
   real(t_realtime) :: tsta , tend
@@ -1267,7 +1267,7 @@ subroutine calculate_multipole(part,octree, n_prt)
   integer(c_int), allocatable :: pwr(:)
   integer(c_int), allocatable :: fact(:)
   integer(c_int), allocatable :: nfact(:)
-
+  real(wp) :: result_mp_b_vect(3)
   real(c_float), allocatable :: D(:), Dc(:)
 
   tsta = dust_time()
@@ -1334,8 +1334,8 @@ subroutine calculate_multipole(part,octree, n_prt)
 
   multipole_use_vs = sim_param%use_vs
 
-  allocate(result_mp_b(3*size_exp_octree*n_prt)); result_mp_b = 0.0_wp
-  allocate(result_mp_c(9*size_exp_octree*n_prt)); result_mp_c = 0.0_wp
+  allocate(result_mp_b(3*octree_cell_numb*octree%pexp%n_mon)); result_mp_b = 0.0_wp
+  allocate(result_mp_c(9*octree_cell_numb*octree%pexp%n_mon)); result_mp_c = 0.0_wp
 
  !allocate(this%D(3,pexp%DA(pexp%degree-1))); this%D = 0.0_wp
  !allocate(this%Dc(3,3,pexp%n_mon_d(pexp%degree-2))); this%Dc = 0.0_wp
@@ -1350,10 +1350,34 @@ subroutine calculate_multipole(part,octree, n_prt)
 
   !octree%layers(l)%ker_der%Dc
 
+  n_mon = octree%pexp%n_mon
   call cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
                   n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree, &
-                  octree%pexp%n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
+                  n_mon, degree, n_mon_d, idx, pwr, fact, nfact, &
                   multipole_use_vs, D,Dc, result_mp_b, result_mp_c)
+
+  is = 1
+  do l = 1, ll
+  !$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
+    do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+      if(octree%layers(l)%lcells(i,j,k)%active) then
+        do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
+          if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
+            do ip = 1,n_mon
+              result_mp_b_vect(1) = result_mp_b((is + ip*n_mon)*3) 
+              result_mp_b_vect(2) = result_mp_b((is + ip*n_mon)*3 + 1) 
+              result_mp_b_vect(3) = result_mp_b((is + ip*n_mon)*3 + 2) 
+              write(*,*) result_mp_b_vect
+              !octree%layers(l)%lcells(i,j,k)%mp%b(:,ip) = octree%layers(l)%lcells(i,j,k)%mp%b(:,ip)  &
+              !+ result_mp_b_vect
+            enddo
+            is = is + 1
+          endif
+        enddo !il
+      endif
+    enddo; enddo; enddo !layer cells i,j,k  
+  !$omp end parallel do
+  enddo 
 ! Deallocate arrays
   deallocate(idx_diff_active)
   deallocate(idx_diff_global)
@@ -1370,7 +1394,7 @@ subroutine calculate_multipole(part,octree, n_prt)
   deallocate(result_mp_c)
   deallocate(D)
   deallocate(Dc) 
-stop
+!stop
 !  do l = 1, ll
 !
 !  !PROFILE

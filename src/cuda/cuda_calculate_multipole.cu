@@ -22,7 +22,9 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
                                     float *d_D,
                                     float *d_Dc,
                                      int n_mon,
-                                     int degree){
+                                     int degree,
+                                     float *d_result_mp_b,
+float *d_result_mp_c){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     int degree_dev = degree*2 + 2;
     if (i < octree_cell_numb){
@@ -32,89 +34,91 @@ __global__ void ker_calculate_multipole(int octree_cell_numb,bool *d_idx_diff_ac
         float Der[3] = {0.0,0.0,0.0};
         float cross_v[3] = {0.0f,0.0f,0.0f};
         float a[3] = {0.0,0.0,0.0};
-        for(int j = 0; j < n_mon - 1; j++){
-            float sum_f[3] = {0.0f,0.0f,0.0f};
+        for(int j = 0; j < n_mon; j++){
+            float sum_g[9] = {0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f};
             float sum_v[3] = {0.0f,0.0f,0.0f};
-            for(int z = 0; z < n_mon - 1; z++){
+            float const_val[1] ={0.0f};
+            for(int z = 0; z < n_mon; z++){
                 idx[0] = d_pwr[j*3] + d_pwr[z*3];
                 idx[1] = d_pwr[j*3+1] + d_pwr[z*3+1];
                 idx[2] = d_pwr[j*3+2] + d_pwr[z*3+2];
                //printf("%i %i %i\n", idx[0], idx[1],idx[2]);
                 idx_der[0] = d_idx[idx[0]*(degree_dev + 1)*(degree_dev + 1) + idx[1]*(degree_dev + 1) + idx[2]] - 1;
                 //printf("%i\n", idx_der[0]);
-                //mult[0] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 1];
-                //mult[1] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 2];
-                //mult[2] = d_nfact[((idx[0]-1)*(degree+1)*(degree+1) +(idx[1]-1)*(degree+1) + (idx[2]-1)) * 3 + 3];
-//
-                //mult[0] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3 + 1]);
-                //mult[1] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3 + 2]);
-                //mult[2] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3 + 3]);
-                //
-                //mult[0] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 1]);
-                //mult[1] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 2]);
-                //mult[2] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 3]);
+      
+                mult[0] = d_nfact[(idx[0]*(degree+1)*(degree+1) +idx[1]*(degree+1) + idx[2]) * 3];
+                mult[1] = d_nfact[(idx[0]*(degree+1)*(degree+1) +idx[1]*(degree+1) + idx[2]) * 3 + 1];
+                mult[2] = d_nfact[(idx[0]*(degree+1)*(degree+1) +idx[1]*(degree+1) + idx[2]) * 3 + 2];
+
+                //mult[0] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3]);
+                //mult[1] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3 + 1]);
+                //mult[2] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2] * 3 + 2]);
+                ////
+                //mult[0] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3]);
+                //mult[1] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 1]);
+                //mult[2] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2] * 3 + 2]);
 
                 //p//rintf("%f\n ",d_D[(i + idx_der[0]*(d_n_mon_d[degree-1]))*3]);
-                Der[0] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1]))*3];
-                // printf("%i\n",idx_der[0]);
-                Der[1] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1]))*3 +1];
-                Der[2] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1]))*3 +2];
-                //printf("%f\n", d_D[190000]);
+                Der[0] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1 -1]))*3];
+                Der[1] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1 -1]))*3 +1];
+                Der[2] = d_D[(i + idx_der[0]*(d_n_mon_d[degree-1 -1]))*3 +2];
+
                 a[0] = d_a_vel[z*3];
                 a[1] = d_a_vel[z*3+1];
                 a[2] = d_a_vel[z*3+2];
                 // Der is wrong, due to d_D
 
+                printf("%f\n", mult[0]);
 
                 cross(Der, a, cross_v);
-                //sum_v[0] = sum_v[0] + mult[0]*cross_v[0];
-                //sum_v[1] = sum_v[1] + mult[1]*cross_v[1];
-                //sum_v[2] = sum_v[2] + mult[2]*cross_v[2];
-            }
+                sum_v[0] = sum_v[0] + mult[0]*cross_v[0];
+                sum_v[1] = sum_v[1] + mult[1]*cross_v[1];
+                sum_v[2] = sum_v[2] + mult[2]*cross_v[2];
 
+                if (d_multipole_use_vs) {
+                    Der[0] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3];
+                    Der[1] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 1];
+                    Der[2] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 2];
+                    cross(Der, a, cross_v);
+                    sum_g[0] = sum_g[0] + mult[0] * cross_v[0];
+                    sum_g[1] = sum_g[1] + mult[1] * cross_v[1];
+                    sum_g[2] = sum_g[2] + mult[2] * cross_v[2];
+                    Der[0] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 3];
+                    Der[1] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 4];
+                    Der[2] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 5];
+                    cross(Der, a, cross_v);
+                    sum_g[3] = sum_g[3] + mult[0] * cross_v[0];
+                    sum_g[4] = sum_g[4] + mult[1] * cross_v[1];
+                    sum_g[5] = sum_g[5] + mult[2] * cross_v[2];
+                    Der[0] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 6];
+                    Der[1] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 7];
+                    Der[2] = d_Dc[(i + idx_der[0] * (d_n_mon_d[degree - 2 - 1])) * 3 + 8];
+                    cross(Der, a, cross_v);
+                    sum_g[6] = sum_g[6] + mult[0] * cross_v[0];
+                    sum_g[7] = sum_g[7] + mult[1] * cross_v[1];
+                    sum_g[8] = sum_g[8] + mult[2] * cross_v[2];
+                }
+            }
+            printf("%f\n", sum_v[0]);
+            const_val[0] = ((d_pwr[j*3] + d_pwr[j*3+1] + d_pwr[j*3+2]) % 2 != 0) ? -1 : 1;
+            atomicAdd(&d_result_mp_b[(i + j*n_mon) * 3],     const_val[0]*sum_v[0]);
+            atomicAdd(&d_result_mp_b[(i + j*n_mon) * 3 + 1], const_val[0]*sum_v[1]);
+            atomicAdd(&d_result_mp_b[(i + j*n_mon) * 3 + 2], const_val[0]*sum_v[2]);
+            
+            if (d_multipole_use_vs) {
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3],     const_val[0]*sum_g[0]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 1], const_val[0]*sum_g[1]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 2], const_val[0]*sum_g[2]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 3], const_val[0]*sum_g[3]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 4], const_val[0]*sum_g[4]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 5], const_val[0]*sum_g[5]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 6], const_val[0]*sum_g[6]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 7], const_val[0]*sum_g[7]);
+            atomicAdd(&d_result_mp_c[(i + j*n_mon) * 3 + 8], const_val[0]*sum_g[8]);
+            }
         }
     }
 }
-
-
-                                    
-// do m = 1, pexp%n_mon
-//   sum_g = 0.0_wp
-//   sum_v = 0.0_wp
-//   do n = 1, pexp%n_mon
-//     idx = pexp%pwr(:,m) + pexp%pwr(:,n)
-//     idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
-//
-//     !> (m+n)!/(m!n!) 
-//     mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
-//               pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
-//               pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n)),wp)
-//
-//     !> Dk(:, m+n)
-//     Der = ker_der%D(:,idx_der)
-//
-//     mult_cross = mult * cross(Der, multipol_int%a(:,n))
-//     
-//     sum_v = sum_v + mult_cross 
-//
-//     if(multipole_use_vs) then
-//       !> === transpose ( 2019.11.19 ) === 
-//       ! Dc(:,i,m+n) i = {1,2,3}
-//       Der = ker_der%Dc(:,1, idx_der)
-//       sum_g(1,:) = sum_g(1,:) + mult * cross(Der, multipol_int%a(:,n))
-//       Der = ker_der%Dc(:,2, idx_der)
-//       sum_g(2,:) = sum_g(2,:) + mult * cross(Der, multipol_int%a(:,n))
-//       Der = ker_der%Dc(:,3, idx_der)
-//       sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
-//     endif
-//   enddo
-//
-//   !> (-1)^|m| * sum_v 
-//   this%b(:,m) = this%b(:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_v
-//   if(multipole_use_vs) &
-//     this%c(:,:,m) = this%c(:,:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_g
-// enddo
-  
 
 void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int idx_diff_global[],float a_vel[], 
                         int n_prt,float p_mp_b[],float p_mp_c [],int p_pexp_pwr[],int size_exp_octree,                     
@@ -124,7 +128,7 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
 
     bool *d_idx_diff_active;
     int  *d_idx_diff_global,*d_pexp_pwr, *d_n_mon_d, *d_idx, *d_pwr, *d_fact, *d_nfact;
-    float *d_a_vel,*d_mp_b, *d_mp_c,*d_D,*d_Dc;
+    float *d_a_vel,*d_mp_b, *d_mp_c,*d_D,*d_Dc, *d_result_mp_b, *d_result_mp_c;
 
     int degree_dev = degree*2 +2;
     cudaError_t cudaStatus;
@@ -146,7 +150,8 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     cudaMalloc(&d_nfact,     sizeof(int)*(degree_dev+1)*(degree_dev+1)*(degree_dev+1)*3);
     cudaMalloc(&d_D,      sizeof(float)*(degree-1)*octree_cell_numb*3);
     cudaMalloc(&d_Dc,     sizeof(float)*(degree-2)*octree_cell_numb*9);
-
+    cudaMalloc(&d_result_mp_b,     sizeof(float)*octree_cell_numb*3*n_mon);
+    cudaMalloc(&d_result_mp_c,     sizeof(float)*octree_cell_numb*9*n_mon);
     // Copy the data from the host to the device (input)
     cudaMemcpy(d_idx_diff_active, idx_diff_active, sizeof(bool)*octree_cell_numb,   cudaMemcpyHostToDevice);
     cudaMemcpy(d_idx_diff_global, idx_diff_global, sizeof(int)*octree_cell_numb*3,  cudaMemcpyHostToDevice);
@@ -180,8 +185,12 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
                                                                 d_D,
                                                                 d_Dc,
                                                                 n_mon,
-                                                                degree);
+                                                                degree,
+                                                                d_result_mp_b,
+                                                                d_result_mp_c);
     
+    cudaMemcpy(result_mp_b,     d_result_mp_b,     sizeof(float)*octree_cell_numb*3*n_mon, cudaMemcpyDeviceToHost);
+    cudaMemcpy(result_mp_c,     d_result_mp_c,     sizeof(float)*octree_cell_numb*9*n_mon, cudaMemcpyDeviceToHost);
 
     cudaFree(d_idx_diff_active);
     cudaFree(d_idx_diff_global);
@@ -196,6 +205,8 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
     cudaFree(d_nfact); 
     cudaFree(d_D);  
     cudaFree(d_Dc); 
+    cudaFree(d_result_mp_b);  
+    cudaFree(d_result_mp_c); 
 
     cudaStatus = cudaGetLastError();
     if (cudaStatus != cudaSuccess)
