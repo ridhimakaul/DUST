@@ -144,6 +144,7 @@ subroutine initialize_linsys(linsys, geo, elems, expl_elems, wake )
   n_pan_te = size(wake%pan_gen_elems_id,2)
   !> Allocate the vectors of the right size
   allocate(linsys%A(linsys%rank, linsys%rank))
+  allocate(linsys%A_static(linsys%nstatic, linsys%nstatic)) 
   allocate(linsys%A_wake_free(linsys%rank, linsys%rank))
   allocate(linsys%L_static(linsys%nstatic, linsys%nstatic_expl))
   allocate(linsys%b(linsys%rank))
@@ -153,6 +154,7 @@ subroutine initialize_linsys(linsys, geo, elems, expl_elems, wake )
   allocate(linsys%res(linsys%rank))
   allocate(linsys%res_expl(linsys%n_expl,2))
   linsys%A = 0.0_wp
+  linsys%A_static = 0.0_wp
   linsys%b = 0.0_wp 
   linsys%b_static = 0.0_wp
   linsys%res_expl = 0.0_wp
@@ -253,8 +255,8 @@ subroutine initialize_linsys(linsys, geo, elems, expl_elems, wake )
   if (linsys%nstatic .gt. 0)  then
 #if (DUST_PRECISION==1)
   call sgetrf(linsys%nstatic, linsys%nstatic, &
-                linsys%A(1:linsys%nstatic,1:linsys%nstatic), linsys%nstatic, &
-                linsys%P(1:linsys%nstatic),info)
+              linsys%A(1:linsys%nstatic,1:linsys%nstatic), linsys%nstatic, &
+              linsys%P(1:linsys%nstatic),info)
 #elif(DUST_PRECISION==2)
   call dgetrf(linsys%nstatic,linsys%nstatic, &
                 linsys%A(1:linsys%nstatic,1:linsys%nstatic), linsys%nstatic, &
@@ -267,7 +269,7 @@ subroutine initialize_linsys(linsys, geo, elems, expl_elems, wake )
       call error(this_sub_name, this_mod_name, trim(msg))
     end if
   endif
-
+  linsys%A_static = linsys%A(1:linsys%nstatic,1:linsys%nstatic) 
   !> Pressure
   if (linsys%nstatic_sp .gt. 0)  then
 #if (DUST_PRECISION==1)
@@ -351,6 +353,10 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   enddo
 !$omp end do
 !$omp end parallel
+
+  do ie = 1, ntot
+    write(*,*) linsys%A(ie, :) 
+  end do
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
       linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
@@ -719,13 +725,19 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
                       A_mat, b_vec, b_vec_static) 
   !write(*,*) 'b_vec', shape(b_vec)
   !write(*,*) 'mat A', shape(A_mat)
+
+  
   ! Reshape the matrix 
-  !do ie = 1, ntot
-  !  do ie_i = 1, ntot
-  !    linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
-  !  end do
-  !  write(*,*) linsys%A(ie, :) 
-  !end do
+  do ie = 1, ntot
+    do ie_i = 1, ntot
+      linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
+    end do
+  end do
+  ! add static part
+  linsys%A(1:nst, 1:nst) = linsys%A_static 
+  do ie = 1, ntot
+    write(*,*) linsys%A(ie, :)
+  end do
   stop 
   !linsys%A(1:ntot, 1:ntot) = reshape(A_mat, (/ntot, ntot/)) 
   !> 2.4) Reshape matrix A and vector b

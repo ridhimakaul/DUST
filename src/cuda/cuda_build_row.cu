@@ -85,7 +85,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
     //printf("ker_cuda_build_row_surfpan nrow: %d\n", nrows);
 
     // data of id panel 
-    if (row < nrows) // row index 
+    if (row < nrows + 1) // row index 
     {   
         int ie = row_start + row; // global row index
         //printf("ie: %d\n", ie);
@@ -108,7 +108,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
         }
 
         // ** Dynamic Surface panels elements ** [A_pp]
-        for (int j1 = col_start_sp; j1 < col_end_sp; j1++) // index of the panel (global)
+        for (int j1 = col_start_sp; j1 < col_end_sp + 1; j1++) // index of the panel (global)
         {
             // data of id panel            
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
@@ -134,7 +134,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
         } 
 
         // ** Dynamic Surface panels elements ** [A_pv]
-        for (int j1 = col_start_vl; j1 < col_end_vl; j1++) // index of the vortex lattice (global)  
+        for (int j1 = col_start_vl; j1 < col_end_vl + 1; j1++) // index of the vortex lattice (global)  
         {
             // data of id panel            
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
@@ -149,6 +149,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
             cuda_compute_pot_vortlatt(n_ver_j1, cen_j1, normal_j1, 
                                     vert_j1, verp_j1, edge_vec_j1, edge_len_j1, 
                                     &A_mat_gpu[ie * ntot + j1], &b1, cen_ie, ie, j1); 
+            
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
             float dot_prod = 0.0f;
             rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
@@ -201,7 +202,7 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
     //printf("ker_cuda_build_row_vortlatt nrow: %d\n", nrows);
     // data of id panel 
     
-    if (row < nrows)
+    if (row < nrows + 1)
     {
         int ie = row_start + row; // global row index 
         //printf("ie: %d\n", ie); 
@@ -224,7 +225,7 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
         }
 
         // ** Dynamic Vortex lattice elements ** [Avp]
-        for (int j1 = col_start_sp; j1 < col_end_sp; j1++)
+        for (int j1 = col_start_sp; j1 < col_end_sp + 1; j1++)
         {
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
@@ -263,7 +264,7 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
             }
         }
         // ** Dynamic Vortex lattice elements ** [Avv] 
-        for (int j1 = col_start_vl; j1 < col_end_vl; j1++)
+        for (int j1 = col_start_vl; j1 < col_end_vl + 1; j1++)
         {
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 

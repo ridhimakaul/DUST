@@ -98,12 +98,13 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
                 printf("sinTi: %f\n", sinTi[i1]);
             } 
             
-            //printf("diag: %f\n ", vert[6] - vert[0]);
-            //printf("diag: %f\n ", vert[7] - vert[1]);
-            //printf("diag: %f\n ", vert[8] - vert[2]);
-            //printf("diag: %f\n ", vert[9] - vert[3]);
-            //printf("diag: %f\n ", vert[10] - vert[4]);
-            //printf("diag: %f\n ", vert[11] - vert[5]);
+            printf("diag: %f\n ", vert[6] - vert[0]);
+            printf("diag: %f\n ", vert[7] - vert[1]);
+            printf("diag: %f\n ", vert[8] - vert[2]);
+            printf("diag: %f\n ", vert[9] - vert[3]);
+            printf("diag: %f\n ", vert[10] - vert[4]);
+            printf("diag: %f\n ", vert[11] - vert[5]);
+        
         }
         */
     }
@@ -135,7 +136,10 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
 {   
     // calculate center of the panel
     int n_ver = 4;
-    
+    cen[0] = {0.0f};
+    cen[1] = {0.0f};
+    cen[2] = {0.0f};
+
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         cen[0] += vert[i1 * 3];
@@ -155,7 +159,7 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
     // this%ver(:,3) - this%ver(:,1)
     diag_1[0] = vert[6] - vert[0]; 
     diag_1[1] = vert[7] - vert[1]; 
-    diag_2[2] = vert[8] - vert[2];
+    diag_1[2] = vert[8] - vert[2];
     // this%ver(:,4) - this%ver(:,2)
     diag_2[0] = vert[9] - vert[3];
     diag_2[1] = vert[10] - vert[4]; 
@@ -164,7 +168,6 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
 
     // area of the panel
     area[0] = 0.5f*normf(3, nor);
-    
     // normalize norm
     float norm_nor = normf(3, nor);
     nor[0] = nor[0]/norm_nor;
@@ -175,11 +178,11 @@ __global__ void ker_cuda_build_geo(int ntot, int *d_n_ver, float *d_vert,
     float tanl[3] = {0.0f, 0.0f, 0.0f};
 
     // this%ver(:,nsides) + this%ver(:,1)
-    tanl[0] = 0.5f*(vert[9] - vert[0]) - cen[0]; 
-    tanl[1] = 0.5f*(vert[10] - vert[1]) - cen[1];
-    tanl[2] = 0.5f*(vert[11] - vert[2]) - cen[2];
-    
-    float norm_tanl = normf(2, tanl);
+    tanl[0] = 0.5f*(vert[9 ] + vert[0]) - cen[0]; 
+    tanl[1] = 0.5f*(vert[10] + vert[1]) - cen[1];
+    tanl[2] = 0.5f*(vert[11] + vert[2]) - cen[2];
+
+    float norm_tanl = normf(3, tanl);
     tang_1[0] = tanl[0] / norm_tanl;
     tang_1[1] = tanl[1] / norm_tanl;
     tang_1[2] = tanl[2] / norm_tanl;
@@ -255,7 +258,7 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     // diagonal vector of the panel
     diag_1[0] = vert[6] - vert[3];
     diag_1[1] = vert[7] - vert[4];
-    diag_2[2] = vert[8] - vert[5];
+    diag_1[2] = vert[8] - vert[5];
     // this%ver(:,1) - this%ver(:,2)
     diag_2[0] = vert[0] - vert[3];
     diag_2[1] = vert[1] - vert[4];
@@ -275,9 +278,9 @@ __device__ void calc_geo_data_tri(float *vert, float *verp,
     // local tangent unit vector
     float tanl[3] = {0.0f, 0.0f, 0.0f};
 
-    tanl[0] = 0.5f * (vert[6] - vert[0]) - cen[0];
-    tanl[1] = 0.5f * (vert[7] - vert[1]) - cen[1];
-    tanl[2] = 0.5f * (vert[8] - vert[2]) - cen[2];
+    tanl[0] = 0.5f * (vert[6] + vert[0]) - cen[0];
+    tanl[1] = 0.5f * (vert[7] + vert[1]) - cen[1];
+    tanl[2] = 0.5f * (vert[8] + vert[2]) - cen[2];
 
     float norm_tanl = normf(3, tanl);
     tang_1[0] = tanl[0] / norm_tanl;

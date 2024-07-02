@@ -1,3 +1,4 @@
+#include <iostream>
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh"
@@ -84,18 +85,17 @@ __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor,
 
         float beta = atan2f(sinB, cosB);
         dou += beta;
-        float n_verf = (float)n_ver;
-
-        if (dou > (- (n_verf -2.0f) * M_PI + const_eps))
-        {
-            dou = dou + (n_verf - 2.0f) * M_PI; // +2pi
-        }
-        else if (dou < ((n_verf - 2.0f) * M_PI - const_eps))
-        {
-            dou = dou - (n_verf - 2.0f) * M_PI; // -2pi
-        };
-    }; 
-
+    };
+    
+    float n_verf = (float)n_ver;
+    if (dou > (-(n_verf - 2.0f) * M_PI + const_eps))
+    {
+        dou = dou + (n_verf - 2.0f) * M_PI; // +2pi
+    }
+    else if (dou < ((n_verf - 2.0f) * M_PI - const_eps))
+    {
+        dou = dou - (n_verf - 2.0f) * M_PI; // -2pi
+    };
 };
 
 __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, float *edge_uni,
@@ -123,7 +123,6 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         float ver_i1[3] = {ver[i1 * 3], ver[i1 * 3 + 1], ver[i1 * 3 + 2]};
         float ver_indp1[3] = {ver[indp1 * 3], ver[indp1 * 3 + 1], ver[indp1 * 3 + 2]};
         float edge_uni_i1[3] = {edge_uni[i1 * 3], edge_uni[i1 * 3 + 1], edge_uni[i1 * 3 + 2]};
-        //float edge_uni_indp1[3] = {edge_uni[indp1 * 3], edge_uni[indp1 * 3 + 1], edge_uni[indp1 * 3 + 2]};
 
         float av[3] = {0.0f, 0.0f, 0.0f};
         float ai = 0.0f; 
@@ -133,8 +132,8 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         
         dot_product(av, edge_uni_i1, &ai); 
         float R1 = normf(3, av); 
+
         float dist_indp1[3] = {0.0f, 0.0f, 0.0f};
-        
         dist_indp1[0] = pos[0] - ver_indp1[0]; 
         dist_indp1[1] = pos[1] - ver_indp1[1];
         dist_indp1[2] = pos[2] - ver_indp1[2];
@@ -145,8 +144,8 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         hv[1] = av[1] - ai * edge_uni_i1[1];
         hv[2] = av[2] - ai * edge_uni_i1[2];
         float hi = normf(3, hv);
-        float cross_result[3] = {0.0f, 0.0f, 0.0f}; 
 
+        float cross_result[3] = {0.0f, 0.0f, 0.0f}; 
         cross(edge_uni_i1, hv, cross_result);
 
         float numerator = ((edge_len[i1] - ai) / R2 + ai / R1); 
@@ -164,6 +163,8 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         v_dou[0] += cross_result[0] * ratio;
         v_dou[1] += cross_result[1] * ratio;
         v_dou[2] += cross_result[2] * ratio;
+
+        printf("v_dou[0]: %d %f %f %f\n", i1, v_dou[0], v_dou[1], v_dou[2]);
     }
 };
 

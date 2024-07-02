@@ -74,7 +74,8 @@ type :: t_linsys
 
   !> Linear system matrix, will include Morino-kutta effect
   real(wp), allocatable :: A(:,:)
-
+  !> Linear system matrix, will include Morino-kutta effect (only static part)
+  real(wp), allocatable :: A_static(:,:) 
   !> Linear system matrix, will not include Morino-kutta effect
   real(wp), allocatable :: A_wake_free(:,:)
 

@@ -385,7 +385,7 @@ subroutine compute_psi_vortlatt(this, A, b, pos, nor, i, j )
   real(wp) :: vdou(3)
 
   call velocity_calc_doublet(this, vdou, pos)
-
+  !write(*,*) 'nor = ', nor 
   A = sum(vdou * nor)
 
   ! b = ... (from boundary conditions)
@@ -618,7 +618,10 @@ subroutine calc_geo_data_vortlatt(this, vert)
 
   this%ver = vert
   nsides = this%n_ver
-  this%cen =  sum ( this%ver,2 ) / real(nsides,wp)
+  this%cen =  sum ( this%ver, 2 ) / real(nsides,wp)
+  !write(*,*) 'cen = ', this%cen
+  !write(*,*) 'ver = ', this%ver
+  !write(*,*) 'sum ( this%ver, 2 )', sum(this%ver, 2)
 
   ! unit normal and area
   if ( nsides .eq. 4 ) then
@@ -643,7 +646,6 @@ subroutine calc_geo_data_vortlatt(this, vert)
   
   ! local tangent unit vector as in PANAIR
   tanl = 0.5_wp * ( this%ver(:,nsides) + this%ver(:,1) ) - this%cen
-
   this%tang(:,1) = tanl / norm2(tanl)
   this%tang(:,2) = cross( this%nor, this%tang(:,1)  )
 
@@ -676,6 +678,17 @@ subroutine calc_geo_data_vortlatt(this, vert)
   !TODO: is it necessary to initialize it here?
   this%dforce = 0.0_wp
   this%dmom   = 0.0_wp
+
+  !> debug
+  !write(*,*) 'cen = ', this%cen
+  !write(*,*) 'area = ', this%area
+  !write(*,*) 'nor = ', this%nor
+  !write(*,*) 'tang_1 = ', this%tang(:,1)
+  !write(*,*) 'tang_2 = ', this%tang(:,2) 
+  !write(*,*) 'edge_vec = ', this%edge_vec
+  !write(*,*) 'edge_len = ', this%edge_len
+  !write(*,*) 'edge_uni = ', this%edge_uni
+  !write(*,*) 'ver = ', this%ver 
 
 end subroutine calc_geo_data_vortlatt
 
