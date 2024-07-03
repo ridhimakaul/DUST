@@ -240,8 +240,8 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
                                     edge_uni_j1, vert_j1, verp_j1, edge_vec_j1, edge_len_j1,
                                     r_cutoff, r_Rankine, cosTi_j1, sinTi_j1,
                                     &A_mat_gpu[ie * ntot + j1], &b1, cen_ie, normal_ie, ie, j1);
-            printf("b1: %f\n", b1);
-            printf("A_mat_gpu: %f\n", A_mat_gpu[ie * ntot + j1]); 
+            //printf("b1: %f\n", b1);
+            //printf("A_mat_gpu: %f\n", A_mat_gpu[ie * ntot + j1]); 
 
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
             if (ie == j1) 
@@ -538,7 +538,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // Copy the result back to the host (CPU)
     cudaMemcpy(A_mat, d_A_mat_gpu,           sizeof(float) * ntot * ntot, cudaMemcpyDeviceToHost);
     cudaMemcpy(b_vec, d_b_vec_gpu,           sizeof(float) * ntot,        cudaMemcpyDeviceToHost);
-    printf("A_mat[not*not] = %f\n", A_mat[(ntot-1)*(ntot-1)]);
+    //printf("A_mat[not*not] = %f\n", A_mat[(ntot-1)*(ntot-1)]);
     // Cleanup memory              
     cudaFree(d_cen_pan);              
     cudaFree(d_id_sp); 
