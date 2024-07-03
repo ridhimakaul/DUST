@@ -604,9 +604,11 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   allocate(result_vel(3*n_elems));     result_vel = 0.0_wp
   allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
 
-  !> 1.2) Arrays definition
+  !> 1.2) Arrays definition 
+  write(*,*) 'n_prt = ', n_prt
   do ip = 1, n_prt
     id_part(ip)                = wake%part_p(ip)%p%id
+    write(*,*) 'id_part(ip) = ', id_part(ip)
     cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
     cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
     cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
@@ -735,10 +737,10 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
   ! add static part
   linsys%A(1:nst, 1:nst) = linsys%A_static 
-  do ie = 1, ntot
-    write(*,*) linsys%A(ie, :)
-  end do
-  stop 
+  !do ie = 1, ntot
+  !  write(*,*) linsys%A(ie, :)
+  !end do
+  !stop 
   !linsys%A(1:ntot, 1:ntot) = reshape(A_mat, (/ntot, ntot/)) 
   !> 2.4) Reshape matrix A and vector b
       !! ** PRINT DEBUG **

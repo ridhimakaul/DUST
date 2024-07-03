@@ -1961,6 +1961,7 @@ end select
                 wake%wake_parts(ip)%free = .false.
                 k = ip+1
                 wake%n_prt = wake%n_prt+1
+                wake%wake_parts(ip)%id = wake%n_prt !> id of the particle
                 wake%wake_parts(ip)%mag = mag_sbprt(ic)
                 wake%wake_parts(ip)%dir = dir_sbprt(:,ic)  
                 wake%wake_parts(ip)%cen = pos_p
@@ -2022,6 +2023,7 @@ end select
                 wake%wake_parts(ip)%free = .false.
                 k = ip+1
                 wake%n_prt = wake%n_prt+1
+                wake%wake_parts(ip)%id = wake%n_prt !> id of the particle
                 ! mag of the particle is mag_panel/n_subpart
                 wake%wake_parts(ip)%mag = norm2(partvec)/real(n_sbprt,wp)
     
@@ -2074,6 +2076,7 @@ end select
               k = ip+1
               
               wake%n_prt = wake%n_prt+1
+              wake%wake_parts(ip)%id = wake%n_prt !> id of the particle
               wake%wake_parts(ip)%mag = norm2(partvec)
   
               if(wake%wake_parts(ip)%mag .gt. 1.0e-13_wp) then

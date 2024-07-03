@@ -164,7 +164,7 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         v_dou[1] += cross_result[1] * ratio;
         v_dou[2] += cross_result[2] * ratio;
 
-        printf("v_dou[0]: %d %f %f %f\n", i1, v_dou[0], v_dou[1], v_dou[2]);
+        //printf("v_dou[0]: %d %f %f %f\n", i1, v_dou[0], v_dou[1], v_dou[2]);
     }
 };
 
