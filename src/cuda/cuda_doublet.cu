@@ -7,12 +7,11 @@
 
 __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, 
                                             float* pos, float* ver, float* edge_vec,               
-                                            float dou) 
+                                            float *dou) 
 {
     float ei[3] = {0.0f, 0.0f, 0.0f};
     float zQ = 0.0f;
-    dou = 0.0f;
-
+    
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
     float radius = normf(3, dist); 
     
@@ -84,17 +83,18 @@ __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor,
         };
 
         float beta = atan2f(sinB, cosB);
-        dou += beta;
+        *dou += beta;
     };
     
     float n_verf = (float)n_ver;
-    if (dou > (-(n_verf - 2.0f) * M_PI + const_eps))
+    if (*dou < (-(n_verf - 2.0f) * M_PI + const_eps))
     {
-        dou = dou + (n_verf - 2.0f) * M_PI; // +2pi
+        *dou = *dou + (n_verf - 2.0f) * M_PI; // +2pi
+        //printf("dou: %f\n", *dou);
     }
-    else if (dou < ((n_verf - 2.0f) * M_PI - const_eps))
+    else if (*dou > ((n_verf - 2.0f) * M_PI - const_eps))
     {
-        dou = dou - (n_verf - 2.0f) * M_PI; // -2pi
+        *dou = *dou - (n_verf - 2.0f) * M_PI; // -2pi
     };
 };
 

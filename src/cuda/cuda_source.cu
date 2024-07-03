@@ -6,10 +6,10 @@
 #include "cuda_source.cuh"
 
 __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float *edge_len,  
-                                        float *pos, float *ver, float *verp, float *edge_vec, float dou, 
-                                        float sou)
+                                        float *pos, float *ver, float *verp, float *edge_vec, float *dou, 
+                                        float *sou)
 {
-    sou = 0.0f;
+    *sou = 0.0f;
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
 
     float zQ = 0.0f;
@@ -61,9 +61,10 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
         cross(diff, edge_vec_i1, cross1); 
         dot_product(nor, cross1, &vi); 
         vi = -vi/edge_len[i1];  
-        sou += vi * souLog; 
+        *sou += vi * souLog; 
     }
-    sou -= zQ * dou; 
+    *sou -= zQ * *dou; 
+
 }
 
 __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float *cen, float *verp,
@@ -109,7 +110,7 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
     float pdou = 0.0f;
     cuda_potential_calc_doublet(n_ver, cen, nor,
                                 pos, ver, edge_vec,
-                                pdou);
+                                &pdou);
     phix = -phix; 
     phiy = -phiy; 
     pdou = -pdou;  

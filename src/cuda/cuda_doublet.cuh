@@ -9,7 +9,7 @@
 
 extern __device__ void cuda_potential_calc_doublet(int n_ver, float *cen, float *nor,
                                                     float *pos, float *ver, float *edge_vec,
-                                                    float dou);
+                                                    float *dou);
 
 extern __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, float *edge_uni,
                                                   float *pos, float *ver, float *edge_vec, float *edge_len,

@@ -16,7 +16,7 @@ __device__ void cuda_compute_pot_vortlatt(int n_ver, float *cen, float *nor,
     float dou = 0.0f;
     if (i != j)
     {
-        cuda_potential_calc_doublet(n_ver, cen, nor, pos, ver, edge_vec, dou);
+        cuda_potential_calc_doublet(n_ver, cen, nor, pos, ver, edge_vec, &dou);
     }
     else
     {
@@ -39,8 +39,8 @@ __device__ void cuda_compute_psi_vortlatt(int n_ver, float *cen, float *nor, flo
 
     cuda_velocity_calc_doublet(n_ver, cen, nor, edge_uni, pos, ver, edge_vec, edge_len, r_cutoff, r_Rankine, vdou); 
     dot_product(vdou, nor_pos, A); 
-    printf("nor_pos[0] = %f %f %f \n", nor_pos[0], nor_pos[1], nor_pos[2]); 
-    printf("A[0] = %f\n", A[0]) ;
+    //printf("nor_pos[0] = %f %f %f \n", nor_pos[0], nor_pos[1], nor_pos[2]); 
+    //printf("A[0] = %f\n", A[0]) ;
 
     if (i != j)
     {
