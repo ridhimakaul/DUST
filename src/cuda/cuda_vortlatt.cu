@@ -41,8 +41,7 @@ __device__ void cuda_compute_psi_vortlatt(int n_ver, float *cen, float *nor, flo
     dot_product(vdou, nor_pos, A); 
     //printf("nor_pos[0] = %f %f %f \n", nor_pos[0], nor_pos[1], nor_pos[2]); 
     //printf("A[0] = %f\n", A[0]) ;
-
-    if (i != j)
+    if (i == j)
     {
         b[0] = 4.0f * M_PI;
     }

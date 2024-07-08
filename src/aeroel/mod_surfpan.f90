@@ -171,11 +171,12 @@ end subroutine initialize_surfpan
 !! The relation with unitary surface doublet D_ik is:
 !!   S_ik = -(1/4pi) * I_ik
 !!
-subroutine potential_calc_sou_surfpan(this, sou, dou, pos)
+subroutine potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
   class(t_surfpan), intent(inout) :: this
   real(wp), intent(out) :: sou
   real(wp), intent(in)  :: dou
-  real(wp), intent(in) :: pos(:)
+  real(wp), intent(in)  :: pos(:)
+  integer, intent(in)   :: i, j 
 
   real(wp) :: radius
 
@@ -214,6 +215,10 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos)
     ! Control point (Q)
     zQ = dot_product((pos-this%cen) , e3)
     Qp = pos - zQ * e3
+    
+    !write(*,*) 'pos     ', pos
+    !write(*,*) 'this%cen', this%cen
+    !write(*,*) 'Qp      ', Qp
 
     do i1 = 1 , this%n_ver
 
@@ -251,14 +256,19 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos)
       end if
 
       souLog = log((R1+R2+this%edge_len(i1)) / (den))
-
+      
       vi = - dot_product(cross(Qp-this%verp(:,i1), this%edge_vec(:,i1)), e3) / this%edge_len(i1)
+      !if (i .eq. 1 .and. j .eq. 3) then
+      !  write(*,*) 'vi', vi
+      !  write(*,*) 'Qp-this%verp(:,i1)', Qp-this%verp(:,i1) 
+      !end if
+      !write(*,*) 'vi', vi
       sou = sou + vi * souLog
 
     end do
 
     sou = sou - zQ * dou
-
+    !write(*,*) 'sou', sou
   end if
 
 end subroutine potential_calc_sou_surfpan
@@ -521,7 +531,6 @@ subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
     !Compute the AIC and the contribution of j1 to the rhs of ie
     call elems(j1)%p%compute_pot( linsys%A(ie,j1), b1, &
                                   this%cen, ie, j1 )
-
     ! + \phi equation ----------------------------
     !Add the contribution to the rhs with the
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
@@ -705,8 +714,19 @@ subroutine compute_pot_surfpan(this, A, b, pos , i , j )
 
   A = -dou
 
-  call potential_calc_sou_surfpan(this, sou, dou, pos)
+  call potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
 
+  if (i .eq. 1 .and. j .eq. 9) then
+  !  write(*,*) 'dou', dou 
+  !  write(*,*) 'pos', pos
+  !  write(*,*) 'cen', this%cen
+  !  write(*,*) 'nor', this%nor
+  !  write(*,*) 'edge_len', this%edge_len 
+  !  write(*,*) 'verp', this%verp
+  !  write(*,*) 'ver', this%ver
+    write(*,*) 'sou', sou
+  end if 
+  
   b =  sou
 
 end subroutine compute_pot_surfpan 

@@ -17,7 +17,6 @@ __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor,
     if (i != j)
     {
         cuda_potential_calc_doublet(n_ver, cen, nor, pos, ver, edge_vec, &dou);
-        printf("dou = %f\n", dou);
     }
     else
     {
@@ -26,8 +25,8 @@ __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor,
     
     A[0] = -dou; 
 
-    cuda_potential_calc_sou(n_ver, cen, nor, edge_len, pos, ver, verp, edge_vec, &dou, &sou); 
-
+    cuda_potential_calc_sou(n_ver, cen, nor, edge_len, pos, ver, verp, edge_vec, dou, &sou, i, j);
+    
     b[0] = sou; 
 
 }
@@ -49,7 +48,7 @@ __device__ void cuda_compute_psi_surfpan(int n_ver, float *cen, float *nor, floa
     cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou); 
     vsou[0] = -vsou[0];
     vsou[1] = -vsou[1];
-    vsou[2] = -vsou[2];
+    vsou[2] = -vsou[2]; 
     dot_product(vsou, nor_pos, b); 
 }
 

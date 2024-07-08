@@ -159,9 +159,10 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
     do j1 = 1,ista-1
 
       wind = variable_wind(elems(j1)%p%cen, sim_param%time)
+
       linsys%b(ie) = linsys%b(ie) +  &
           linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
-    
+      
     enddo
 
   ! ista and iend will be the end of the unknowns vector, containing
@@ -172,7 +173,7 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
                                   this%cen, this%nor, ie, j1 )
 
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-    
+    write(*,*) 'b1 = ', b1, ie, j1
     if (ie .eq. j1) then
       
       !> Diagonal, we are certainly employing vortrin, enforce the b.c. on ie
@@ -678,17 +679,6 @@ subroutine calc_geo_data_vortlatt(this, vert)
   !TODO: is it necessary to initialize it here?
   this%dforce = 0.0_wp
   this%dmom   = 0.0_wp
-
-  !> debug
-  !write(*,*) 'cen = ', this%cen
-  !write(*,*) 'area = ', this%area
-  !write(*,*) 'nor = ', this%nor
-  !write(*,*) 'tang_1 = ', this%tang(:,1)
-  !write(*,*) 'tang_2 = ', this%tang(:,2) 
-  !write(*,*) 'edge_vec = ', this%edge_vec
-  !write(*,*) 'edge_len = ', this%edge_len
-  !write(*,*) 'edge_uni = ', this%edge_uni
-  !write(*,*) 'ver = ', this%ver 
 
 end subroutine calc_geo_data_vortlatt
 

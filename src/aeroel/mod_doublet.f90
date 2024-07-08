@@ -99,12 +99,6 @@ subroutine initialize_doublet()
   eps_dou   = sim_param%DoubletThreshold
   r_Rankine = sim_param%RankineRad
   r_cutoff  = sim_param%CutoffRad
-  !write(*,*) 'Doublet module initialized'
-  !!> printout the values
-  !write(*,*) 'FarFieldRatioDoublet = ', ff_ratio
-  !write(*,*) 'DoubletThreshold = ', eps_dou
-  !write(*,*) 'RankineRad = ', r_Rankine
-  !write(*,*) 'CutoffRad = ', r_cutoff 
 
 end subroutine initialize_doublet
 
@@ -170,10 +164,6 @@ subroutine potential_calc_doublet(this, dou, pos)
         cosB = dot_product(am1, ap1) / ap1nxam1n
       end if
       beta = atan2( sinB , cosB )
-      !write(*,*) 'beta = ', i1, beta 
-      !write(*,*) 'sinB = ', i1, sinB
-      !write(*,*) 'cosB = ', i1, cosB
-
       dou = dou + beta
     end do
 

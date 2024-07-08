@@ -33,7 +33,7 @@ __device__ void get_pan_data_j1(float cen_pan[], float vert[], float verp[], flo
         edge_uni_j1[i] = edge_uni[j1 * 12 + i];
         if (i < 3)
         {
-            cen_j1[0] = cen_pan[j1 * 3 + i];
+            cen_j1[i] = cen_pan[j1 * 3 + i];
             normal_j1[i] = normal[j1 * 3 + i];
             tang_1_j1[i] = tang_1[j1 * 3 + i];
             tang_2_j1[i] = tang_2[j1 * 3 + i];
@@ -82,29 +82,25 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
 
     int row = blockIdx.x * blockDim.x + threadIdx.x;
 
-    //printf("ker_cuda_build_row_surfpan nrow: %d\n", nrows);
-
-    // data of id panel 
-    if (row < nrows + 1) // row index 
+    // data of id panel
+    if (row < nrows) // row index 
     {   
         int ie = row_start + row; // global row index
-        //printf("ie: %d\n", ie);
 
         float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]};
-        //float normal_ie[3] = {normal[ie * 3], normal[ie * 3 + 1], normal[ie * 3 + 2]};
         // ** Static Surface panels elements**
-        for (int j1 = 0; j1 <  nstatic - 1; j1++) // col index (global)
+        for (int j1 = 0; j1 <  nstatic; j1++) // col index (global)
         {
             float normal_j1[3] = {normal[j1*3], normal[j1*3 + 1], normal[j1*3 + 2]};
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
 
-            rel_vel[0] = -wind[j1*3] - uvort[j1*3]; 
+            rel_vel[0] = -wind[j1*3]     - uvort[j1*3]; 
             rel_vel[1] = -wind[j1*3 + 1] - uvort[j1*3 + 1];
             rel_vel[2] = -wind[j1*3 + 2] - uvort[j1*3 + 2]; 
 
             float non_penetration = 0.0f;
             dot_product(normal_j1, rel_vel, &non_penetration);
-            b_vec_gpu[ie] += non_penetration * b_vec_static[ie * ntot + j1];
+            b_vec_gpu[ie] += non_penetration * b_vec_static[ie * nstatic + j1];
         }
 
         // ** Dynamic Surface panels elements ** [A_pp]
@@ -124,9 +120,11 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
                                     &A_mat_gpu[ie * ntot + j1], &b1, cen_ie, ie, j1); 
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
             float dot_prod = 0.0f;
-            rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
-            rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
-            rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+            rel_vel[0] = ub[j1*3 + 0] - wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+            rel_vel[1] = ub[j1*3 + 1] - wind[j1*3 + 1] - uvort[j1*3 + 1];
+            rel_vel[2] = ub[j1*3 + 2] - wind[j1*3 + 2] - uvort[j1*3 + 2];
+
+            printf("b1, %f, %d, %d\n", b1, ie, j1); 
 
             dot_product(normal_j1, rel_vel, &dot_prod);
             b_vec_gpu[ie] += b1 * dot_prod; 
@@ -134,7 +132,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
         } 
 
         // ** Dynamic Surface panels elements ** [A_pv]
-        for (int j1 = col_start_vl; j1 < col_end_vl + 1; j1++) // index of the vortex lattice (global)  
+        for (int j1 = col_start_vl; j1 < col_end_vl; j1++) // index of the vortex lattice (global)  
         {
             // data of id panel            
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
@@ -201,8 +199,7 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
     int row = blockIdx.x * blockDim.x + threadIdx.x;
     //printf("ker_cuda_build_row_vortlatt nrow: %d\n", nrows);
     // data of id panel 
-    
-    if (row < nrows + 1)
+    if (row < nrows)
     {
         int ie = row_start + row; // global row index 
         //printf("ie: %d\n", ie); 
@@ -211,21 +208,26 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
         float normal_ie[3] = {normal[ie * 3], normal[ie * 3 + 1], normal[ie * 3 + 2]}; 
 
         // ** Static Surface panels elements**
-        for (int j1 = 0; j1 < nstatic - 1; j1++) 
+        for (int j1 = 0; j1 < nstatic; j1++) 
         {
             float normal_j1[3] = {normal[j1*3], normal[j1*3 + 1], normal[j1*3 + 2]};
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
 
-            rel_vel[0] = -wind[j1*3] - uvort[j1*3]; 
+            rel_vel[0] = -wind[j1*3]     - uvort[j1*3]; 
             rel_vel[1] = -wind[j1*3 + 1] - uvort[j1*3 + 1];
             rel_vel[2] = -wind[j1*3 + 2] - uvort[j1*3 + 2]; 
-
+            //
+            //printf("j1: %d\n", j1); 
+            //printf("rel_vel: %f %f %f\n", rel_vel[0], rel_vel[1], rel_vel[2]); 
+            //printf("normal_j1: %f %f %f\n", normal_j1[0], normal_j1[1], normal_j1[2]);
+            float non_penetration = 0.0f;
             dot_product(normal_j1, rel_vel, &non_penetration);
-            b_vec_gpu[ie] += non_penetration * b_vec_static[ie * nstatic + j1];
+            b_vec_gpu[ie] += non_penetration * b_vec_static[ie*nstatic + j1];
+            //printf("b_vec_gpu: %f, %d\n", b_vec_gpu[ie], ie); 
         }
 
         // ** Dynamic Vortex lattice elements ** [Avp]
-        for (int j1 = col_start_sp; j1 < col_end_sp + 1; j1++)
+        for (int j1 = col_start_sp; j1 < col_end_sp; j1++)
         {
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
@@ -246,26 +248,27 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
             if (ie == j1) 
             {
-                rel_vel[0] = ub[ie*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
-                rel_vel[1] = ub[ie*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
-                rel_vel[2] = ub[ie*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+                rel_vel[0] = ub[ie*3 + 0] - wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[ie*3 + 1] - wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[ie*3 + 2] - wind[j1*3 + 2] - uvort[j1*3 + 2];
 
                 dot_product(normal_ie, rel_vel, &non_penetration);
-                b_vec_gpu[row] += b1 * non_penetration;
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
             else
             {
-                rel_vel[0] = ub[j1*3 + 0] -wind[j1*3 + 0] - uvort[j1*3 + 0]; 
-                rel_vel[1] = ub[j1*3 + 1] -wind[j1*3 + 1] - uvort[j1*3 + 1];
-                rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
+                rel_vel[0] = ub[j1*3 + 0] - wind[j1*3 + 0] - uvort[j1*3 + 0]; 
+                rel_vel[1] = ub[j1*3 + 1] - wind[j1*3 + 1] - uvort[j1*3 + 1];
+                rel_vel[2] = ub[j1*3 + 2] - wind[j1*3 + 2] - uvort[j1*3 + 2];
 
                 dot_product(normal_j1, rel_vel, &non_penetration);
-                b_vec_gpu[row] += b1 * non_penetration;
+                b_vec_gpu[ie] += b1 * non_penetration;
             }
         }
         // ** Dynamic Vortex lattice elements ** [Avv] 
-        for (int j1 = col_start_vl; j1 < col_end_vl + 1; j1++)
+        for (int j1 = col_start_vl; j1 < col_end_vl; j1++)
         {
+            //printf("j1: %d\n", j1);
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
                             tang_1,      tang_2,    edge_vec,     edge_uni, 
@@ -281,6 +284,7 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
                                     &A_mat_gpu[ie * ntot + j1], &b1, ie, j1);
 
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
+            printf("b1, %f, %d, %d\n", b1, ie, j1);
             
             if (ie == j1) 
             {
@@ -456,7 +460,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     {
         printf("CUDA error: %s\n", cudaGetErrorString(error));
     }
-
+    printf("b_vec_gpu: %f\n", d_b_vec_gpu);
     // compute dynamic panels rows: ndynamic_panels [App Apv]_ds
     // int row_start = nstatic;
     // int row_end = nstatic + ndynamic_sp - 1;
@@ -505,7 +509,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     max_size = ndynamic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    nstatic, nstatic + ndynamic_sp - 1, nstatic, ntot - 1,
+                                                                    nstatic, nstatic + ndynamic_sp - 1, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -524,7 +528,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     max_size = ndynamic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    nstatic + ndynamic_sp, ntot - 1, nstatic, ntot - 1,
+                                                                    nstatic + ndynamic_sp, ntot - 1, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,

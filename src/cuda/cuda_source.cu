@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh"
@@ -6,17 +7,22 @@
 #include "cuda_source.cuh"
 
 __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float *edge_len,  
-                                        float *pos, float *ver, float *verp, float *edge_vec, float *dou, 
-                                        float *sou)
+                                        float *pos, float *ver, float *verp, float *edge_vec, float dou, 
+                                        float *sou, int i, int j)
 {
     *sou = 0.0f;
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
-
+    //printf("dist = %f, %f, %f\n", dist[0], dist[1], dist[2]);
+    //printf("cen = %f, %f, %f\n", cen[0], cen[1], cen[2]);
+    //printf("pos = %f, %f, %f\n", pos[0], pos[1], pos[2]);
     float zQ = 0.0f;
     dot_product(nor, dist, &zQ);
 
-    float Qp[3] = {dist[0] - zQ * nor[0], dist[1] - zQ * nor[1], dist[2] - zQ * nor[2]}; 
-
+    float Qp[3] = {pos[0] - zQ * nor[0], pos[1] - zQ * nor[1], pos[2] - zQ * nor[2]}; 
+    
+    //printf("Qp = %f, %f, %f\n", Qp[0], Qp[1], Qp[2]); 
+    float souLog = 0.0f;
+    float vi = 0.0f;
     for (int i1 = 0; i1 < n_ver; i1++){
         int indp1 = 0;
         if (n_ver == 3)
@@ -27,44 +33,45 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
         {
             indp1 = next_quad[i1];
         }; 
-
+        //printf("verp = %f, %f, %f\n", verp[i1 * 3], verp[i1 * 3 + 1], verp[i1 * 3 + 2]);
         float dist_p_i1[3] = {pos[0] - verp[i1 * 3], 
-                            pos[1] - verp[i1 * 3 + 1], 
-                            pos[2] - verp[i1 * 3 + 2]}; 
+                             pos[1] - verp[i1 * 3 + 1], 
+                             pos[2] - verp[i1 * 3 + 2]}; 
         
         float dist_p_indp1[3] = {pos[0] - verp[indp1 * 3], 
                                 pos[1] - verp[indp1 * 3 + 1], 
                                 pos[2] - verp[indp1 * 3 + 2]};
-
+    
         float R1 = normf(3, dist_p_i1);
         float R2 = normf(3, dist_p_indp1);
-        float denominator = R1 * R2 - edge_len[i1];
+        float denominator = R1 + R2 - edge_len[i1];
+        
         if (denominator < 1e-6)
         {
             float dist_p_i1[3] = {pos[0] - ver[i1 * 3],
                                   pos[1] - ver[i1 * 3 + 1],
                                   pos[2] - ver[i1 * 3 + 2]};
-
+    
             float dist_p_indp1[3] = {pos[0] - ver[indp1 * 3],
                                      pos[1] - ver[indp1 * 3 + 1],
                                      pos[2] - ver[indp1 * 3 + 2]};
             float R1 = normf(3, dist_p_i1);
             float R2 = normf(3, dist_p_indp1);
-            denominator = R1 * R2 - edge_len[i1];
+            denominator = R1 + R2 - edge_len[i1];
         }
-        float numerator = R1 * R2 + edge_len[i1];
-        float souLog = logf(numerator / denominator);
-        float diff[3] = {Qp[0] - dist_p_i1[0], Qp[1] - dist_p_i1[1], Qp[2] - dist_p_i1[2]};  
+        float numerator = R1 + R2 + edge_len[i1];
+        souLog = logf(numerator / denominator);
+
         float cross1[3] = {0.0f, 0.0f, 0.0f};
-        float vi = 0.0f;
+        float diff[3] = {Qp[0] - verp[i1 * 3], Qp[1] - verp[i1 * 3 + 1], Qp[2] - verp[i1 * 3 + 2]};
         float edge_vec_i1[3] = {edge_vec[i1 * 3], edge_vec[i1 * 3 + 1], edge_vec[i1 * 3 + 2]}; 
         cross(diff, edge_vec_i1, cross1); 
         dot_product(nor, cross1, &vi); 
-        vi = -vi/edge_len[i1];  
+        vi = -vi/edge_len[i1];
         *sou += vi * souLog; 
     }
-    *sou -= zQ * *dou; 
-
+    
+    *sou -= zQ * dou;
 }
 
 __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float *cen, float *verp,
