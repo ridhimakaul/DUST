@@ -78,10 +78,11 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
                                        float *edge_len, float *edge_vec, 
                                        float *tang_1, float *tang_2, float *nor,
                                        float *cosTi, float *sinTi,
-                                       float *vel)
+                                       float *vel, int i, int j)
 {
     float phix = 0.0f;
     float phiy = 0.0f;
+    float souLog = 0.0f;
     for (int i1 = 0; i1 < n_ver; i1++)
     {
         int indp1 = 0;
@@ -102,14 +103,21 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
                                  pos[2] - verp[indp1 * 3 + 2]};
         float R1 = normf(3, dist_p_i1);
         float R2 = normf(3, dist_p_indp1);
-        float souLog = 0.0f;
+        
         if ((R1 + R2 - edge_len[i1]) > 1e-6)
         {
             float denominator = R1 + R2 - edge_len[i1];
             float numerator = R1 + R2 + edge_len[i1];
-            float souLog = logf(numerator / denominator); 
+            souLog = logf(numerator/denominator); 
         }
-
+        //if (i == 18 && j == 0)
+        //{
+        //    printf("R1 = %f, R2 = %f, edge_len[i1] = %f\n", R1, R2, edge_len[i1]);
+        //    printf("denominator = %f\n", R1 + R2 - edge_len[i1]);
+        //    printf("numerator = %f\n", R1 + R2 + edge_len[i1]);
+        //    printf("souLog = %f\n", souLog);
+        //    printf("phix = %f, phiy = %f\n", phix, phiy);
+        //}
         phix += souLog * sinTi[i1]; 
         phiy -= souLog * cosTi[i1];
     }; 
@@ -121,6 +129,7 @@ __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver, float 
     phix = -phix; 
     phiy = -phiy; 
     pdou = -pdou;  
+    
 
     vel[0] = tang_1[0] * phix + tang_2[0] * phiy + nor[0] * pdou;
     vel[1] = tang_1[1] * phix + tang_2[1] * phiy + nor[1] * pdou;

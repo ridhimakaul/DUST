@@ -327,7 +327,7 @@ subroutine update_wake_CPU(wake, octree)
                 1.05_wp*max( wake%part_p(ip)%p%mag, wake%part_p(iq)%p%mag)) then
                 diff = diff + 2.0_wp*df*sim_param%nu_inf    ! 21/12/2023 Added factor 2 (see Winckelmans)
             else
-               ! write(*,*) 'Unphysical diffusion'
+              ! write(*,*) 'Unphysical diffusion'
             endif
           endif
 

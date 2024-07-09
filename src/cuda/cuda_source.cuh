@@ -15,7 +15,7 @@ extern __device__ void cuda_velocity_calc_sou(int n_ver, float *pos, float *ver,
                                             float *edge_len, float *edge_vec, 
                                             float *tang_1, float *tang_2, float *nor,
                                             float *cosTi, float *sinTi,
-                                            float *vel);
+                                            float *vel, int i, int j);
 
 extern __device__ void cuda_gradient_calc_doublet(); // TODO implement
 

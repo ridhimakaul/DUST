@@ -338,21 +338,24 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   enddo
 !$omp end parallel do
 
+  do ie = 1, linsys%rank
+    write(*,*) ie, elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3)
+  enddo 
   !> 2) Generate the matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
-!!$omp parallel private(ie) firstprivate(nst, ntot)
-!!$omp do schedule(dynamic)
+!$omp parallel private(ie) firstprivate(nst, ntot)
+!$omp do schedule(dynamic)
   do ie = 1, nst
     call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
   enddo
-!!$omp end do nowait
-!  !>    Then all the dynamic ones (passing as start and end the whole system)
-!!$omp do
-  do ie = nst+1, ntot
+!$omp end do nowait
+  !>    Then all the dynamic ones (passing as start and end the whole system)
+!$omp do
+  do ie = nst + 1, ntot
     call elems(ie)%p%build_row(elems,linsys,ie,1,ntot)
   enddo
-!!$omp end do
-!!$omp end parallel
+!$omp end do
+!$omp end parallel
 
   do ie = 1, ntot
     write(*,*) linsys%A(ie, :) 
@@ -361,7 +364,7 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
     write(*,*) linsys%b(ie) 
   end do
 
-  stop 
+  !stop 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
       linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
@@ -510,6 +513,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
     elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
     elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
+    write(*,*) 'ie', ie, elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3) 
   end do
       
   !> 1.5) Deallocate the arrays
@@ -587,8 +591,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
                       vert,                                              &
                       uvort, ub, wind,                                   &
                       A_mat, b_vec, b_vec_static) 
-  !write(*,*) 'b_vec', shape(b_vec)
-  !write(*,*) 'mat A', shape(A_mat)
 
   
   ! Reshape the matrix 
@@ -596,6 +598,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     do ie_i = 1, ntot
       linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
     end do
+    linsys%b(ie) = b_vec(ie) 
   end do
   ! add static part
   linsys%A(1:nst, 1:nst) = linsys%A_static 
@@ -604,87 +607,45 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
 
   do ie = 1, ntot
-    write(*,*) b_vec(ie) 
+    write(*,*) linsys%b(ie)  
   end do
-  stop 
-  !linsys%A(1:ntot, 1:ntot) = reshape(A_mat, (/ntot, ntot/)) 
-  !> 2.4) Reshape matrix A and vector b
-      !! ** PRINT DEBUG **
-      !print *, nst
-      !print *, linsys%nstatic_sp
-      !do ie = 1, ntot
-      !  print *, elems(ie)%p%cen(2)
-      !end do
-      !print *, linsys%idSurfPan
-      !print *, idvortlatt
-      !print *, size(sp_cen) !((1-1)*3 + 2)
-      !print *, size(vl_cen) !((1-1)*3 + 2)
-      !print *, ntot
-      !print *, elems(1)%p%edge_uni
-      !print *, edge_uni
-      !print *, b_vec
-      !print *, b_vec_static((2-1)*ntot + 1)
-      !print *, b_vec_static((1-1)*ntot + 2)
-      !print *, linsys%b_static(1,2)  
-      !print *, uvort
-      !print *, elems(ntot)%p%uvort     
-      !print *, "stop"  
-      !print *, linsys%b_static(nst_sp, nst)
-      !print *, b_vec_static((nst_sp-1)*ntot + nst)         
+  !stop 
+
+  if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
+    linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
+                      linsys%A(1:linsys%nstatic, linsys%nstatic+1:linsys%rank)
+    linsys%A_wake_free(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic) = &
+                      linsys%A(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic)
+    linsys%A_wake_free(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)  = & 
+                    linsys%A(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)
+  endif 
+    
+  !> 3) Copy the non modified dynamic part of the matrix into the pressure one
+  linsys%A_pres(1:linsys%nstatic_sp,linsys%nstatic_sp+1:linsys%n_sp) = &
+                        linsys%A( geo%idSurfPan(1:linsys%nstatic_sp) , &
+                        geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) )
   
-  
+  linsys%A_pres(linsys%nstatic_sp+1:linsys%n_sp,1:linsys%n_sp) = &
+                linsys%A( geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) , &
+                                          geo%idSurfPan(1:linsys%n_sp))
     
-  !  !> 2) Generate the matrix without the wake correction (CPU)
-  !  !>    First all the static ones (passing as start and end only the dynamic part)
-  !!$omp parallel private(ie) firstprivate(nst, ntot)
-  !!$omp do schedule(dynamic)
-  !  do ie = 1, nst
-  !    call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
-  !  enddo
-  !!$omp end do nowait
-  !  !>    Then all the dynamic ones (passing as start and end the whole system)
-  !!$omp do
-  !  do ie = nst+1, ntot
-  !    call elems(ie)%p%build_row(elems,linsys,ie,1,ntot)
-  !  enddo
-  !!$omp end do
-  !!$omp end parallel
-    
-      if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
-          linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
-                            linsys%A(1:linsys%nstatic, linsys%nstatic+1:linsys%rank)
-          linsys%A_wake_free(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic) = &
-                            linsys%A(linsys%nstatic+1:linsys%rank, 1:linsys%nstatic)
-          linsys%A_wake_free(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)  = & 
-                          linsys%A(linsys%nstatic+1:linsys%rank, linsys%nstatic+1:linsys%rank)
-      endif 
-    
-      !> 3) Copy the non modified dynamic part of the matrix into the pressure one
-      linsys%A_pres(1:linsys%nstatic_sp,linsys%nstatic_sp+1:linsys%n_sp) = &
-                            linsys%A( geo%idSurfPan(1:linsys%nstatic_sp) , &
-                            geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) )
-      
-      linsys%A_pres(linsys%nstatic_sp+1:linsys%n_sp,1:linsys%n_sp) = &
-                    linsys%A( geo%idSurfPan(linsys%nstatic_sp+1:linsys%n_sp) , &
-                                              geo%idSurfPan(1:linsys%n_sp))
-    
-      !> 4) Correct the matrix with the wake contributions
-      !>    First all the static ones (passing as start and end only the dynamic part)
-    !$omp parallel private(ie) firstprivate(nst, ntot)
-    !$omp do schedule(dynamic)
-      do ie = 1,nst
-        call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,nst+1,ntot)
-        call elems(ie)%p%add_expl(expl_elems, linsys,ie,linsys%nstatic_expl+1,linsys%n_expl)
-      enddo
-    !$omp end do nowait
-      !> Then all the dynamic ones (passing as start and end the whole system)
-    !$omp do
-      do ie = nst+1, ntot
-        call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,1,ntot)
-        call elems(ie)%p%add_expl(expl_elems, linsys,ie,1,linsys%n_expl)
-      enddo
-    !$omp end do
-    !$omp end parallel
+  !> 4) Correct the matrix with the wake contributions
+  !>    First all the static ones (passing as start and end only the dynamic part)
+  !$omp parallel private(ie) firstprivate(nst, ntot)
+  !$omp do schedule(dynamic)
+    do ie = 1,nst
+      call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,nst+1,ntot)
+      call elems(ie)%p%add_expl(expl_elems, linsys,ie,linsys%nstatic_expl+1,linsys%n_expl)
+    enddo
+  !$omp end do nowait
+    !> Then all the dynamic ones (passing as start and end the whole system)
+  !$omp do
+    do ie = nst+1, ntot
+      call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,1,ntot)
+      call elems(ie)%p%add_expl(expl_elems, linsys,ie,1,linsys%n_expl)
+    enddo
+  !$omp end do
+  !$omp end parallel
     
     end subroutine assemble_linsys_GPU
 

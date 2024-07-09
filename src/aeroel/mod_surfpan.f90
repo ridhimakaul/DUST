@@ -281,10 +281,11 @@ end subroutine potential_calc_sou_surfpan
 !!
 !! V^{sou}_ik = grad_{r_i} { int_{S_k} { 1 / |r_i - r| } }
 !!
-subroutine velocity_calc_sou_surfpan(this, vel, pos)
+subroutine velocity_calc_sou_surfpan(this, vel, pos, i, j)
   class(t_surfpan), intent(in) :: this
   real(wp), intent(out) :: vel(3)
   real(wp), intent(in) :: pos(:)
+  integer, intent(in) :: i, j 
 
   real(wp) :: phix , phiy , pdou
   real(wp) :: R1 , R2 , souLog
@@ -352,7 +353,14 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
         !> katz eqs 10.95 - 10.96 (the sign in the book is wrong)
         souLog = log( (R1+R2 + this%edge_len(i1)) / (R1+R2 - this%edge_len(i1)) )
       endif
-
+      !if (i .eq. 19 .and. j .eq. 1) then
+      !  write(*,*) 'R1', R1
+      !  write(*,*) 'R2', R2
+      !  write(*,*) 'this%edge_len(i1)', this%edge_len(i1) 
+      !  write(*,*) 'souLog', souLog 
+      !  write(*,*) 'phix', phix
+      !  write(*,*) 'phiy', phiy
+      !end if
       phix = phix + this%sinTi(i1) * souLog
       phiy = phiy - this%cosTi(i1) * souLog
 
@@ -365,7 +373,7 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos)
     pdou = -pdou 
 
   end if
-
+ 
   ! vsou = (/ phix , phiy , pdou /) 
   !> Rotate the velocity vector from the local coordinate system to the global one 
   !> rot = (tang(:,:), nor) 
@@ -514,6 +522,7 @@ subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
     linsys%b(ie) = linsys%b(ie) + &
           linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
+          !write(*,*) 'linsys%b_static(ie,j1)', linsys%b_static(ie,j1), ie, j1
   enddo
 
   ! + Bernoulli polynomial equation --------------
@@ -545,8 +554,9 @@ subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
                                 b1* el%bernoulli_source
 
     end select
-
+    
   end do
+
 
 end subroutine build_row_surfpan
 
@@ -716,17 +726,6 @@ subroutine compute_pot_surfpan(this, A, b, pos , i , j )
 
   call potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
 
-  if (i .eq. 1 .and. j .eq. 9) then
-  !  write(*,*) 'dou', dou 
-  !  write(*,*) 'pos', pos
-  !  write(*,*) 'cen', this%cen
-  !  write(*,*) 'nor', this%nor
-  !  write(*,*) 'edge_len', this%edge_len 
-  !  write(*,*) 'verp', this%verp
-  !  write(*,*) 'ver', this%ver
-    write(*,*) 'sou', sou
-  end if 
-  
   b =  sou
 
 end subroutine compute_pot_surfpan 
@@ -775,7 +774,7 @@ subroutine compute_psi_surfpan(this, A, b, pos, nor, i , j )
 
   A = sum(vdou * nor)
 
-  call velocity_calc_sou_surfpan(this, vsou, pos)
+  call velocity_calc_sou_surfpan(this, vsou, pos, i, j)
 
   ! b = (sources from doublets)
   b =   sum(-vsou * nor )
@@ -798,13 +797,15 @@ subroutine compute_vel_surfpan(this, pos, vel )
   real(wp), intent(out)         :: vel(3)
 
   real(wp)                      :: vdou(3), vsou(3), wind(3)
-
+  integer                      :: i, j
+  i = 1
+  j = 1
 
   ! doublet ---
   call velocity_calc_doublet(this, vdou, pos)
 
   ! source ----
-  call velocity_calc_sou_surfpan(this, vsou, pos)
+  call velocity_calc_sou_surfpan(this, vsou, pos, i, j)
   
   wind = variable_wind(this%cen, sim_param%time)
   vel = vdou*this%mag - vsou*(sum(this%nor*(this%ub-wind-this%uvort)))

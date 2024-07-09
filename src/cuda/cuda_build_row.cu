@@ -20,9 +20,6 @@ __device__ void get_pan_data_j1(float cen_pan[], float vert[], float verp[], flo
                                 float tang_1_j1[], float tang_2_j1[], float edge_vec_j1[], float edge_uni_j1[],
                                 float edge_len_j1[], float sinTi_j1[], float cosTi_j1[], int *n_ver_j1)
 {
-    //;
-    //cen_j1[1] = cen_pan[j1 * 3 + 1];
-    //cen_j1[2] = cen_pan[j1 * 3 + 2];
 
     *n_ver_j1 = n_ver[j1];
     for (int i = 0; i< 12; i++)
@@ -77,7 +74,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
     int n_ver_j1 = 0;
     int col_start_sp = col_start;
     int col_end_sp = col_start + ncol_sp - 1;
-    int col_start_vl = col_end_sp;
+    int col_start_vl = col_start + ncol_sp;
     int col_end_vl = col_end;
 
     int row = blockIdx.x * blockDim.x + threadIdx.x;
@@ -123,12 +120,8 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
             rel_vel[0] = ub[j1*3 + 0] - wind[j1*3 + 0] - uvort[j1*3 + 0]; 
             rel_vel[1] = ub[j1*3 + 1] - wind[j1*3 + 1] - uvort[j1*3 + 1];
             rel_vel[2] = ub[j1*3 + 2] - wind[j1*3 + 2] - uvort[j1*3 + 2];
-
-            printf("b1, %f, %d, %d\n", b1, ie, j1); 
-
             dot_product(normal_j1, rel_vel, &dot_prod);
-            b_vec_gpu[ie] += b1 * dot_prod; 
-
+            b_vec_gpu[ie] += b1 * dot_prod;
         } 
 
         // ** Dynamic Surface panels elements ** [A_pv]
@@ -155,10 +148,9 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
             rel_vel[2] = ub[j1*3 + 2] -wind[j1*3 + 2] - uvort[j1*3 + 2];
 
             dot_product(normal_j1, rel_vel, &dot_prod);
-            b_vec_gpu[ie] += b1 * dot_prod; 
-
+            b_vec_gpu[ie] += b1 * dot_prod;
         } 
-
+        
     }
 };
 
@@ -192,8 +184,8 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
     int n_ver_j1 = 0; 
     float non_penetration = 0.0f;
     int col_start_sp = col_start;
-    int col_end_sp = col_start + ncol_sp - 1;  
-    int col_start_vl = col_end_sp;
+    int col_end_sp = col_start + ncol_sp - 1;
+    int col_start_vl = col_start + ncol_sp;
     int col_end_vl = col_end; 
     
     int row = blockIdx.x * blockDim.x + threadIdx.x;
@@ -221,14 +213,16 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
             //printf("rel_vel: %f %f %f\n", rel_vel[0], rel_vel[1], rel_vel[2]); 
             //printf("normal_j1: %f %f %f\n", normal_j1[0], normal_j1[1], normal_j1[2]);
             float non_penetration = 0.0f;
-            dot_product(normal_j1, rel_vel, &non_penetration);
+            dot_product(normal_j1, rel_vel, &non_penetration); 
             b_vec_gpu[ie] += non_penetration * b_vec_static[ie*nstatic + j1];
-            //printf("b_vec_gpu: %f, %d\n", b_vec_gpu[ie], ie); 
+
+            //printf("b_vec_gpu_static: %f, %f %d, %d, %d\n", b_vec_gpu[ie]);
         }
 
         // ** Dynamic Vortex lattice elements ** [Avp]
         for (int j1 = col_start_sp; j1 < col_end_sp; j1++)
         {
+            
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
                             tang_1,      tang_2,    edge_vec,     edge_uni, 
@@ -243,8 +237,8 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
                                     r_cutoff, r_Rankine, cosTi_j1, sinTi_j1,
                                     &A_mat_gpu[ie * ntot + j1], &b1, cen_ie, normal_ie, ie, j1);
             //printf("b1: %f\n", b1);
-            //printf("A_mat_gpu: %f\n", A_mat_gpu[ie * ntot + j1]); 
-
+            //printf("A_mat_gpu: %f\n", A_mat_gpu[ie * ntot + j1]);
+            //printf("b1_surfpan, %f, %d, %d\n", b1, ie, j1); 
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
             if (ie == j1) 
             {
@@ -268,7 +262,6 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
         // ** Dynamic Vortex lattice elements ** [Avv] 
         for (int j1 = col_start_vl; j1 < col_end_vl; j1++)
         {
-            //printf("j1: %d\n", j1);
             // data of id panel
             get_pan_data_j1(cen_pan,     vert,      verp,         normal, 
                             tang_1,      tang_2,    edge_vec,     edge_uni, 
@@ -284,8 +277,8 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
                                     &A_mat_gpu[ie * ntot + j1], &b1, ie, j1);
 
             float rel_vel[3] = {0.0f, 0.0f, 0.0f};
-            printf("b1, %f, %d, %d\n", b1, ie, j1);
-            
+            //printf("b1_vortlatt, %f, %d, %d\n", b1, ie, j1);
+
             if (ie == j1) 
             {
                 rel_vel[0] = ub[ie*3 + 0] - wind[j1*3 + 0] - uvort[j1*3 + 0]; 
@@ -329,17 +322,6 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     int size_vl = nstatic_vl + ndynamic_vl;
     int ntot = size_sp + size_vl;
     int nstatic = nstatic_sp + nstatic_vl;
-    // debug 
-    /*
-    printf("ntot: %d\n", ntot);
-    printf("nstatic: %d\n", nstatic);
-    printf("nstatic_sp: %d\n", nstatic_sp);
-    printf("nstatic_vl: %d\n", nstatic_vl);
-    printf("ndynamic_sp: %d\n", ndynamic_sp);
-    printf("ndynamic_vl: %d\n", ndynamic_vl);
-    printf("size_sp: %d\n", size_sp);
-    printf("size_vl: %d\n", size_vl);
-    */
     
     cudaError_t cudaStatus; 
     //allocate memory on the device (GPU)
@@ -418,8 +400,9 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     max_size = nstatic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock; 
     cudaError_t error = cudaGetLastError();
+ 
     ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(nstatic_sp, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    0, nstatic_sp - 1, nstatic, ntot - 1,
+                                                                    0, nstatic_sp, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -441,12 +424,10 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     threadsPerBlock = 256;
     max_size = nstatic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
-    printf("nstatic_vl: %d\n", nstatic_vl);
-    printf("blocksPerGrid: %d\n", blocksPerGrid);
 
     error = cudaGetLastError();
     ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(nstatic_vl, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    nstatic_sp, nstatic - 1, nstatic, ntot - 1,
+                                                                    nstatic_sp, nstatic, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -460,7 +441,6 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     {
         printf("CUDA error: %s\n", cudaGetErrorString(error));
     }
-    printf("b_vec_gpu: %f\n", d_b_vec_gpu);
     // compute dynamic panels rows: ndynamic_panels [App Apv]_ds
     // int row_start = nstatic;
     // int row_end = nstatic + ndynamic_sp - 1;
@@ -469,8 +449,8 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     threadsPerBlock = 256;
     max_size = ndynamic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
-    ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, nstatic_sp, nstatic_vl, nstatic, ntot,
-                                                                    nstatic, nstatic + ndynamic_sp - 1, 0, nstatic - 1,
+    ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, nstatic_sp, nstatic_vl, -1, ntot,
+                                                                    nstatic, nstatic + ndynamic_sp, 0, nstatic,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -488,8 +468,8 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     threadsPerBlock = 256;
     max_size = ndynamic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
-    ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, nstatic_sp, nstatic_vl, nstatic, ntot,
-                                                                    nstatic + ndynamic_sp, ntot - 1, 0, nstatic - 1,
+    ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, nstatic_sp, nstatic_vl, -1, ntot,
+                                                                    nstatic + ndynamic_sp, ntot, 0, nstatic,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -508,8 +488,8 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     threadsPerBlock = 256;
     max_size = ndynamic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
-    ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    nstatic, nstatic + ndynamic_sp - 1, nstatic, ntot,
+    ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, ndynamic_sp, ndynamic_vl, -1, ntot,
+                                                                    nstatic, nstatic + ndynamic_sp, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,
@@ -520,15 +500,15 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
                                                                     d_b_vec_static, d_b_vec_gpu, d_A_mat_gpu);
     //cudaDeviceSynchronize();
     // compute dynamic vortex lattice rows: ndynamic_vortlatt [Avp Avv]_dd
-    // int row_start = nstatic;
-    // int row_end = ntot - 1;
+    // int row_start = nstatic + ndynamic_sp;
+    // int row_end = ntot;
     // int col_start = nstatic;
-    // int col_end = ntot - 1;
+    // int col_end = ntot;
     threadsPerBlock = 256;
     max_size = ndynamic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
-    ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, ndynamic_sp, ndynamic_vl, nstatic, ntot,
-                                                                    nstatic + ndynamic_sp, ntot - 1, nstatic, ntot,
+    ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, ndynamic_sp, ndynamic_vl, -1, ntot,
+                                                                    nstatic + ndynamic_sp, ntot, nstatic, ntot,
                                                                     d_id_sp, d_id_vl, d_n_ver,
                                                                     d_vert, d_verp,
                                                                     d_cen_pan, d_area,

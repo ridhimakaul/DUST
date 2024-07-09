@@ -282,7 +282,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
     call close_hdf5_group(gloc3)
     call close_hdf5_group(gloc2)
 
-
+    ie_comp = 0
     select type(el =>comps(icomp)%el)
       class default
         vort(offset+1:offset+nelems_comp) = vort_read
@@ -311,6 +311,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
               ie = 0
               do is = 1 , nelem_span
                 ie = ie + 1
+                !write(*,*) ie_comp, comps(icomp)%el(ie)%i_ver(2)-ie_comp
                 y_span(is) = &
                       abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
                           comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 

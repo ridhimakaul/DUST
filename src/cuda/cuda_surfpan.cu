@@ -45,7 +45,7 @@ __device__ void cuda_compute_psi_surfpan(int n_ver, float *cen, float *nor, floa
     
     dot_product(vdou, nor_pos, A); 
 
-    cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou); 
+    cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou, i, j); 
     vsou[0] = -vsou[0];
     vsou[1] = -vsou[1];
     vsou[2] = -vsou[2]; 
@@ -61,9 +61,10 @@ __device__ void cuda_compute_vel_surfpan(int n_ver, float *cen, float *nor, floa
 {
     float vdou[3] = {0.0f, 0.0f, 0.0f};
     float vsou[3] = {0.0f, 0.0f, 0.0f};
-
+    int j = 0; 
+    int i = 0; 
     cuda_velocity_calc_doublet(n_ver, cen, nor, edge_uni, pos, ver, edge_vec, edge_len, r_cutoff, r_Rankine, vdou);
-    cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou);
+    cuda_velocity_calc_sou(n_ver, pos, ver, cen, verp, edge_len, edge_vec, tang_1, tang_2, nor, cosTi, sinTi, vsou, i, j);
 
     float vel_rel[3] = {ub[0] - wind[0] - uvort[0], 
                         ub[1] - wind[1] - uvort[1],

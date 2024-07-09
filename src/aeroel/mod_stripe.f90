@@ -375,7 +375,7 @@ module mod_stripe
         mag = mag + this%panels(i)%p%mag
       end if
     end do 
-    !write(*,*) 'this%mag_inv', this%mag_inv
+
     this%mag_inv = mag
     
     vel = vdou*this%mag_inv 

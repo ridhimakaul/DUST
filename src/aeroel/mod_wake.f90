@@ -1018,7 +1018,6 @@ subroutine update_wake(wake, geo, elems, octree)
 
       enddo
 !$omp end parallel do
-   
   endif
 
   deallocate(point_old)

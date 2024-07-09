@@ -173,7 +173,6 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
                                   this%cen, this%nor, ie, j1 )
 
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-    write(*,*) 'b1 = ', b1, ie, j1
     if (ie .eq. j1) then
       
       !> Diagonal, we are certainly employing vortrin, enforce the b.c. on ie
@@ -188,8 +187,10 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
                 b1*sum(elems(j1)%p%nor*(elems(j1)%p%ub-wind-elems(j1)%p%uvort))
 
     endif
-
   end do
+  
+  
+
 
 end subroutine build_row_vortlatt
 
