@@ -1,4 +1,4 @@
-
+#include <stdio.h>
 #include <cuda_runtime.h>
 #include <math.h>
 #include "cuda_math.cuh" 
@@ -128,18 +128,16 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
                                 float *vels)
 
 {
-
+    
     int iel = blockIdx.x * blockDim.x + threadIdx.x;
-
+    vels[iel] = 0.0f; 
     if (iel < n_elem)
     {
         float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest
-
         for (int ip = 0; ip < n_prt; ip++)
         {
             // velocity of the particle
-            float v[3] = {0.0f, 0.0f, 0.0f}; 
-            // particle_idx
+            float v[3] = {0.0f, 0.0f, 0.0f};
             // particle_idx
             int p_idx = id_part[ip];
             int p_idx_vec = p_idx * 3;
@@ -154,11 +152,10 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
 
             // Compute the velocity of the particle
             compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
-
             // Update the velocity of the panel 
             vels[iel * 3    ] += v[0];
             vels[iel * 3 + 1] += v[1];
-            vels[iel * 3 + 2] += v[2]; 
+            vels[iel * 3 + 2] += v[2];
         }
     }
 }

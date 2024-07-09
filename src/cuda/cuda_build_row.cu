@@ -83,7 +83,7 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
     if (row < nrows) // row index 
     {   
         int ie = row_start + row; // global row index
-
+        b_vec_gpu[ie] = 0.0f;
         float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]};
         // ** Static Surface panels elements**
         for (int j1 = 0; j1 <  nstatic; j1++) // col index (global)
@@ -194,8 +194,8 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
     if (row < nrows)
     {
         int ie = row_start + row; // global row index 
-        //printf("ie: %d\n", ie); 
-
+        //printf("ie: %d\n", ie);
+        b_vec_gpu[ie] = 0.0f;
         float cen_ie[3] = {cen_pan[ie * 3], cen_pan[ie * 3 + 1], cen_pan[ie * 3 + 2]};
         float normal_ie[3] = {normal[ie * 3], normal[ie * 3 + 1], normal[ie * 3 + 2]}; 
 
