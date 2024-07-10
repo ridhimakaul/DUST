@@ -338,9 +338,9 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   enddo
 !$omp end parallel do
 
-  do ie = 1, linsys%rank
-    write(*,*) ie, elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3)
-  enddo 
+  !do ie = 1, linsys%rank
+  !  write(*,*) ie, elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3)
+  !enddo 
   !> 2) Generate the matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
 !$omp parallel private(ie) firstprivate(nst, ntot)
@@ -357,12 +357,12 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 !$omp end do
 !$omp end parallel
 
-  do ie = 1, ntot
-    write(*,*) linsys%A(ie, :) 
-  end do
-  do ie = 1, ntot
-    write(*,*) linsys%b(ie) 
-  end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%A(ie, :) 
+  !end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%b(ie) 
+  !end do
 
   !stop 
 
@@ -472,7 +472,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
 
   !> 1.2) Arrays definition 
-  write(*,*) 'n_prt', n_prt, 'max_prt', max_prt
+  !write(*,*) 'n_prt', n_prt, 'max_prt', max_prt
   do ip = 1, n_prt
     id_part(ip)                = wake%part_p(ip)%p%id
     cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
@@ -516,10 +516,10 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
     !write(*,*) 'size(wake%end_vorts)', size(wake%end_vorts)
     !write(*,*) 'result_vel', result_vel((ie-1)*3 + 1), result_vel((ie-1)*3 + 2), result_vel((ie-1)*3 + 3)
-    write(*,*) 'ie', elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3) 
+    !write(*,*) 'ie', elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3) 
     !write(*,*) 'vel', vel(1), vel(2), vel(3)
   end do
-      
+  
   !> 1.5) Deallocate the arrays
   deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
   
@@ -560,7 +560,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       ie_pan = ie_pan + 1   !> total counter of panels
       ie_vl = ie_vl + 1     !> counter of surface panels
       id_vl(ie_vl) = ie_pan !> id of the surface panel in the total number of panels
-
       n_ver(ie_pan) = elems(ie)%p%n_ver
       do ivert = 1, el%n_ver 
         do idim = 1, 3
@@ -578,8 +577,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
       wind_vec = variable_wind(elems(ie)%p%cen, sim_param%time)
       wind((ie-1)*3 + idim) = wind_vec(idim)
     end do
-    
-    
   end do
   
   do ie = 1, nst !> row
@@ -606,13 +603,13 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
   ! add static part
   linsys%A(1:nst, 1:nst) = linsys%A_static 
-  do ie = 1, ntot
-    write(*,*) linsys%A(ie, :)
-  end do
-
-  do ie = 1, ntot
-    write(*,*) linsys%b(ie)  
-  end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%A(ie, :)
+  !end do
+!!
+  !do ie = 1, ntot
+  !  write(*,*) linsys%b(ie)  
+  !end do
   !stop 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
