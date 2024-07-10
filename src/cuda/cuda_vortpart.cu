@@ -130,7 +130,10 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
 {
     
     int iel = blockIdx.x * blockDim.x + threadIdx.x;
-    vels[iel] = 0.0f; 
+    vels[iel * 3] = 0.0f;
+    vels[iel * 3 + 1] = 0.0f;
+    vels[iel * 3 + 2] = 0.0f; 
+    
     if (iel < n_elem)
     {
         float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest

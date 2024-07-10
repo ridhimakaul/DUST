@@ -42,11 +42,11 @@ void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
                                                         d_vels);
     // Copy the result back to the host (CPU)
     cudaMemcpy(result_vel, d_vels, sizeof(float) * 3 * n_elems, cudaMemcpyDeviceToHost);
-    printf("CUDA: Update velocity done\n");
+    //printf("CUDA: Update velocity done\n"); 
     //for (int i = 0; i < 3 * n_elems; i++)
     //{
-    //    printf("n_elems = %d\n", n_elems);
-    //    printf("n_prts = %d\n", n_prt);
+    //    //printf("n_elems = %d\n", n_elems);
+    //    //printf("n_prts = %d\n", n_prt);
     //    printf("result_vel[%d] = %f\n", i, result_vel[i]);
     //}
 
