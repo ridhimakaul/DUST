@@ -713,7 +713,6 @@ subroutine unpack_octree_updated_M2L(octree, idx_diff_active, idx_diff_global, a
   allocate(D(icc*3*n_mon_d(degree-1)))
   allocate(Dc(icc*9*n_mon_d(degree-2)))
 
-
   icc = 1
   ic = 1
   p = 1
@@ -1198,6 +1197,8 @@ subroutine calculate_multipole(part,octree, n_prt)
   degree = octree%degree
   call unpack_polynomial_expansion_M2L(octree, n_mon, degree, n_mon_d, idx, pwr, fact, nfact)
 
+  n_mon_d =  octree%pexp_der%n_mon_d
+  
   call unpack_octree_updated_M2L(octree, idx_diff_active, idx_diff_global, a_vel, &
   n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree,octree_cell_numb,&
   n_mon_d, degree,D,Dc)

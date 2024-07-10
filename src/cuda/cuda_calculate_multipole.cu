@@ -44,7 +44,7 @@ float *d_result_mp_c){
                 idx[2] = d_pwr[j*3+2] + d_pwr[z*3+2];
                //printf("%i %i %i\n", idx[0], idx[1],idx[2]);
                 idx_der[0] = d_idx[idx[0]*(degree_dev + 1)*(degree_dev + 1) + idx[1]*(degree_dev + 1) + idx[2]] - 1;
-                //printf("%i\n", idx_der[0]);
+              // printf("%i\n", idx_der[0]);
                 mult[0] = d_nfact[idx[0]*(degree+1)*(degree+1) +idx[1]*(degree+1) + idx[2]];
                 mult[0] = mult[0]/(d_nfact[d_pwr[j*3]*(degree+1)*(degree+1) + d_pwr[j*3+1]*(degree+1) +  d_pwr[j*3+2]]);
                 mult[0] = mult[0]/(d_nfact[d_pwr[z*3]*(degree+1)*(degree+1) + d_pwr[z*3+1]*(degree+1) +  d_pwr[z*3+2]]);
