@@ -100,9 +100,6 @@ __global__ void ker_cuda_build_row_surfpan(int nrows, int ncol_sp, int ncol_vl, 
             float non_penetration = 0.0f;
             dot_product(normal_j1, rel_vel, &non_penetration);
             b_vec_gpu[ie] += non_penetration * b_vec_static[ie * nstatic + j1];
-            //printf("uvort: %f, %f, %f, ie: %d, j1: %d\n", uvort[j1 * 3], uvort[j1 * 3 + 1], uvort[j1 * 3 + 2], ie, j1);
-            //printf("b_vec_static[ie * nstatic + j1]: %f, ie: %d, j1: %d\n", b_vec_static[ie * nstatic + j1], ie, j1);
-            //printf("b_vec_gpu[ie]: %f, ie: %d, j1: %d\n", b_vec_gpu[ie], ie, j1);
         }
 
         // ** Dynamic Surface panels elements ** [A_pp]
@@ -217,9 +214,9 @@ __global__ void ker_cuda_build_row_vortlatt(int nrows, int ncol_sp, int ncol_vl,
             float non_penetration = 0.0f;
             dot_product(normal_j1, rel_vel, &non_penetration); 
             b_vec_gpu[ie] += non_penetration * b_vec_static[ie*nstatic + j1];
-            printf("uvort: %f, %f, %f, ie: %d, j1: %d\n", uvort[j1 * 3], uvort[j1 * 3 + 1], uvort[j1 * 3 + 2], ie, j1);
-            printf("b_vec_static[ie * nstatic + j1]: %f, ie: %d, j1: %d\n", b_vec_static[ie * nstatic + j1], ie, j1);
-            printf("b_vec_gpu[ie]: %f, ie: %d, j1: %d\n", b_vec_gpu[ie], ie, j1);
+            //printf("uvort: %f, %f, %f, ie: %d, j1: %d\n", uvort[j1 * 3], uvort[j1 * 3 + 1], uvort[j1 * 3 + 2], ie, j1);
+            //printf("b_vec_static[ie * nstatic + j1]: %f, ie: %d, j1: %d\n", b_vec_static[ie * nstatic + j1], ie, j1);
+            //printf("b_vec_gpu[ie]: %f, ie: %d, j1: %d\n", b_vec_gpu[ie], ie, j1);
         }
 
         // ** Dynamic Vortex lattice elements ** [Avp]

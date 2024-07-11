@@ -357,12 +357,12 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 !$omp end do
 !$omp end parallel
 
-  do ie = 1, ntot
-    write(*,*) linsys%A(ie, :) 
-  end do
-  do ie = 1, ntot
-    write(*,*) linsys%b(ie) 
-  end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%A(ie, :) 
+  !end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%b(ie) 
+  !end do
 
   !stop 
 
@@ -485,7 +485,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
   end do
 
-    
   do ie = 1, n_elems
     elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
     elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
@@ -507,7 +506,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     pos = elems(ie)%p%cen
     do ie_i = 1,size(wake%end_vorts)
       call wake%end_vorts(ie_i)%compute_vel(pos,  v)
-      vel = vel+ v*one_4pi
+      vel = vel + v * one_4pi
     enddo
 
     ! Update induced velocity
@@ -603,13 +602,13 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
   ! add static part
   linsys%A(1:nst, 1:nst) = linsys%A_static 
-  do ie = 1, ntot
-    write(*,*) linsys%A(ie, :)
-  end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%A(ie, :)
+  !end do
 !!
-  do ie = 1, ntot
-    write(*,*) linsys%b(ie)  
-  end do
+  !do ie = 1, ntot
+  !  write(*,*) linsys%b(ie)  
+  !end do
   !stop 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
