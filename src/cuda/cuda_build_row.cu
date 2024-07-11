@@ -362,7 +362,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     cudaMemcpy(d_wind,         wind,         sizeof(float) * 3 * ntot,  cudaMemcpyHostToDevice);
 
     // Define the number of threads and blocks
-    int threadsPerBlock = 256;
+    int threadsPerBlock = 64;
     int max_size = ntot; 
     int blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     // call the kernel to build the geometry
@@ -394,7 +394,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int col_start = nstatic_sp;
     // int col_end = ntot - 1;
     // Define the number of threads and blocks
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = nstatic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock; 
     cudaError_t error = cudaGetLastError();
@@ -418,7 +418,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int row_end = nstatic - 1;
     // int col_start = nstatic;
     // int col_end = ntot;
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = nstatic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
 
@@ -443,7 +443,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int row_end = nstatic + ndynamic_sp - 1;
     // int col_start = 0;
     // int col_end = nstatic - 1;
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = ndynamic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, nstatic_sp, nstatic_vl, 0, ntot,
@@ -462,7 +462,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int row_end = nstatic + ndynamic_sp - 1;
     // int col_start = nstatic;
     // int col_end = ntot;
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = ndynamic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, nstatic_sp, nstatic_vl, 0, ntot,
@@ -482,7 +482,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int row_end = nstatic + ndynamic_sp - 1;
     // int col_start = nstatic;
     // int col_end = ntot;
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = ndynamic_sp;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_surfpan<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_sp, ndynamic_sp, ndynamic_vl, 0, ntot,
@@ -501,7 +501,7 @@ void cuda_build_row(int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynami
     // int row_end = ntot;
     // int col_start = nstatic;
     // int col_end = ntot;
-    threadsPerBlock = 256;
+    threadsPerBlock = 64;
     max_size = ndynamic_vl;
     blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
     ker_cuda_build_row_vortlatt<<<blocksPerGrid, threadsPerBlock>>>(ndynamic_vl, ndynamic_sp, ndynamic_vl, -1, ntot,

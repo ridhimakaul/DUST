@@ -134,7 +134,6 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
                                 float *vels)
 
 {
-    
     int iel = blockIdx.x * blockDim.x + threadIdx.x;
     vels[iel * 3] = 0.0f;
     vels[iel * 3 + 1] = 0.0f;
