@@ -298,6 +298,7 @@ end type
 type, abstract :: c_wake_mov
   contains
   procedure(i_get_vel), deferred, pass(this) :: get_vel
+  procedure(i_get_vel_nopart), deferred, pass(this) :: get_vel_nopart 
 end type
 
 abstract interface
@@ -310,16 +311,30 @@ abstract interface
     real(wp), intent(in)                  :: vel_hcas(3)
     real(wp), intent(out)                 :: vel(3)
   end subroutine
+
+  subroutine i_get_vel_nopart(this, elems, wake, pos, vel_hcas, vel)
+    import                                :: c_wake_mov, wp, t_pot_elem_p, t_wake
+    class(c_wake_mov)                     :: this
+    type(t_pot_elem_p), intent(in)        :: elems(:)
+    type(t_wake), intent(in)              :: wake
+    real(wp), intent(in)                  :: pos(3)
+    real(wp), intent(in)                  :: vel_hcas(3)
+    real(wp), intent(out)                 :: vel(3)
+  end subroutine 
 end interface
+
+
 
 type, extends(c_wake_mov) :: t_free_wake
 contains
   procedure, pass(this) :: get_vel => get_vel_free
+  procedure, pass(this) :: get_vel_nopart => get_vel_free_nopart
 end type
 
 type, extends(c_wake_mov) :: t_rigid_wake
 contains
   procedure, pass(this) :: get_vel => get_vel_rigid
+  procedure, pass(this) :: get_vel_nopart => get_vel_rigid_nopart
 end type
 
 class(c_wake_mov), allocatable  :: wake_movement
@@ -917,8 +932,6 @@ end subroutine prepare_wake
 !! comprising both the implicit panels and the explicit (ll)
 !! elements
 subroutine update_wake(wake, geo, elems, octree)
-
-
   type(t_wake), intent(inout), target :: wake
   type(t_geo), intent(in)             :: geo
   type(t_pot_elem_p), intent(in)      :: elems(:)
@@ -1105,100 +1118,13 @@ subroutine update_wake(wake, geo, elems, octree)
 
   deallocate(points)
 
-
-  !==>    Particles: evolve the position in time
-
-  !calculate the velocities at the points
-!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
-  do ip = 1, wake%n_prt
-    wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
-    wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
-    wake%part_p(ip)%p%stretch = 0.0_wp
-    wake%part_p(ip)%p%rotu = 0.0_wp
-
-    !If not using the fast multipole, update particles position now
-    if (.not. sim_param%use_fmm) then
-      pos_p = wake%part_p(ip)%p%cen
-
-      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
-
-      wake%part_p(ip)%p%vel =  vel_p  
-
-      !if using vortex stretching, calculate it now
-      if(sim_param%use_vs) then
-        stretch = 0.0_wp
-        rotu = 0.0_wp
-        do iq = 1, wake%n_prt
-          if (ip.ne.iq) then
-            call wake%part_p(iq)%p%compute_stretch(wake%part_p(ip)%p%cen, &
-                  wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, wake%part_p(ip)%p%r_Vortex, str)
-            ! === VORTEX STRETCHING: AVOID NUMERICAL INSTABILITIES ? ===
-            stretch = stretch + str*one_4pi
-
-            if(sim_param%use_divfilt) then
-              call wake%part_p(iq)%p%compute_rotu(wake%part_p(ip)%p%cen, &
-                    wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, wake%part_p(ip)%p%r_Vortex, ru)
-              rotu = rotu + ru*one_4pi
-            endif
-
-          endif
-        enddo
-      
-        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + stretch
-        wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated
-        if(sim_param%use_divfilt) then 
-          wake%part_p(ip)%p%rotu = wake%part_p(ip)%p%rotu + rotu
-        endif
-      
-      endif !use_vs
-
-      !if using the vortex diffusion, calculate it now
-      if(sim_param%use_vd) then
-        diff = 0.0_wp
-
-        do iq = 1, wake%n_prt
-
-          if (ip .ne. iq) then
-            call wake%part_p(iq)%p%compute_diffusion(wake%part_p(ip)%p%cen, &
-                  wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, &
-                  wake%part_p(ip)%p%r_Vortex, wake%part_p(ip)%p%vol, df)
-              if ( (norm2(wake%part_p(ip)%p%mag*wake%part_p(ip)%p%dir + 2.0_wp*df*sim_param%nu_inf*sim_param%dt)) .le. &
-                  1.05_wp*max( wake%part_p(ip)%p%mag, wake%part_p(iq)%p%mag)) then
-                  diff = diff + 2.0_wp*df*sim_param%nu_inf    ! 21/12/2023 Added factor 2 (see Winckelmans)
-              else
-                  write(*,*) 'Unphysical diffusion'
-              endif
-          endif
-
-        enddo !iq
-        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + diff
-      endif !use_vd
-
-    end if ! not use_fmm
-
-  enddo
-!$omp end parallel do
-
-  if (sim_param%use_fmm) then
-    t0 = dust_time()
-    if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then
-      call apply_multipole_optimized(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
-                          wake%end_vorts)
-    else  
-      call apply_multipole(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
-                          wake%end_vorts) 
-    endif 
-    if (sim_param%HCAS) then
-      do ip = 1, wake%n_prt
-        wake%part_p(ip)%p%vel = wake%part_p(ip)%p%vel + hcas_vel
-      enddo
-    endif
-    t1 = dust_time()
-    write(msg,'(A,F9.3,A)') 'Multipoles calculation: ' , t1 - t0,' s.'
-    if(sim_param%debug_level.ge.3) call printout(msg)
-    write(msg,'(A,I0)') 'Number of particles: ' , wake%n_prt
-    if(sim_param%debug_level.ge.5) call printout(msg)
-  endif
+  !==> Particles: Update the position of the particles
+  !if (sim_param%use_gpu) then
+    !call update_particles_gpu(wake, geo, elems, octree)
+  !else
+    call update_particles_cpu(wake, geo, elems, octree)
+  !endif 
+  
 
   !==> Panels:  Increase the length of the wake, if it is necessary
   if (.not.wake%full_panels) then
@@ -1284,6 +1210,225 @@ subroutine update_wake(wake, geo, elems, octree)
   ! wake after the geometry have been updated
 
 end subroutine update_wake
+
+subroutine update_particles_cpu(wake, geo, elems, octree)
+  type(t_wake), intent(inout), target :: wake
+  type(t_geo), intent(in)             :: geo
+  type(t_pot_elem_p), intent(in)      :: elems(:)
+  type(t_octree), intent(inout)       :: octree
+  
+  integer                             :: ip, iq, iw
+  real(wp)                            :: str(3), stretch(3)
+  real(wp)                            :: ru(3), rotu(3)
+  real(wp)                            :: df(3), diff(3) 
+  real(wp)                            :: pos_p(3), vel_p(3)
+  real(wp)                            :: hcas_vel(3)
+  real(wp)                            :: t0, t1
+
+  !==>    Particles: evolve the position in time
+  ! calculate the velocities at the points
+!$omp parallel do private(pos_p, vel_p, ip, iq,  stretch, diff, df, str, ru, rotu)
+  do ip = 1, wake%n_prt
+    wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
+    wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
+    wake%part_p(ip)%p%stretch = 0.0_wp
+    wake%part_p(ip)%p%rotu = 0.0_wp
+
+    !If not using the fast multipole, update particles position now
+    if (.not. sim_param%use_fmm) then
+      pos_p = wake%part_p(ip)%p%cen
+
+      call wake_movement%get_vel(elems, wake, pos_p, hcas_vel, vel_p)
+
+      wake%part_p(ip)%p%vel =  vel_p  
+
+      ! if using vortex stretching, calculate it now
+      if(sim_param%use_vs) then
+        stretch = 0.0_wp
+        rotu = 0.0_wp
+        do iq = 1, wake%n_prt
+          if (ip.ne.iq) then
+            call wake%part_p(iq)%p%compute_stretch(wake%part_p(ip)%p%cen, &
+                  wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, wake%part_p(ip)%p%r_Vortex, str)
+            stretch = stretch + str*one_4pi
+
+            if(sim_param%use_divfilt) then
+              call wake%part_p(iq)%p%compute_rotu(wake%part_p(ip)%p%cen, &
+                    wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, wake%part_p(ip)%p%r_Vortex, ru)
+              rotu = rotu + ru*one_4pi
+            endif
+
+          endif
+        enddo
+      
+        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + stretch
+        wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated
+        if(sim_param%use_divfilt) then 
+          wake%part_p(ip)%p%rotu = wake%part_p(ip)%p%rotu + rotu
+        endif
+      
+      endif !use_vs
+
+      !if using the vortex diffusion, calculate it now
+      if(sim_param%use_vd) then
+        diff = 0.0_wp
+        do iq = 1, wake%n_prt
+
+          if (ip .ne. iq) then
+            call wake%part_p(iq)%p%compute_diffusion(wake%part_p(ip)%p%cen, &
+                  wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag, &
+                  wake%part_p(ip)%p%r_Vortex, wake%part_p(ip)%p%vol, df)
+              if ( (norm2(wake%part_p(ip)%p%mag*wake%part_p(ip)%p%dir + 2.0_wp*df*sim_param%nu_inf*sim_param%dt)) .le. &
+                  1.05_wp*max( wake%part_p(ip)%p%mag, wake%part_p(iq)%p%mag)) then
+                  diff = diff + 2.0_wp*df*sim_param%nu_inf    ! 21/12/2023 Added factor 2 (see Winckelmans)
+              else
+                  write(*,*) 'Unphysical diffusion'
+              endif
+          endif
+
+        enddo !iq
+        wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + diff
+      endif !use_vd
+    end if ! not use_fmm
+  enddo
+!$omp end parallel do
+
+  if (sim_param%use_fmm) then
+    t0 = dust_time()
+    if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then
+      call apply_multipole_optimized(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
+                          wake%end_vorts)
+    else  
+      call apply_multipole(wake%part_p, octree, elems, wake%pan_p, wake%rin_p, &
+                          wake%end_vorts) 
+    endif 
+    if (sim_param%HCAS) then
+      do ip = 1, wake%n_prt
+        wake%part_p(ip)%p%vel = wake%part_p(ip)%p%vel + hcas_vel
+      enddo
+    endif
+    t1 = dust_time()
+    write(msg,'(A,F9.3,A)') 'Multipoles calculation: ' , t1 - t0,' s.'
+    if(sim_param%debug_level.ge.3) call printout(msg)
+    write(msg,'(A,I0)') 'Number of particles: ' , wake%n_prt
+    if(sim_param%debug_level.ge.5) call printout(msg)
+  endif
+
+end subroutine update_particles_cpu
+
+
+subroutine update_particles_gpu(wake, geo, elems, octree)
+  type(t_wake), intent(inout), target :: wake
+  type(t_geo), intent(in)             :: geo
+  type(t_pot_elem_p), intent(in)      :: elems(:)
+  type(t_octree), intent(inout)       :: octree
+
+  real(c_float), allocatable :: cen(:)        
+  real(c_float), allocatable :: dir(:)       
+  real(c_float), allocatable :: vol(:)       
+  real(c_float), allocatable :: rVortex(:)   
+  real(c_float), allocatable :: mag(:)       
+  real(c_float), allocatable :: result_vel(:) 
+  real(c_float), allocatable :: result_rotu(:) 
+  real(c_float), allocatable :: result_stretch(:)
+  real(c_float), allocatable :: result_diff(:) 
+  integer                             :: n_prt, max_prt 
+  integer                             :: ip, id 
+  integer(c_int), allocatable         :: id_part(:) 
+
+  real(c_float)                       :: two_nu_inf
+  real(wp)                            :: hcas_vel(3)
+  logical(c_bool)                     :: use_vs, use_divfilt, use_vd
+  character(len=*), parameter         :: this_sub_name='update_particles_GPU' 
+  
+  n_prt = wake%n_prt
+  nelems = size(elems) 
+  max_prt = wake%nmax_prt  
+  use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd = sim_param%use_vd 
+  two_nu_inf = real(2.0_wp*sim_param%nu_inf, kind=4) 
+  ! Allocate memory for input arrays 
+  allocate(cen(3*max_prt));   cen = 0.0_wp      
+  allocate(dir(3*max_prt));   dir = 0.0_wp
+  allocate(mag(max_prt));     mag = 0.0_wp
+  allocate(vol(max_prt));     vol = 0.0_wp
+  allocate(rVortex(max_prt)); rVortex = 0.0_wp
+  allocate(id_part(n_prt));   id_part = 0
+  ! Allocate memory for output arrays (can be done only once, since the size is fixed) 
+  allocate(result_vel(max_prt*3));     result_vel = 0.0_wp
+  allocate(result_rotu(max_prt*3));    result_rotu = 0.0_wp
+  allocate(result_stretch(max_prt*3)); result_stretch = 0.0_wp
+  allocate(result_diff(max_prt*3));    result_diff = 0.0_wp  
+
+  !> Unpack the wake data into the arrays
+  do ip = 1, n_prt
+    id_part(ip)                = wake%part_p(ip)%p%id  
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
+    vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
+  end do 
+
+  if (.not.sim_param%use_fmm) then 
+    !> Call external function to update the wake (C-CUDA GPU kernel)
+    call cuda_direct_sum(n_prt, max_prt, id_part,                              & 
+                        cen, dir, mag, rVortex, vol,                           & 
+                        use_vs, use_divfilt, use_vd, two_nu_inf,               &
+                        result_vel, result_rotu, result_stretch, result_diff) 
+  else 
+    call apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
+                                      result_vel, result_rotu, result_stretch, result_diff)
+  endif 
+  
+  !> Update the wake data with the results from the GPU kernel
+  do ip = 1, n_prt 
+    id = wake%part_p(ip)%p%id
+    wake%part_p(ip)%p%vel_old = wake%part_p(ip)%p%vel
+    wake%part_p(ip)%p%stretch_old = wake%part_p(ip)%p%stretch
+    wake%part_p(ip)%p%stretch = 0.0_wp
+    wake%part_p(ip)%p%rotu = 0.0_wp
+
+    wake%part_p(ip)%p%vel(1) = result_vel((id-1)*3 + 1) ! X component
+    wake%part_p(ip)%p%vel(2) = result_vel((id-1)*3 + 2) ! Y component
+    wake%part_p(ip)%p%vel(3) = result_vel((id-1)*3 + 3) ! Z component
+
+    if(sim_param%use_vs) then 
+      wake%part_p(ip)%p%stretch(1) = result_stretch((id-1)*3 + 1) ! X component
+      wake%part_p(ip)%p%stretch(2) = result_stretch((id-1)*3 + 2) ! Y component
+      wake%part_p(ip)%p%stretch(3) = result_stretch((id-1)*3 + 3) ! Z component
+      wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated 
+    endif 
+      
+    if (sim_param%use_divfilt) then 
+      wake%part_p(ip)%p%rotu(1) = result_rotu((id-1)*3 + 1) ! X component
+      wake%part_p(ip)%p%rotu(2) = result_rotu((id-1)*3 + 2) ! Y component
+      wake%part_p(ip)%p%rotu(3) = result_rotu((id-1)*3 + 3) ! Z component
+    endif 
+      
+    if(sim_param%use_vd) then 
+      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + result_diff((id-1)*3 + 1)
+      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + result_diff((id-1)*3 + 2)
+      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + result_diff((id-1)*3 + 3)
+    endif 
+  end do 
+
+  !> update velocity considering the panels 
+!$omp parallel do private(pos_p, vel_p, ip) 
+  do ip = 1, wake%n_prt
+    pos_p = wake%part_p(ip)%p%cen
+    call wake_movement%get_vel_nopart(elems, wake, pos_p, hcas_vel, vel_p)
+    wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p   
+  enddo 
+!$omp end parallel do 
+
+end subroutine update_particles_gpu
+
 
 !----------------------------------------------------------------------
 
@@ -2406,6 +2551,45 @@ subroutine compute_vel_from_all(elems, wake, pos, vel)
 
 end subroutine compute_vel_from_all
 
+subroutine compute_vel_nopart(elems, wake, pos, vel)
+  type(t_pot_elem_p), intent(in)  :: elems(:)
+  type(t_wake), intent(in)        :: wake
+  real(wp), intent(in)            :: pos(3)
+  real(wp), intent(out)           :: vel(3)
+
+  integer                         :: ie
+  real(wp)                        :: v(3)
+
+  vel = 0.0_wp
+
+  !calculate the influence of the solid bodies
+  do ie=1,size(elems)
+    call elems(ie)%p%compute_vel(pos, v)
+    vel = vel + v
+  enddo
+
+  ! calculate the influence of the wake panels
+  do ie=1,size(wake%pan_p)
+    call wake%pan_p(ie)%p%compute_vel(pos, v)
+    vel = vel + v
+  enddo
+
+  ! calculate the influence of the wake rings
+  do ie=1,size(wake%rin_p)
+    call wake%rin_p(ie)%p%compute_vel(pos, v)
+    vel = vel + v
+  enddo
+
+  !calculate the influence of the end vortex
+  do ie=1,size(wake%end_vorts)
+    call wake%end_vorts(ie)%compute_vel(pos, v)
+    vel = vel + v
+  enddo
+  
+  vel = vel*one_4pi  
+
+end subroutine compute_vel_nopart
+
 !----------------------------------------------------------------------
 
 subroutine get_vel_free(this, elems, wake, pos, vel_hcas, vel)
@@ -2417,6 +2601,23 @@ subroutine get_vel_free(this, elems, wake, pos, vel_hcas, vel)
   real(wp), intent(out)                 :: vel(3)
 
   call compute_vel_from_all(elems, wake, pos, vel)
+
+  !vel = vel + sim_param%u_inf
+  vel = vel + variable_wind(pos, sim_param%time)
+
+  if (sim_param%HCAS) vel = vel + vel_hcas
+
+end subroutine get_vel_free
+
+subroutine get_vel_free_nopart(this, elems, wake, pos, vel_hcas, vel)
+  class(t_free_wake)                    :: this
+  type(t_pot_elem_p), intent(in)        :: elems(:)
+  type(t_wake), intent(in)              :: wake
+  real(wp), intent(in)                  :: pos(3)
+  real(wp), intent(in)                  :: vel_hcas(3)
+  real(wp), intent(out)                 :: vel(3)
+
+  call compute_vel_nopart(elems, wake, pos, vel)
 
   !vel = vel + sim_param%u_inf
   vel = vel + variable_wind(pos, sim_param%time)
@@ -2438,6 +2639,18 @@ subroutine get_vel_rigid(this, elems, wake, pos, vel_hcas, vel)
   vel = sim_param%rigid_wake_vel
 
 end subroutine get_vel_rigid
+
+subroutine get_vel_rigid_nopart(this, elems, wake, pos, vel_hcas, vel)
+  class(t_rigid_wake)                      :: this
+  type(t_pot_elem_p), intent(in)           :: elems(:)
+  type(t_wake), intent(in)                 :: wake
+  real(wp), intent(in)                     :: pos(3)
+  real(wp), intent(in)                     :: vel_hcas(3)
+  real(wp), intent(out)                    :: vel(3)
+
+  vel = sim_param%rigid_wake_vel
+
+end subroutine get_vel_rigid_nopart
 
 !----------------------------------------------------------------------
 

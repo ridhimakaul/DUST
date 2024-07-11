@@ -26,15 +26,6 @@ __device__ void cuda_compute_pot_surfpan(int n_ver, float *cen, float *nor, floa
 
     cuda_potential_calc_sou(n_ver, cen, nor, area, edge_len, pos, ver, verp, edge_vec, dou, &sou, i, j);
     
-    //if (i == 29 && j == 388)
-    //{
-    //    printf("ver: %f, %f, %f \n", ver[0], ver[1], ver[2]); 
-    //    printf("verp: %f, %f, %f \n", verp[0], verp[1], verp[2]); 
-    //    printf("pos: %f, %f, %f \n", pos[0], pos[1], pos[2]);
-    //    //printf("sou: %f, i: %d , j: %d \n", sou, i, j);
-    //    printf("doublet: %e \n", dou);  
-    //}
-    
     b[0] = sou; 
 
 }

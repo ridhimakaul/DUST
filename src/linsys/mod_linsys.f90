@@ -512,10 +512,6 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
     elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
     elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
-    !write(*,*) 'size(wake%end_vorts)', size(wake%end_vorts)
-    !write(*,*) 'result_vel', result_vel((ie-1)*3 + 1), result_vel((ie-1)*3 + 2), result_vel((ie-1)*3 + 3)
-    !write(*,*) 'ie', elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3) 
-    !write(*,*) 'vel', vel(1), vel(2), vel(3)
   end do
   
   !> 1.5) Deallocate the arrays
