@@ -13,6 +13,7 @@ __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, f
     float zQ = 0.0f;
     *dou = 0.0f; // Initialize the doublet strength 
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
+    float cross_a[3] = {0.0f, 0.0f, 0.0f};
     float radius = normf(3, dist); 
     
     //Control point(Q) : distance(normal proj) of the point<pos> from the panel<this>
@@ -27,7 +28,7 @@ __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, f
 
     if (radius > max_len*10.0f)  // Far field 
     {
-        *dou = zQ*area/powf(radius, 3); 
+        *dou = zQ*area/powf(radius, 3.0f); 
     } 
     else 
     {
@@ -79,14 +80,13 @@ __device__ void cuda_potential_calc_doublet(int n_ver, float* cen, float* nor, f
             float sinB = 0.0f;
             float cosB = 1.0f;
 
-            if (ap1nxam1n < const_eps)
+            if (ap1nxam1n < 1e-7f)
             {
                 sinB = 0.0f;
                 cosB = 1.0f;
             }
             else
             {
-                float cross_a[3] = {0.0f, 0.0f, 0.0f};
                 cross(am1, ap1, cross_a);
                 dot_product(ei, cross_a, &sinB);
                 dot_product(am1, ap1, &cosB);
@@ -137,10 +137,10 @@ __device__ void cuda_velocity_calc_doublet(int n_ver, float *cen, float *nor, fl
         dot_product(dist, tang_2, &yQ);
         dot_product(dist, nor,    &zQ);
 
-        float rati = 3.0f * area * zQ / powf(radius, 5);
+        float rati = 3.0f * area * zQ / powf(radius, 5.0f);
         float phix = rati * xQ;
         float phiy = rati * yQ; 
-        float pdou = area * (- powf(radius, 2) + 3.0f * powf(zQ ,2)) / powf(radius, 5); 
+        float pdou = area * (- powf(radius, 2.0f) + 3.0f * powf(zQ ,2.0f)) / powf(radius, 5.0f); 
 
         v_dou[0] = tang_1[0] * phix + tang_2[0] * phiy + nor[0] * pdou; 
         v_dou[1] = tang_1[1] * phix + tang_2[1] * phiy + nor[1] * pdou;

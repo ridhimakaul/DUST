@@ -363,8 +363,7 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   !do ie = 1, ntot
   !  write(*,*) linsys%b(ie) 
   !end do
-
-  !stop 
+  !stop
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
       linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
@@ -602,10 +601,11 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end do
   ! add static part
   linsys%A(1:nst, 1:nst) = linsys%A_static 
+
   !do ie = 1, ntot
   !  write(*,*) linsys%A(ie, :)
   !end do
-!!
+!
   !do ie = 1, ntot
   !  write(*,*) linsys%b(ie)  
   !end do
@@ -647,7 +647,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   !$omp end do
   !$omp end parallel
     
-    end subroutine assemble_linsys_GPU
+end subroutine assemble_linsys_GPU
 
 
 !> Solve the linear system. The system is solved using an LU decomposition.

@@ -14,6 +14,15 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
     float zQ = 0.0f;
     float souLog = 0.0f;
     float vi = 0.0f;
+    float R1 = 0.0f;
+    float R2 = 0.0f;
+    float numerator = 0.0f;
+    float denominator = 0.0f;
+    float dist_p_i1[3] = {0.0f, 0.0f, 0.0f};
+    float dist_p_indp1[3] = {0.0f, 0.0f, 0.0f};
+    float cross1[3] = {0.0f, 0.0f, 0.0f};
+    float diff[3] = {0.0f, 0.0f, 0.0f};
+    float edge_vec_i1[3] = {0.0f, 0.0f, 0.0f};
 
     float dist[3] = {pos[0] - cen[0], pos[1] - cen[1], pos[2] - cen[2]};
     float radius = normf(3, dist); 
@@ -27,11 +36,15 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
     // far field approximation 
     if (radius > max_len * 10.0f)
     {
-        *sou = area / powf(radius, 3);
+        *sou = area / radius;
     }
     else 
     {
+        float Qp[3] = {pos[0] - zQ * nor[0], pos[1] - zQ * nor[1], pos[2] - zQ * nor[2]};
+        dot_product(nor, dist, &zQ);
+
         for (int i1 = 0; i1 < n_ver; i1++){
+
             int indp1 = 0;
             if (n_ver == 3)
             {
@@ -42,41 +55,43 @@ __device__ void cuda_potential_calc_sou(int n_ver, float *cen, float *nor, float
                 indp1 = next_quad[i1];
             };
 
-            dot_product(nor, dist, &zQ);
-            float Qp[3] = {pos[0] - zQ * nor[0], pos[1] - zQ * nor[1], pos[2] - zQ * nor[2]};
+            dist_p_i1[0] = pos[0] - verp[i1 * 3]; 
+            dist_p_i1[1] = pos[1] - verp[i1 * 3 + 1]; 
+            dist_p_i1[2] = pos[2] - verp[i1 * 3 + 2]; 
 
-            //printf("verp = %f, %f, %f\n", verp[i1 * 3], verp[i1 * 3 + 1], verp[i1 * 3 + 2]);
-            float dist_p_i1[3] = {pos[0] - verp[i1 * 3], 
-                                 pos[1] - verp[i1 * 3 + 1], 
-                                 pos[2] - verp[i1 * 3 + 2]}; 
+            dist_p_indp1[0] = pos[0] - verp[indp1 * 3];
+            dist_p_indp1[1] = pos[1] - verp[indp1 * 3 + 1]; 
+            dist_p_indp1[2] = pos[2] - verp[indp1 * 3 + 2];
 
-            float dist_p_indp1[3] = {pos[0] - verp[indp1 * 3], 
-                                    pos[1] - verp[indp1 * 3 + 1], 
-                                    pos[2] - verp[indp1 * 3 + 2]};
-
-            float R1 = normf(3, dist_p_i1);
-            float R2 = normf(3, dist_p_indp1);
-            float denominator = R1 + R2 - edge_len[i1];
-        
+            R1 = normf(3, dist_p_i1);
+            R2 = normf(3, dist_p_indp1);
+            denominator = R1 + R2 - edge_len[i1];
+            
             if (denominator < 1e-6)
             {
-                float dist_p_i1[3] = {pos[0] - ver[i1 * 3],
-                                      pos[1] - ver[i1 * 3 + 1],
-                                      pos[2] - ver[i1 * 3 + 2]};
+                dist_p_i1[0] = pos[0] - ver[i1 * 3]; 
+                dist_p_i1[1] = pos[1] - ver[i1 * 3 + 1]; 
+                dist_p_i1[2] = pos[2] - ver[i1 * 3 + 2]; 
 
-                float dist_p_indp1[3] = {pos[0] - ver[indp1 * 3],
-                                         pos[1] - ver[indp1 * 3 + 1],
-                                         pos[2] - ver[indp1 * 3 + 2]};
-                float R1 = normf(3, dist_p_i1);
-                float R2 = normf(3, dist_p_indp1);
+                dist_p_indp1[0] = pos[0] - ver[indp1 * 3];
+                dist_p_indp1[1] = pos[1] - ver[indp1 * 3 + 1]; 
+                dist_p_indp1[2] = pos[2] - ver[indp1 * 3 + 2];
+
+                R1 = normf(3, dist_p_i1);
+                R2 = normf(3, dist_p_indp1);
                 denominator = R1 + R2 - edge_len[i1];
             }
-            float numerator = R1 + R2 + edge_len[i1];
-            souLog = logf(numerator / denominator);
+            numerator = R1 + R2 + edge_len[i1];
+            souLog = logf(numerator / denominator); 
 
-            float cross1[3] = {0.0f, 0.0f, 0.0f};
-            float diff[3] = {Qp[0] - verp[i1 * 3], Qp[1] - verp[i1 * 3 + 1], Qp[2] - verp[i1 * 3 + 2]};
-            float edge_vec_i1[3] = {edge_vec[i1 * 3], edge_vec[i1 * 3 + 1], edge_vec[i1 * 3 + 2]}; 
+            diff[0] = Qp[0] - verp[i1 * 3];
+            diff[1] = Qp[1] - verp[i1 * 3 + 1];
+            diff[2] = Qp[2] - verp[i1 * 3 + 2];
+
+            edge_vec_i1[0] = edge_vec[i1 * 3];
+            edge_vec_i1[1] = edge_vec[i1 * 3 + 1]; 
+            edge_vec_i1[2] = edge_vec[i1 * 3 + 2]; 
+
             cross(diff, edge_vec_i1, cross1); 
             dot_product(nor, cross1, &vi); 
             vi = -vi/edge_len[i1];

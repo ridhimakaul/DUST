@@ -229,7 +229,7 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
         indm1 = prev_qua(i1)
         indp1 = next_qua(i1)
       end if
-
+      
       R1 = norm2( pos - this%verp(:,i1) )
       R2 = norm2( pos - this%verp(:,indp1) )
 
@@ -725,7 +725,13 @@ subroutine compute_pot_surfpan(this, A, b, pos , i , j )
   A = -dou
 
   call potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
-
+  !if (i .eq. 30 .and. j .eq. 389) then
+  !  !write(*,*) 'source', sou, j   
+  !  write(*,*) 'dou', dou
+  !  write(*,*) 'this%verp', this%verp
+  !  write(*,*) 'this%ver', this%ver
+  !  write(*,*) 'pos', pos
+  !endif 
   b =  sou
 
 end subroutine compute_pot_surfpan 
