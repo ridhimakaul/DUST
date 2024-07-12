@@ -107,10 +107,16 @@ use mod_hdf5_io, only: &
 
 use mod_octree, only: &
   t_octree, sort_particles, calculate_multipole, apply_multipole, &
-  apply_multipole_panels, apply_multipole_optimized
+  apply_multipole_panels, apply_multipole_optimized, apply_multipole_gpu 
 
 use mod_wind, only: &
   variable_wind
+
+use mod_cudainterface, only: &
+  cuda_direct_sum 
+
+use iso_c_binding, only: &
+  c_int, c_float, c_double, c_bool
 !----------------------------------------------------------------------
 
 implicit none
@@ -1119,11 +1125,11 @@ subroutine update_wake(wake, geo, elems, octree)
   deallocate(points)
 
   !==> Particles: Update the position of the particles
-  !if (sim_param%use_gpu) then
-    !call update_particles_gpu(wake, geo, elems, octree)
-  !else
+  if (sim_param%use_gpu) then
+    call update_particles_gpu(wake, geo, elems, octree)
+  else
     call update_particles_cpu(wake, geo, elems, octree)
-  !endif 
+  endif 
   
 
   !==> Panels:  Increase the length of the wake, if it is necessary
@@ -1337,12 +1343,11 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   integer(c_int), allocatable         :: id_part(:) 
 
   real(c_float)                       :: two_nu_inf
-  real(wp)                            :: hcas_vel(3)
+  real(wp)                            :: hcas_vel(3), pos_p(3), vel_p(3)
   logical(c_bool)                     :: use_vs, use_divfilt, use_vd
   character(len=*), parameter         :: this_sub_name='update_particles_GPU' 
   
   n_prt = wake%n_prt
-  nelems = size(elems) 
   max_prt = wake%nmax_prt  
   use_vs = sim_param%use_vs
   use_divfilt = sim_param%use_divfilt
@@ -1382,8 +1387,8 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
                         use_vs, use_divfilt, use_vd, two_nu_inf,               &
                         result_vel, result_rotu, result_stretch, result_diff) 
   else 
-    call apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
-                                      result_vel, result_rotu, result_stretch, result_diff)
+    call apply_multipole_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
+                              result_vel, result_rotu, result_stretch, result_diff)
   endif 
   
   !> Update the wake data with the results from the GPU kernel
@@ -1424,7 +1429,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     pos_p = wake%part_p(ip)%p%cen
     call wake_movement%get_vel_nopart(elems, wake, pos_p, hcas_vel, vel_p)
     wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p   
-  enddo 
+  enddo  
 !$omp end parallel do 
 
 end subroutine update_particles_gpu
@@ -2624,7 +2629,7 @@ subroutine get_vel_free_nopart(this, elems, wake, pos, vel_hcas, vel)
 
   if (sim_param%HCAS) vel = vel + vel_hcas
 
-end subroutine get_vel_free
+end subroutine get_vel_free_nopart
 
 !----------------------------------------------------------------------
 

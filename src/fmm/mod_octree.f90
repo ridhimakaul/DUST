@@ -74,13 +74,19 @@ use mod_multipole, only: &
 
 use mod_wind, only: &
   variable_wind
+
+use iso_c_binding, only: &
+  c_int, c_bool, c_float, c_double
+
+use mod_cudainterface, only: &
+  cuda_apply_multipole
 !----------------------------------------------------------------------
 
 implicit none
 
 public :: initialize_octree, destroy_octree, sort_particles, t_octree, &
           calculate_multipole, apply_multipole, apply_multipole_panels, & 
-          apply_multipole_optimized 
+          apply_multipole_optimized, apply_multipole_gpu 
 private
 
 !> Pointer to a cell
@@ -1682,6 +1688,240 @@ subroutine apply_multipole_optimized(part, octree, elem, wpan, wrin, wvort)
   endif
 
 end subroutine apply_multipole_optimized
+
+subroutine unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_idx_unsorted, &
+                            part_idx_start, part_intlist_idx, part_intlist_npart)
+
+  type(t_octree), intent(inout), target     :: octree
+  integer,               intent(in)         :: n_prt
+  integer,               intent(out)        :: n_interaction         
+  real(c_float),   allocatable, intent(out) :: octree_leaf_cen(:) 
+  integer(c_int),  allocatable, intent(out) :: part_idx_unsorted(:), part_idx_start(:)
+  integer(c_int),  allocatable, intent(out) :: part_intlist_idx(:), part_intlist_npart(:)
+
+  integer :: lv, idx_start, ip, ipp, idx_p, idx_q, npart_interact, i, j, k, iln
+  integer :: ntot_interaction 
+  character(len=*), parameter :: this_sub_name = 'unpack_sorted_particles'
+  
+
+  ! get the particles id of each cell
+  ! to save memory we create three arrays:
+  ! 1) octree_cell_particles_id: constains the id of the particles in the cell 
+  !       form by a series of arrays (tmp) each of them has the length of npart in the cell.
+  !       in the end we move all the particles id in a single array (move_alloc) 
+  ! 2) octree_cell_npart: contains the number of particles in the cell; has length ncells_tot 
+  ! 3) octree_cell_start: contains the starting index (in vector octree_cell_particles_id) 
+  !    of first particle in the cell; has length ncells_tot  
+  
+  idx_start = 1
+  idx_p = 1 
+  npart_interact = 0 
+  n_interaction = 0
+  allocate(part_idx_unsorted(n_prt)); part_idx_unsorted = 0 
+  allocate(part_idx_start(n_prt));    part_idx_start = 0 
+  allocate(part_intlist_npart(n_prt)); part_intlist_npart = 0 
+  allocate(octree_leaf_cen(n_prt*3)); octree_leaf_cen = 0.0_wp 
+
+  do lv = 1, octree%nleaves
+
+    do ip = 1, octree%leaves(lv)%p%npart
+      if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
+
+      part_idx_unsorted(idx_p) = octree%leaves(lv)%p%cell_parts(ip)%p%id 
+      part_idx_start(idx_p) = idx_start
+      octree_leaf_cen((idx_p-1)*3 + 1) = octree%leaves(lv)%p%cen(1)
+      octree_leaf_cen((idx_p-1)*3 + 2) = octree%leaves(lv)%p%cen(2)
+      octree_leaf_cen((idx_p-1)*3 + 3) = octree%leaves(lv)%p%cen(3) 
+
+      !> then interact with all the neighbouring cell particles
+      do k=-1,1; do j=-1,1; do i=-1,1
+        if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
+          if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
+            do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart 
+              npart_interact = npart_interact + 1
+            enddo
+          endif
+        endif
+      enddo; enddo; enddo
+
+      !interact with the leaf neighbours
+      do iln = 1,size(octree%leaves(lv)%p%leaf_neigh)
+        do ipp = 1,octree%leaves(lv)%p%leaf_neigh(iln)%p%npart
+          npart_interact = npart_interact + 1
+        enddo
+      enddo
+
+      !finally interact with the particles inside the cell
+      do ipp = 1, octree%leaves(lv)%p%npart
+        if (ipp .ne. ip) then
+          npart_interact = npart_interact + 1
+        endif
+      enddo
+      part_intlist_npart(idx_p) = npart_interact 
+      idx_p = idx_p + 1 !> idx_p is the index of the particle in the unsorted array  
+      n_interaction = idx_start + npart_interact 
+      idx_start = n_interaction 
+      npart_interact = 0 !> reset the number of particles to interact with 
+    endif
+    enddo
+  enddo
+
+  allocate(part_intlist_idx(n_interaction-1)); part_intlist_idx = 0
+  idx_q = 1
+  !> repeat cycle to fill the part_intlist_idx
+  do lv = 1, octree%nleaves
+    do ip = 1, octree%leaves(lv)%p%npart
+      if(.not. octree%leaves(lv)%p%cell_parts(ip)%p%free) then
+
+      ! then interact with all the neighbouring cell particles
+      do k=-1,1; do j=-1,1; do i=-1,1
+        if(associated(octree%leaves(lv)%p%neighbours(i,j,k)%p)) then
+          if(octree%leaves(lv)%p%neighbours(i,j,k)%p%active) then
+            do ipp = 1, octree%leaves(lv)%p%neighbours(i,j,k)%p%npart 
+              part_intlist_idx(idx_q) = octree%leaves(lv)%p%neighbours(i,j,k)%p%cell_parts(ipp)%p%id
+              idx_q = idx_q + 1   
+            enddo
+          endif
+        endif
+      enddo; enddo; enddo
+
+      !> interact with the leaf neighbours
+      do iln = 1,size(octree%leaves(lv)%p%leaf_neigh)
+        do ipp = 1,octree%leaves(lv)%p%leaf_neigh(iln)%p%npart
+          part_intlist_idx(idx_q) = octree%leaves(lv)%p%leaf_neigh(iln)%p%cell_parts(ipp)%p%id
+          idx_q = idx_q + 1
+        enddo
+      enddo
+
+      !finally interact with the particles inside the cell
+      do ipp = 1, octree%leaves(lv)%p%npart
+        if (ipp .ne. ip) then
+          part_intlist_idx(idx_q) = octree%leaves(lv)%p%cell_parts(ipp)%p%id
+          idx_q = idx_q + 1 
+        endif
+      enddo 
+    endif
+    enddo
+  enddo
+
+
+end subroutine unpack_particles
+
+
+!----------------------------------------------------------------------
+subroutine unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree) 
+  type(t_octree), intent(in) :: octree
+  integer,               intent(in) :: n_prt
+  real(c_float), allocatable, intent(out) :: p_mp_b(:)
+  real(c_float), allocatable, intent(out) :: p_mp_c(:)
+  integer(c_int),  allocatable, intent(out) :: p_pexp_pwr(:)
+  integer(c_int),               intent(out) :: size_exp_octree
+
+  integer :: m, j, lv, ip
+  ! Size of the local multipole expansion
+  size_exp_octree = size(octree%leaves(1)%p%mp%b,2)
+
+  
+  !> Allocate multiple expasion arrays
+  allocate(p_mp_b(3*size_exp_octree*n_prt)); p_mp_b = 0.0_wp
+  allocate(p_mp_c(9*size_exp_octree*n_prt)); p_mp_c = 0.0_wp
+  allocate(p_pexp_pwr(3*size_exp_octree)); p_pexp_pwr = 0.0_wp
+  
+  !> Unpack the multipole expansion arrays for all leaves TODO: move this to a subroutine
+  do m = 1, size_exp_octree
+    p_pexp_pwr((m - 1)*3 + 1) = real(octree%pexp%pwr(1,m), kind=4)
+    p_pexp_pwr((m - 1)*3 + 2) = real(octree%pexp%pwr(2,m), kind=4)
+    p_pexp_pwr((m - 1)*3 + 3) = real(octree%pexp%pwr(3,m), kind=4) 
+  enddo
+
+  j = 1
+  do lv = 1, octree%nleaves
+    do ip = 1, octree%leaves(lv)%p%npart
+      do m = 1, size_exp_octree
+        !> b 
+        p_mp_b((j - 1)*3 + 1) = real(octree%leaves(lv)%p%mp%b(1,m), kind=4)  
+        p_mp_b((j - 1)*3 + 2) = real(octree%leaves(lv)%p%mp%b(2,m), kind=4)  
+        p_mp_b((j - 1)*3 + 3) = real(octree%leaves(lv)%p%mp%b(3,m), kind=4)  
+        !> c (if use stretch)
+        if (sim_param%use_vs) then
+          p_mp_c((j - 1)*9 + 1) = real(octree%leaves(lv)%p%mp%c(1,1,m), kind=4)  
+          p_mp_c((j - 1)*9 + 2) = real(octree%leaves(lv)%p%mp%c(1,2,m), kind=4)  
+          p_mp_c((j - 1)*9 + 3) = real(octree%leaves(lv)%p%mp%c(1,3,m), kind=4)  
+          p_mp_c((j - 1)*9 + 4) = real(octree%leaves(lv)%p%mp%c(2,1,m), kind=4)  
+          p_mp_c((j - 1)*9 + 5) = real(octree%leaves(lv)%p%mp%c(2,2,m), kind=4)  
+          p_mp_c((j - 1)*9 + 6) = real(octree%leaves(lv)%p%mp%c(2,3,m), kind=4)  
+          p_mp_c((j - 1)*9 + 7) = real(octree%leaves(lv)%p%mp%c(3,1,m), kind=4)  
+          p_mp_c((j - 1)*9 + 8) = real(octree%leaves(lv)%p%mp%c(3,2,m), kind=4)  
+          p_mp_c((j - 1)*9 + 9) = real(octree%leaves(lv)%p%mp%c(3,3,m), kind=4)       
+        endif 
+        j = j + 1 
+      enddo
+    enddo 
+  enddo
+
+end subroutine unpack_multipole
+
+
+subroutine apply_multipole_gpu(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
+                              result_vel, result_rotu, result_stretch, result_diff)
+  type(t_octree),                  intent(inout):: octree
+  integer(c_int),                  intent(in)   :: n_prt, max_prt
+  real(c_float),                   intent(in)   :: cen(:), dir(:)
+  real(c_float),                   intent(in)   :: rVortex(:), mag(:), vol(:)
+  real(c_float),                   intent(out)  :: result_vel(:)
+  real(c_float),                   intent(out)  :: result_rotu(:)
+  real(c_float),                   intent(out)  :: result_stretch(:)
+  real(c_float),                   intent(out)  :: result_diff(:) 
+
+  integer(c_int),   target,        allocatable :: part_idx_unsorted(:), part_idx_start(:)
+  integer(c_int),   target,        allocatable :: part_intlist_npart(:), part_intlist_idx(:) 
+  real(c_float),    target,        allocatable :: octree_leaf_cen(:) 
+  real(c_float),    target,        allocatable :: p_mp_b(:), p_mp_c(:)
+  integer(c_int),   target,        allocatable :: p_pexp_pwr(:) 
+  integer(c_int),    target                    :: size_exp_octree, n_interaction
+
+  integer                :: ip, iq, n_prt_p, m
+  real(t_realtime)       :: tsta , tend, t_unpack
+  logical(c_bool)        :: use_vs, use_divfilt, use_vd
+  real(c_float)          :: two_nu_inf 
+
+  use_vs = sim_param%use_vs
+  use_divfilt = sim_param%use_divfilt
+  use_vd = sim_param%use_vd 
+  two_nu_inf = 2.0_wp*sim_param%nu_inf
+  !> profile 
+  t_unpack = dust_time()
+  call unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_idx_unsorted, &
+                        part_idx_start, part_intlist_idx, part_intlist_npart) 
+  t_unpack = dust_time() - t_unpack
+  write(*,*) 'Unpacked particles in: ' , t_unpack,' s.'
+
+  !> profile
+  t_unpack = dust_time()
+  call unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree) 
+  t_unpack = dust_time() - t_unpack
+  write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.' 
+  
+  !> profile
+  tsta = dust_time()
+
+  call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
+                          part_idx_start, part_intlist_npart, part_intlist_idx,                 &
+                          octree_leaf_cen,                                                      &
+                          p_mp_b, p_mp_c, p_pexp_pwr,                                           &
+                          cen, dir, rVortex, mag, vol,                                          &
+                          use_vs, use_divfilt, use_vd, two_nu_inf,                              & 
+                          result_vel, result_rotu, result_stretch, result_diff)       
+  tend = dust_time()
+  write(*,*) 'Calculated P2P interactions in: ' , tend - tsta,' s.'  
+
+  !> cleanup 
+  deallocate(part_idx_unsorted, part_idx_start, part_intlist_npart, part_intlist_idx)
+  deallocate(octree_leaf_cen, p_mp_b, p_mp_c, p_pexp_pwr) 
+
+
+endsubroutine apply_multipole_GPU 
+
 
 !> Apply multipole to the panels
 subroutine apply_multipole_panels(octree, elem)
