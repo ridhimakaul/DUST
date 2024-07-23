@@ -1073,7 +1073,6 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
     
     sim_param%u_inf_time  = sim_param%u_inf_mat(:,1)
     sim_param%u_inf_comps = transpose(sim_param%u_inf_mat(:,2:4))
-
   elseif (sim_param%non_uniform_u_inf) then
     if ( countoption(prms,'u_inf_file') .eq. 0 ) then
       call error(this_mod_name, this_sub_name, 'Non-uniform u_inf file .dat not defined')

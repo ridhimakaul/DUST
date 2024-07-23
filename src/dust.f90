@@ -149,7 +149,7 @@ use mod_octree, only: &
   apply_multipole_panels
 
 use mod_math, only: & 
-  cross, dot, vec2mat, invmat_banded
+  cross, dot, vec2mat, invmat_banded, linear_interp
 
 #if USE_PRECICE
   use mod_precice, only: &
@@ -559,6 +559,13 @@ it = 1
 #endif
 
     sim_param%time_old = sim_param%time
+    ! vel
+    if (sim_param%time_varying_u_inf) then
+      do i = 1, 3
+        call linear_interp(sim_param%u_inf_comps(i,:), sim_param%u_inf_time, &
+                            time , sim_param%u_inf(i)) 
+      end do
+    endif 
 
     if(sim_param%debug_level .ge. 1) then
       write(message,'(A,I5,A,I5,A,F9.4)') nl//'--> Step ',it,' of ', &
@@ -696,7 +703,6 @@ it = 1
     else
       call assemble_linsys(linsys, geo, elems, elems_expl, wake)
     endif 
-    !call assemble_pressure_sys(linsys, geo, elems, wake)
     t1 = dust_time()
     
     if(sim_param%debug_level .ge. 1) then

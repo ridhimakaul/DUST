@@ -538,7 +538,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
   end do 
   
   !> Deallocate the arrays
-  deallocate(cen, dir, mag, rVortex, box_pos, result_vel) 
+  deallocate(id_part, cen, dir, mag, rVortex, box_pos, result_vel) 
 
 end subroutine compute_fields_GPU 
 
