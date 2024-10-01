@@ -416,6 +416,12 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         ', defined in file: '//trim(geo_file)//'. ElType must be:'// &
         ' p,v,l,a.')
   end if
+  
+  if ( trim(mesh_file_type) .eq. 'cgns' .and. trim(ElType) .ne. 'p' ) then
+    call error(this_sub_name, this_mod_name, &
+        'Element type for a cgns file can only be panel. ElType = ''p'' ' )
+  end if
+
   !> Hinges ---------------------------------------------------------------
   n_hinges = getint(geo_prs, 'n_hinges')
 
@@ -1852,11 +1858,6 @@ subroutine build_te_general ( ee , rr , ElType , &
   !> 'closed-te' connectivity
   integer, allocatable            :: neigh_m(:,:)
   character(len=*), parameter     :: this_sub_name = 'build_te_general'
-
-  if ( ElType .ne. 'p' ) then
-    call error(this_sub_name, this_mod_name, &
-        'element type for a cgns file can only be panel. ElType = ''p'' ' )
-  end if
 
 
   call merge_nodes_general ( rr , ee , tol_sewing , rr_m , ee_m , i_m  )
