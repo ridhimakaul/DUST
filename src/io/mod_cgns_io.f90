@@ -123,6 +123,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
  integer(cgsize_t), allocatable :: elemcg(:,:)
 
  integer(cgsize_t), allocatable :: estart(:) , eend(:)
+ integer, allocatable :: etype(:)
 ! integer, allocatable :: ee_cgns(:)
 
  integer :: i1 , i, ielem_section, iNode
@@ -241,6 +242,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
 ! find the total number of elements and section names
     allocate(estart(nsec)) ; estart = 0
     allocate(eend(nsec))   ; eend   = 0
+    allocate(etype(nsec))  ; etype = 0
     allocate(sectionNames(nsec));
     allocate(selectedSection(nsec)); selectedSection = .false.
     do isec = 1 , nsec
@@ -252,6 +254,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
 
       eend(isec)   = nend
       estart(isec) = nstart
+      etype(isec) = ieltype
 
       call StripSpaces(sectionname)
       sectionNames(isec) = sectionname
@@ -260,14 +263,12 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
                            '   Number of elements: ', nelem, &
                            '   Name: ', trim(sectionname)//nl
       call printout(trim(msg))
-      ! TODO: why is no longer working with CGNS 3.3?
-      ! write(*,'(A,A)')  ' Element type: ', trim(ElementTypeName(ieltype))
-      ! write(*,'(A,I9)') ' First parent data: ', parent_flag
 
     end do
 
 
     ! Get number of elements considering the selection of sections
+    ! some checks for cell elements (ignoring point and lines)
     if (nSectionsUsed > 0) then
       nelem_zone = 0
       write(msg,'(A,I3)') ' Number of sections to be loaded: ', nSectionsUsed
@@ -279,6 +280,13 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
 
         sectionFound = IsInList(sectionNamesUsed(isec), sectionNames, posSection)
         if (sectionFound) then
+
+          if (etype(isec) .lt. TRI_3) then
+            call printout('ERROR selected section with &
+            &name '//trim(sectionNamesUsed(isec))//' does not contain cells')
+            call dust_abort()
+          endif
+            
           selectedSection(posSection) = .true.
           nelem_zone = nelem_zone + eend(posSection) - estart(posSection) + 1
         else
@@ -291,8 +299,21 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
     else
       call printout('All found CGNS sections will be loaded')
       ! All sections will be selected
-      selectedSection = .true.
-      nelem_zone = nend
+      nelem_zone = 0
+      do isec = 1, nsec
+        if (etype(isec) .ge. TRI_3) then
+          selectedSection(isec) = .true.
+          nelem_zone = nelem_zone + eend(isec) - estart(isec) + 1
+        else
+          call printout('Section with &
+            &name '//trim(sectionNames(isec))//' skipped')
+        endif
+      end do
+      if (nelem_zone .eq. 0) then
+        call printout('ERROR during CGNS section loading: no suitable cell &
+         &elements found in any section')
+            call dust_abort()
+      endif
     endif
 
     write(msg,'(A,I0,A)') 'Total number of loaded elements: ', nelem_zone,nl
@@ -330,8 +351,10 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
           eltype = 'mixed'
           nnod = 9
         case default
+          ! only TRI and QUAD are supported
+          ! node and BAR should have been already excluded
           write(msg,*) ' error: unsupported CGNS element type: ', ieltype, &
-                     'NONE' ! trim(ElementTypeName(ieltype)) TODO: not working in CGNS 3.3
+                     ' ', trim(ElementTypeName(ieltype))
           call printout(trim(msg))
           call dust_abort()
         end select
@@ -378,7 +401,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
               nnod = 4
             case(TETRA_4)
               nnod = 4
-            case(PYRA_5)
+            case(PYRA_5) ! TODO are these useful?
               nnod = 5
             case(PENTA_6)
               nnod = 6
@@ -386,7 +409,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
               nnod = 8
             case default
               write(msg,*) ' error: unsupported element type: ', elemcg(I,1), &
-                         'NONE' ! trim(ElementTypeName(elemcg(I,1))) TODO: not working in CGNS 3.3
+                         ' ', trim(ElementTypeName(elemcg(I,1)))
               call printout(trim(msg))
               call dust_abort()
             end select
@@ -477,6 +500,8 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
   allocate(rr_virtual(size(rr,1), size(rr, 2))); rr_virtual = 0.0_wp
   rr_virtual = rr
   ee_virtual = ee 
+  
+  deallocate(estart, eend, etype)
 
 end subroutine read_mesh_cgns
 
