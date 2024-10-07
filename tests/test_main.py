@@ -3,7 +3,8 @@ import os
 
 class leapfrog():
     def __init__(self):
-        leap = Launcher()
+        self.name = "dust_test.in"
+        leap = Launcher("leapfrog/"+self.name)
     
         leap.u_inf = [0.0, 0.0, 0.0]
         leap.u_ref = 10
@@ -56,9 +57,9 @@ class leapfrog():
                 leap.gpu = "F"
 
             leap.GenerateDUST()
-            leap.SaveToFile('./leapfrog/dust_test.in')
+            leap.SaveToFile('./leapfrog/'+self.name)
 
-            LaunchDUST('../build/bin/dust_test','leapfrog/dust_test.in')
+            LaunchDUST('../build/bin/dust_test','leapfrog/'+self.name)
 
     def tol(self):
 

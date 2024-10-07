@@ -5,7 +5,9 @@ import os
 class Launcher():
     
     # init constructor
-    def __init__(self):
+    def __init__(self, name):
+        self.name = name
+        self.create_empty_file()
 
         # Time parameters
         self.tstart = 0.0  # Starting time
@@ -174,7 +176,15 @@ class Launcher():
         self.gust_gradient = None  # Gust gradient (to be defined)
         self.gust_start_time = 0.0  # Gust starting time
 
-
+    def create_empty_file(self):
+        # Create an empty file with the specified name
+        try:
+            with open(self.name, 'w') as file:
+                pass  # Just create the file, do nothing
+            print(f"Created an empty file: {self.name}")
+        except Exception as e:
+            print(f"Error creating file {self.name}: {e}")
+            
     def GenerateDUST(self):
         self.content = f'''
 ! ----- Time and timestep options -----        
