@@ -1,0 +1,149 @@
+
+! ----- Time and timestep options -----        
+tstart = 0.0  ! Starting time
+tend = 0.011  ! Ending time
+dt = 0.001  ! Time step
+dt_out = 0.001  ! Output time interval
+dt_debug_out = 0.0  ! Debug output time interval
+ndt_update_wake = 1  ! Number of dt between two wake updates
+
+! ----- Reformulated formulation options -----
+reformulated = T  ! Employ rVPM by Alvarez
+f = 0.0  ! rVPM coefficient f
+g = 0.2  ! rVPM coefficient g
+
+! ----- Treatment of the initial wake -----
+suppress_wake = F  ! Suppress the initial wake
+suppress_wake_nsteps = 100  ! Suppress initial wake after n timesteps
+
+! ----- Integration options -----
+integrator = euler  ! Integrator solver: Euler or low-storage RK
+
+! ----- Input options -----
+geometry_file = geo_input.h5  ! Main geometry definition file
+reference_file = References.in  ! Reference frames file
+
+! ----- Output options -----
+basename = ./tests/leapfrog/output/ring_gpu  ! Output basename
+basename_debug = ./  ! Output basename for debug
+output_start = T  ! Output values at starting iteration
+output_detailed_geo = F  ! Output detailed geometry in results file
+debug_level = 1  ! Level of debug verbosity/output
+
+! ----- Restart options -----
+restart_from_file = F  ! Restarting from file?
+reset_time = F  ! Reset the time from previous execution?
+
+! ----- Reference conditions parameters -----
+altitude = 0.0  ! Altitude in meters
+units = SI  ! Units of the input data
+u_inf = (/0.0 , 0.0 , 0.0/)
+u_ref = 10  ! Reference velocity
+P_inf = 101325  ! Free stream pressure
+rho_inf = 1.225  ! Free stream density
+a_inf = 340.0  ! Speed of sound
+mu_inf = 0.000413  ! Dynamic viscosity
+
+! ----- GPU options -----
+gpu = T  ! Employ GPU
+
+! ----- Wake options -----
+n_wake_panels = 1  ! Number of wake panels
+n_wake_particles = 100000  ! Number of wake particles
+particles_box_min = (/-2.0 , -2.0 , -1.0/) ! Min coordinates of the particles bounding box
+particles_box_max = (/2.0 , 2.0 , 11.0/)  ! Max coordinates of the particles bounding box
+mag_threshold = 1e-09  ! Minimum particle magnitude allowed
+implicit_panel_scale = 0.3  ! Scaling of the first implicit wake panel
+implicit_panel_min_vel = 1e-08  ! Minimum velocity at the trailing edge
+rigid_wake = F  ! Rigid wake?
+join_te = F  ! Join trailing edge
+join_te_factor = 1.0  ! Factor for joining trailing edges
+refine_wake = F  ! Refined wake with subparticles
+k_refine = 1  ! Refine factor for wake subdivision with subparticles
+tol_refine = 0.2  ! Tolerance for wake refinement
+interpolate_wake = F  ! Interpolate wake subparticles
+autoscale_te = F  ! Autoscale the first trailing edge panel
+
+! ----- Regularization -----
+particles_file = tests/leapfrog/leapfrog.dat  ! File with particles initial condition
+far_field_ratio_doublet = 10.0  ! Multiplier for far field threshold computation on doublet
+far_field_ratio_source = 10.0  ! Multiplier for far field threshold computation on sources
+doublet_threshold = 1e-06  ! Threshold for considering the point in plane in doublets
+rankine_rad = 0.0735  ! Radius of Rankine correction for vortex induction near core
+octree_vortex_rad = 0.1  ! Vortex particle core size for octree initialization
+vortex_rad = 0.0735  ! Radius of vortex core for particles
+k_vortex_rad = 1.0  ! Radius coefficient of vortex core for particles (default is ON)
+k_vol = 1.0  ! Radius coefficient of volume for particles
+cutoff_rad = 0.001  ! Radius of complete cutoff for vortex induction near core
+
+! ----- Lifting line elements -----
+ll_solver = GammaMethod  ! Solver for the LL elements
+ll_reynolds_corrections = F  ! Use Reynolds corrections for the .c81 tables?
+ll_reynolds_corrections_nfact = 0.2  ! Exponent in (Re/Re_T)^n correction
+ll_max_iter = 100  ! Maximum number of iterations in LL algorithm
+ll_tol = 1e-06  ! Tolerance for the relative error in fixed point iteration for LL
+ll_damp = 25.0  ! Damping parameter in fixed point iteration for LL to avoid oscillations
+ll_stall_regularisation = T  ! Avoid "unphysical" separations in inner sections of LL?
+ll_stall_regularisation_nelems = 1  ! Number of "unphysical" separations to be removed
+ll_stall_regularisation_niters = 1  ! Number of timesteps between two regularisations
+ll_stall_regularisation_alpha_stall = 15.0  ! Stall angle used as threshold for regularisation [deg]
+ll_artificial_viscosity = 0.0  ! Constant artificial viscosity for regularisation
+ll_artificial_viscosity_adaptive = F  ! Adaptive artificial viscosity algorithm
+ll_artificial_viscosity_adaptive_alpha = 15.0  ! Adaptive Artificial Viscosity algorithm, reference AOA [deg]
+ll_artificial_viscosity_adaptive_dalpha = 3.0  ! Adaptive Artificial Viscosity algorithm, reference AOA [deg]
+ll_loads_avl = F  ! Use AVL expression for inviscid load computation
+
+! ----- VL correction parameters -----
+vl_relax = 0.3  ! Relaxation factor for rhs update
+vl_maxiter = 100  ! Maximum number of iterations in VL algorithm
+vl_tol = 0.01  ! Tolerance for the absolute error on lift coefficient in fixed point iteration for VL
+vl_start_step = 0  ! Step in which the VL correction starts
+vl_dynstall = F  ! Dynamic stall on corrected VL
+aitken_relaxation = T  ! Employ Aitken acceleration method during fixed point iteration
+vl_average = F  ! Average panel intensity between the last iterations
+vl_average_iter = 10  ! Number of iterations to average
+
+! ----- Kutta correction parameters -----
+kutta_correction = F  ! Employ Kutta condition
+kutta_beta = 0.01  ! Perturbation factor for Kutta condition
+kutta_tol = 0.0001  ! Tolerance for Kutta condition
+kutta_maxiter = 100  ! Maximum number of iterations for Kutta condition
+kutta_start_step = 1  ! Step in which the Kutta condition starts
+kutta_update_jacobian = 1  ! Step frequency where the Jacobian is updated
+
+! ----- Octree and multipole data -----
+fmm = T  ! Employ fast multipole method?
+fmm_panels = F  ! Employ fast multipole method also for panels?
+box_length = 4  ! Length of the octree box
+n_box = (/1 , 1 , 3/) ! Number of boxes in each direction
+octree_origin = (/-2.0, -2.0, -1.0/) 
+n_octree_levels = 6  ! Number of octree levels
+min_octree_part = 5  ! Minimum number of octree particles
+multipole_degree = 2  ! Multipole expansion degree
+dyn_layers = False  ! Use dynamic layers?
+
+! ----- Models options -----
+vortstretch = T  ! Employ vortex stretching
+vortstretch_from_elems = F  ! Employ vortex stretching from geometry elements
+divergence_filtering = T  ! Employ divergence filtering
+alpha_divfilt = 0.3  ! Pedrizzetti relaxation coefficient
+diffusion = T  ! Employ vorticity diffusion
+turbulent_viscosity = F  ! Employ turbulent viscosity
+penetration_avoidance = F  ! Employ penetration avoidance
+penetration_avoidance_check_radius = 5.0  ! Check radius for penetration avoidance
+penetration_avoidance_element_radius = 1.5  ! Element impact radius for penetration avoidance
+viscosity_effects = F  ! Simulate viscosity effects
+particles_redistribution = F  ! Employ particles redistribution
+particles_redistribution_ratio = 3.0  ! How many times a particle need to be smaller than the average of the cell to be eliminated
+
+! ----- HCAS -----
+HCAS = F  ! Hover Convergence Augmentation System
+
+! ----- Variable wind -----
+time_varying_u_inf = F  ! Use time-varying free stream velocity
+non_uniform_u_inf = F  ! Use non-uniform free stream velocity
+gust = F  ! Gust perturbation
+gust_type = AMC  ! Gust model
+gust_perturbation_direction = (/0.0 , 0.0 , 1.0/) 
+gust_start_time = 0.0
+        
