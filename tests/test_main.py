@@ -4,7 +4,7 @@ import os
 class leapfrog():
     def __init__(self):
         self.name = "dust_test.in"
-        leap = Launcher("leapfrog/"+self.name)
+        leap = Launcher("test/leapfrog/"+self.name)
     
         leap.u_inf = [0.0, 0.0, 0.0]
         leap.u_ref = 10
@@ -19,7 +19,7 @@ class leapfrog():
         leap.integrator = "euler"
         leap.gpu = "F" 
 
-        leap.particles_file = "leapfrog/leapfrog.dat"
+        leap.particles_file = "test/leapfrog/leapfrog.dat"
 
         leap.vortex_rad   = 0.0735    
         leap.rankine_rad  = 0.0735
@@ -49,7 +49,7 @@ class leapfrog():
 
         for idx, name in enumerate(self.run_type):
 
-            leap.basename = "./leapfrog/output/ring_"+ name
+            leap.basename = "./test/leapfrog/output/ring_"+ name
 
             if name == "gpu":
                 leap.gpu = "T"
@@ -57,13 +57,13 @@ class leapfrog():
                 leap.gpu = "F"
 
             leap.GenerateDUST()
-            leap.SaveToFile('./leapfrog/'+self.name)
+            leap.SaveToFile('./test/leapfrog/'+self.name)
 
-            LaunchDUST('../build/bin/dust_test','leapfrog/'+self.name)
+            LaunchDUST('../build/bin/dust_test','test/leapfrog/'+self.name)
 
     def tol(self):
 
-        folder = './leapfrog/output/' 
+        folder = './test/leapfrog/output/' 
         suffix = '.h5'
         res = '_res_0011' 
         name_cpu = 'ring_cpu'
