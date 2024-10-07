@@ -71,7 +71,15 @@ build_dust_alone:       # This job runs in the build stage, which runs first.
     paths:
       - build/bin/ 
     untracked: true
-    
+
+test_particle: 
+  stage: test
+  script: 
+    - python tests/test_main.py -t $TOL
+  needs:
+    - "build_dust_alone"
+
+
 test_mirror_static_components: 
   stage: test
   script: 

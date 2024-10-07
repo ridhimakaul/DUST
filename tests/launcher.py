@@ -1,5 +1,6 @@
 import numpy as np
 import h5py
+import os
 
 class Launcher():
     
@@ -10,7 +11,7 @@ class Launcher():
         self.tstart = 0.0  # Starting time
         self.tend = 0.0    # Ending time
         self.dt = 0.0     # Time step
-        self.timesteps = 0  # Number of timesteps
+        self.timesteps = None  # Number of timesteps
         self.dt_out = self.dt  # Output time interval
         self.dt_debug_out = self.dt  # Debug output time interval
         self.ndt_update_wake = 1  # n. dt between two wake updates
@@ -295,8 +296,8 @@ kutta_update_jacobian = {self.kutta_update_jacobian}  ! Step frequency where the
 fmm = {self.fmm}  ! Employ fast multipole method?
 fmm_panels = {self.fmm_panels}  ! Employ fast multipole method also for panels?
 box_length = {self.box_length}  ! Length of the octree box
-n_box = {self.n_box}  ! Number of boxes in each direction
-octree_origin = {self.octree_origin}  ! Rigid wake velocity
+n_box = (/{self.n_box[0]} , {self.n_box[1]} , {self.n_box[2]}/) ! Number of boxes in each direction
+octree_origin = (/{self.octree_origin[0]}, {self.octree_origin[1]}, {self.octree_origin[2]}/) 
 n_octree_levels = {self.n_octree_levels}  ! Number of octree levels
 min_octree_part = {self.min_octree_part}  ! Minimum number of octree particles
 multipole_degree = {self.multipole_degree}  ! Multipole expansion degree
@@ -392,7 +393,13 @@ def CMPanel(ref_path, test_path, n_comp, tol):
 
     return None
 
-input = Launcher()
-input.tstart = 10000
-input.GenerateDUST()
-input.SaveToFile('./dust_test.in')
+
+def LaunchDUST(path_dust, path_in):
+    print(path_dust + " " + path_in)
+    os.system(path_dust + " " + path_in)
+    return None
+#input = Launcher()
+#input.tstart = 10000
+#input.GenerateDUST()
+#input.SaveToFile('./dust_test.in')
+#
