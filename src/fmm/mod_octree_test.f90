@@ -1106,7 +1106,7 @@ end subroutine sort_particles
 
 !----------------------------------------------------------------------
 !> Calculate the multipole and local expansion in all the cells
-subroutine calculate_multipole(part,octree)
+subroutine calculate_multipole(part, octree, n_prt)
   type(t_vortpart_p), intent(in), target :: part(:)
   type(t_octree), intent(inout) :: octree
 
@@ -1115,6 +1115,8 @@ subroutine calculate_multipole(part,octree)
   integer :: idx_diff(3)
   real(t_realtime) :: tsta , tend
 
+  integer(c_int),                  intent(in)   :: n_prt
+  
   tsta = dust_time()
   ll = octree%nlevels
   
