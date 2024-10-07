@@ -77,8 +77,8 @@ class leapfrog():
         folder = './'+self.folder_name
         suffix = '.h5'
         res = '_res_0011' 
-        name_cpu = 'ring_cpu'
-        name_gpu = 'ring_gpu'
+        name_cpu = '/ring_cpu'
+        name_gpu = '/ring_gpu'
 
         cpu_filename = folder+name_cpu+res+suffix
         gpu_filename = folder+name_gpu+res+suffix 
