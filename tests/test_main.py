@@ -3,9 +3,10 @@ import os
 
 class leapfrog():
     def __init__(self):
+        self.path = "tests/leapfrog/"
         self.name = "dust_test.in"
-        self.folder_name = "tests/leapfrog/output"
-        
+        self.folder_name = self.path + "output"
+
         # Check if the folder exists
         if not os.path.exists(self.folder_name):
             # If it doesn't exist, create the folder
@@ -14,7 +15,7 @@ class leapfrog():
         else:
             print(f"Folder already exists: {self.folder_name}")
 
-        leap = Launcher("tests/leapfrog/"+self.name)
+        leap = Launcher(self.path+self.name)
     
         leap.u_inf = [0.0, 0.0, 0.0]
         leap.u_ref = 10
@@ -29,7 +30,7 @@ class leapfrog():
         leap.integrator = "euler"
         leap.gpu = "F" 
 
-        leap.particles_file = "tests/leapfrog/leapfrog.dat"
+        leap.particles_file = self.path + "leapfrog.dat"
 
         leap.vortex_rad   = 0.0735    
         leap.rankine_rad  = 0.0735
@@ -59,7 +60,7 @@ class leapfrog():
 
         for idx, name in enumerate(self.run_type):
 
-            leap.basename = "./tests/leapfrog/output/ring_"+ name
+            leap.basename = "./"+ self.folder_name + "/ring_"+ name
 
             if name == "gpu":
                 leap.gpu = "T"
@@ -67,13 +68,13 @@ class leapfrog():
                 leap.gpu = "F"
 
             leap.GenerateDUST()
-            leap.SaveToFile('./tests/leapfrog/'+self.name)
+            leap.SaveToFile('./'+self.path+self.name)
 
-            LaunchDUST('./build/bin/dust_test','tests/leapfrog/'+self.name)
+            LaunchDUST('./build/bin/dust_test',self.path+self.name)
 
     def tol(self):
 
-        folder = './tests/leapfrog/output/' 
+        folder = './'+self.folder_name
         suffix = '.h5'
         res = '_res_0011' 
         name_cpu = 'ring_cpu'
