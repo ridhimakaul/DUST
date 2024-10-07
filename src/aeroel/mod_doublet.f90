@@ -136,6 +136,7 @@ subroutine potential_calc_doublet(this, dou, pos)
 
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
     dou = zQ * this%area / radius**3.0_wp
+    !write(*,*) 'far-field approximation (1)'
   else
     !> initialisation
     dou = 0.0_wp

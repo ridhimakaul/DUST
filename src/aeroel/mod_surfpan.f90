@@ -229,7 +229,7 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
         indm1 = prev_qua(i1)
         indp1 = next_qua(i1)
       end if
-
+      
       R1 = norm2( pos - this%verp(:,i1) )
       R2 = norm2( pos - this%verp(:,indp1) )
 

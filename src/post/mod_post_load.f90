@@ -231,14 +231,15 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
           comps(icomp)%loc_points(:, i1) = matmul(comps(icomp)%coupling_node_rot,comps(icomp)%loc_points(:,i1))
         end do
         allocate(y_span(nelem_span)); y_span = 0.0_wp 
-        
         ie = 0
         do is = 1 , nelem_span
           ie = ie + 1
+          !write(*,*) 'comps(icomp)%el(ie)%i_ver(1)-ie_comp', comps(icomp)%el(ie)%i_ver(2)-ie_comp
           y_span(is) = &
                 abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
                     comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 
         enddo
+        !write(*,*) 'ie_comp', ie_comp, 'size(comps(icomp)%loc_points, 2)', size(comps(icomp)%loc_points, 2)
         ie_comp = ie_comp + size(comps(icomp)%loc_points, 2) 
         ie = 0
         ie_chord = 0 
@@ -253,7 +254,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
             comps(icomp)%el(ie_chord)%dforce = F_bas/y_span(is)
           enddo 
         enddo
-
+!
         deallocate(y_span)
       case( 'cgns' )
         do ie = 1 , nelems_comp

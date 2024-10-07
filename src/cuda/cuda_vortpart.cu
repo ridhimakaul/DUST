@@ -98,6 +98,7 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
 {
     float dist[3] = {0.0f, 0.0f, 0.0f};
     float cross_v[3] = {0.0f, 0.0f, 0.0f};
+    float c = 0.0f;
 
     // Compute the distance between the two particles (vector)
     dist[0] = cen_p[0] - cen_q[0];
@@ -111,8 +112,13 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
     float distn_r = sqrtf(r_squared + r_vort_squared);
 
     // HOA Kernel
-    float c = -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
-    float d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
+#if DUST_KERNEL == 1
+    // Rosenhead Kernel
+    c = -1.0f / powf(distn_r, 3.0f);
+#elif DUST_KERNEL == 2
+    // HOA Kernel
+    c = -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
+#endif
 
     // update velocity
     cross(dist, dir_q, cross_v);
@@ -128,9 +134,10 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
                                 float *vels)
 
 {
-    
     int iel = blockIdx.x * blockDim.x + threadIdx.x;
-    vels[iel] = 0.0f; 
+    vels[iel * 3] = 0.0f;
+    vels[iel * 3 + 1] = 0.0f;
+    vels[iel * 3 + 2] = 0.0f; 
     if (iel < n_elem)
     {
         float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest
@@ -139,7 +146,7 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
             // velocity of the particle
             float v[3] = {0.0f, 0.0f, 0.0f};
             // particle_idx
-            int p_idx = id_part[ip];
+            int p_idx = id_part[ip] - 1; 
             int p_idx_vec = p_idx * 3;
             // get particle position
             float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]};
@@ -149,7 +156,6 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
             float mag_p[1] = {mag[ip]};
             // get particle Rvortex
             float rVortex_p[1] = {rVortex[ip]}; 
-
             // Compute the velocity of the particle
             compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
             // Update the velocity of the panel 

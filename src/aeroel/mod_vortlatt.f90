@@ -53,7 +53,7 @@
 module mod_vortlatt
 
 use mod_handling, only: &
-  internal_error
+  internal_error, error
 
 use mod_doublet, only: &
   potential_calc_doublet , &
@@ -531,10 +531,15 @@ subroutine compute_dforce_jukowski_vortlatt(this, correction)
   gam = cross ( this%vel_ctr_pt, this%edge_vec(:,1) )
   i_stripe = size(this%stripe_elem)
   if (correction) then 
+    if (mach .gt. 1.0_wp) then 
+      call error('compute_dforce_jukowski_vortlatt', this_mod_name, &
+                          'mach number greater than 1.0')
+    endif 
     !> apply the prantdl glauert correction (for non corrected vl)
     if ( i_stripe .gt. 1 ) then
       this%dforce = sim_param%rho_inf * gam &
-                  * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )  / sqrt(1 - mach**2)
+                  * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )  / sqrt(1 - mach**2) 
+                  
     else
       this%dforce = sim_param%rho_inf * gam * this%mag / sqrt(1 - mach**2)
     end if
