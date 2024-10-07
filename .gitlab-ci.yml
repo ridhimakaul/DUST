@@ -63,7 +63,7 @@ build_dust_alone:       # This job runs in the build stage, which runs first.
   stage: build
   script:
     - mkdir build && cd build 
-    - cmake -DCMAKE_INSTALL_PREFIX=/ -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE -DWITH_PRECICE=$WITH_PRECICE -DUSE_CUDA=YES ../
+    - cmake -DCMAKE_INSTALL_PREFIX=/ -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE -DWITH_PRECICE=$WITH_PRECICE -DUSE_GPU=YES -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.6/bin/nvcc ../
     - make DESTDIR=/home/gitlab-runner/.local install -j8
     - echo "Build $CMAKE_BUILD_TYPE, USE_PRECICE =$WITH_PRECICE completed"
     - cd ..
