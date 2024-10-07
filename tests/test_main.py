@@ -4,6 +4,16 @@ import os
 class leapfrog():
     def __init__(self):
         self.name = "dust_test.in"
+        self.folder_name = "tests/leapfrog/output"
+        
+        # Check if the folder exists
+        if not os.path.exists(self.folder_name):
+            # If it doesn't exist, create the folder
+            os.makedirs(self.folder_name)
+            print(f"Created folder: {self.folder_name}")
+        else:
+            print(f"Folder already exists: {self.folder_name}")
+
         leap = Launcher("tests/leapfrog/"+self.name)
     
         leap.u_inf = [0.0, 0.0, 0.0]
