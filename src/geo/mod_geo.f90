@@ -1141,11 +1141,7 @@ subroutine load_components(geo, in_file, out_file, te)
       coupling_node_rot(3,:) = (/ 0._wp, 0._wp, 1._wp/)
 #endif
 
-      !> Overwrite moving,
-      !>> if n_hinges .gt. 0
-      !  avoid moving = .true. if hinge_input is constant
-      if ( n_hinges .gt. 0 )  geo%components(i_comp)%moving = .true.
-
+      !> Overwrite moving for coupled components
       if ( comp_coupling )  geo%components(i_comp)%moving = .true.
 
       ! ====== READING =====
@@ -1252,9 +1248,11 @@ subroutine load_components(geo, in_file, out_file, te)
 
         call read_hdf5( geo%components(i_comp)%hinge(ih)%input_type, 'Hinge_Rotation_Input'    , hiloc)
 
-        if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'function:const' ) then
-          geo%components(i_comp)%moving = .false.
-        else
+        !> if component is not already moving, and hinge is not constant, make component moving
+        !> if component is moving, do nothing (keep it moving)
+        !> if component is not moving, and hinge is constant, do nothing (keep it not moving)
+        if ( .not. geo%components(i_comp)%moving .and.  &
+           & .not. trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'function:const' ) then
           geo%components(i_comp)%moving = .true.
         endif
 
