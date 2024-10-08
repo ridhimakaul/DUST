@@ -1417,7 +1417,7 @@ required in the multiplicity are:
     \item \param{harmonic\_input}: \textit{required:} no, \textit{type:} logical. 
     
     Enable the possibility to prescribe the hinge motion through the multiblade degrees of freedom. 
-    This possibility is shown in \ref{file:references_rotor.in}. 
+    This possibility is shown in Input file~\ref{file:references_rotor_mbc.in}. 
     
     \item \param{n\_harmonics}: \textit{required:} yes if \param{harmonic\_input} is true. 
     \textit{multiple:} not inside each \param{multiplicity} group. \textit{type:} integer.
@@ -1572,7 +1572,7 @@ and the angular velocity will be:
       psi_0 = 0.0
       hub_offset = 0.0
       harmonic_input = T 
-      n_harmonics = 3 
+      n_harmonics = 2 
       n_dofs = 1
       delta_3 = -15
       delta_2 = 0
