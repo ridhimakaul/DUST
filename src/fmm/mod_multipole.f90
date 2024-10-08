@@ -107,6 +107,7 @@ contains
   !> Convert the multipole coefficients of the interacting cells into
   !! local expansion coefficients
   procedure, pass(this) :: M2L => M2L_multipole
+  procedure, pass(this) :: M2L_test  => M2L_multipole_test
 
   !> Inherit the local expansion coefficients from parents cells
   procedure, pass(this) :: L2L => L2L_multipole
@@ -273,6 +274,60 @@ subroutine M2M_multipole(this, cen, child, child_cen, pexp)
 end subroutine
 
 !----------------------------------------------------------------------
+subroutine M2L_multipole_test(this, ker_der, pexp, pexp_der, multipol_int, mult, M2L_idx_der)
+  class(t_multipole) :: this
+  type(t_ker_der), intent(in)   :: ker_der
+  type(t_polyexp), intent(in)   :: pexp
+  type(t_polyexp), intent(in)   :: pexp_der
+  type(t_multipole), intent(in) :: multipol_int
+  real(wp), intent(in) :: mult(:,:)
+  integer, intent(in) :: M2L_idx_der(:)
+  real(wp) :: sum_v(3), sum_g(3,3)
+  real(wp) :: Der(3), mult_cross(3) 
+
+  integer :: n, m, idx_der
+
+  !Subdivide all the degrees, for the first ones expand both the velocity
+  !and the gradient, for the last one only the velocity
+
+  do m = 1, pexp%n_mon
+    sum_g = 0.0_wp
+    sum_v = 0.0_wp
+    do n = 1, pexp%n_mon
+      ! idx = pexp%pwr(:,m) + pexp%pwr(:,n)
+      !idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
+      idx_der = M2L_idx_der(m + n - 1) 
+      !> (m+n)!/(m!n!) 
+      !mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
+      !          pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
+      !          pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n)),wp)
+
+      !> Dk(:, m+n)
+      Der = ker_der%D(:,idx_der)
+
+      mult_cross = mult(m,n) * cross(Der, multipol_int%a(:,n))
+      
+      sum_v = sum_v + mult_cross 
+
+      if(multipole_use_vs) then
+        !> === transpose ( 2019.11.19 ) === 
+        ! Dc(:,i,m+n) i = {1,2,3}
+        Der = ker_der%Dc(:,1, idx_der)
+        sum_g(1,:) = sum_g(1,:) + mult(m,n) * cross(Der, multipol_int%a(:,n))
+        Der = ker_der%Dc(:,2, idx_der)
+        sum_g(2,:) = sum_g(2,:) + mult(m,n) * cross(Der, multipol_int%a(:,n))
+        Der = ker_der%Dc(:,3, idx_der)
+        sum_g(3,:) = sum_g(3,:) + mult(m,n) * cross(Der, multipol_int%a(:,n))
+      endif
+    enddo
+
+    !> (-1)^|m| * sum_v 
+    this%b(:,m) = this%b(:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_v
+    if(multipole_use_vs) &
+      this%c(:,:,m) = this%c(:,:,m) + real((-1)**(sum(pexp%pwr(:,m))),wp)*sum_g
+  enddo
+
+end subroutine M2L_multipole_test
 
 subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
   class(t_multipole) :: this

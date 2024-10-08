@@ -4,7 +4,7 @@ u_inf   = (/ 0.0 , 0.0 , 0.0 /)
 u_ref = 10.0
 ! Time ---------------------------------
 tstart = 0.0
-tend = 0.011    
+tend = 0.020    
 dt = 0.001
 dt_out = 0.001
 output_start = T

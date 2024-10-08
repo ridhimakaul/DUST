@@ -236,6 +236,12 @@ type :: t_octree
 
  !> Time spent in leaves calculations
  real(t_realtime) :: t_lv
+
+ !> Mult matrix
+ real(wp), allocatable :: mult(:,:) 
+
+ integer, allocatable :: M2L_idx(:, :)
+ integer, allocatable :: M2L_idx_der(:)
   
 
 end type
@@ -278,7 +284,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   type(t_octree), intent(out), target :: octree
 
   type(t_cell_p)              :: inter_list(208) !all the possible interactions
-  integer                     :: l, i,j,k, ic,jc,kc, ip_list
+  integer                     :: l, i,j,k, ic,jc,kc, ip_list, m, n
   integer                     :: imax, jmax, kmax
   integer                     :: p, child
   integer                     :: indx(3)
@@ -547,6 +553,27 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       endif
     enddo; enddo; enddo
   enddo
+
+  allocate(octree%mult(octree%pexp%n_mon,octree%pexp%n_mon)); octree%mult = 0.0_wp
+  allocate(octree%M2L_idx(3,octree%pexp%n_mon + octree%pexp%n_mon));   octree%M2L_idx = 0
+  allocate(octree%M2L_idx_der(octree%pexp%n_mon + octree%pexp%n_mon)); octree%M2L_idx_der = 0
+  
+  do m = 1, octree%pexp%n_mon
+    do n = 1, octree%pexp%n_mon
+      octree%M2L_idx(:, m + n - 1) = octree%pexp%pwr(:,m) + octree%pexp%pwr(:,n)
+      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(octree%M2L_idx(1, m + n - 1), & 
+                                                          octree%M2L_idx(2, m + n - 1), &
+                                                          octree%M2L_idx(3, m + n - 1))
+
+      !> (m+n)!/(m!n!) 
+      octree%mult(m,n) = real(octree%pexp_der%nfact(octree%M2L_idx(1, m + n - 1), & 
+                                                    octree%M2L_idx(2, m + n - 1), &
+                                                    octree%M2L_idx(3, m + n - 1)),wp)/real( &
+      octree%pexp%nfact(octree%pexp%pwr(1,m),octree%pexp%pwr(2,m),octree%pexp%pwr(3,m))*&
+      octree%pexp%nfact(octree%pexp%pwr(1,n),octree%pexp%pwr(2,n),octree%pexp%pwr(3,n)),wp)
+    enddo
+  enddo
+
 
   !unpack (just to test) 
   !call unpack_octree(octree, octree_cen, octree_children, octree_parents, & 
@@ -1185,11 +1212,13 @@ subroutine calculate_multipole(part, octree, n_prt)
           
           !write(*,*) 'idx_diff', idx_diff
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
-          call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
+          call octree%layers(l)%lcells(i,j,k)%mp%M2L_test(&
               octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
               octree%pexp, &
               octree%pexp_der, &
-              octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+              octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, &
+              octree%mult,                                           &
+              octree%M2L_idx_der)
               !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
           endif
         enddo !il

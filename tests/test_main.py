@@ -21,7 +21,7 @@ class leapfrog():
         leap.u_ref = 10
 
         leap.tstart = 0.0
-        leap.tend = 0.011    
+        leap.tend = 0.021    
         leap.dt = 0.001
         leap.dt_out = 0.001
         leap.output_start = "T"
