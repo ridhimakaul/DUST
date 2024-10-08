@@ -287,7 +287,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   integer                     :: l, i,j,k, ic,jc,kc, ip_list, m, n
   integer                     :: imax, jmax, kmax
   integer                     :: p, child
-  integer                     :: indx(3)
+  integer                     :: indx(3), idx(3)
   character(len=*), parameter :: this_sub_name = 'initialize_octree'
   real(wp),  allocatable      :: octree_cen(:,:) 
   integer,  allocatable       :: octree_children(:, :)
@@ -560,15 +560,17 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   
   do m = 1, octree%pexp%n_mon
     do n = 1, octree%pexp%n_mon
-      octree%M2L_idx(:, m + n - 1) = octree%pexp%pwr(:,m) + octree%pexp%pwr(:,n)
-      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(octree%M2L_idx(1, m + n - 1), & 
-                                                          octree%M2L_idx(2, m + n - 1), &
-                                                          octree%M2L_idx(3, m + n - 1))
+      
+      idx = octree%pexp%pwr(:,m) + octree%pexp%pwr(:,n)
+
+      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(idx(1), & 
+                                                          idx(2), &
+                                                          idx(3))
 
       !> (m+n)!/(m!n!) 
-      octree%mult(m,n) = real(octree%pexp_der%nfact(octree%M2L_idx(1, m + n - 1), & 
-                                                    octree%M2L_idx(2, m + n - 1), &
-                                                    octree%M2L_idx(3, m + n - 1)),wp)/real( &
+      octree%mult(m,n) = real(octree%pexp_der%nfact(idx(1), & 
+                                                    idx(2), &
+                                                    idx(3)),wp)/real( &
       octree%pexp%nfact(octree%pexp%pwr(1,m),octree%pexp%pwr(2,m),octree%pexp%pwr(3,m))*&
       octree%pexp%nfact(octree%pexp%pwr(1,n),octree%pexp%pwr(2,n),octree%pexp%pwr(3,n)),wp)
     enddo
@@ -1202,7 +1204,7 @@ subroutine calculate_multipole(part, octree, n_prt)
   do l = 1, ll
 
   !PROFILE
-!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
+
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active) then
         !> if it is active perform M2L with all the interaction list
@@ -1217,15 +1219,16 @@ subroutine calculate_multipole(part, octree, n_prt)
               octree%pexp, &
               octree%pexp_der, &
               octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, &
-              octree%mult,                                           &
+              octree%mult, &
               octree%M2L_idx_der)
               !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
           endif
         enddo !il
+        
       endif
     enddo; enddo; enddo !layer cells i,j,k
     
-!$omp end parallel do
+
   !PROFILE
   enddo 
 

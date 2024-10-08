@@ -6,7 +6,7 @@ sol_descr = ['Particles position      ', 'Particles Intensity  ']
 
 folder = './output/' 
 suffix = '.h5'
-res = '_res_0011' 
+res = '_res_0019' 
 name_cpu = 'ring_cpu'
 name_gpu = 'ring_gpu'
 

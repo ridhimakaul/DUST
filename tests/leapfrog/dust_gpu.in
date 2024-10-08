@@ -11,7 +11,7 @@ output_start = T
 rho_inf = 1.225
 mu_inf = 0.000413 !Re = 3000
 integrator = euler
-gpu = T 
+gpu = T
 
 ! geometry -----------------------------
 particles_file = leapfrog.dat

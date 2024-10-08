@@ -289,7 +289,7 @@ subroutine M2L_multipole_test(this, ker_der, pexp, pexp_der, multipol_int, mult,
 
   !Subdivide all the degrees, for the first ones expand both the velocity
   !and the gradient, for the last one only the velocity
-
+  
   do m = 1, pexp%n_mon
     sum_g = 0.0_wp
     sum_v = 0.0_wp
@@ -297,6 +297,7 @@ subroutine M2L_multipole_test(this, ker_der, pexp, pexp_der, multipol_int, mult,
       ! idx = pexp%pwr(:,m) + pexp%pwr(:,n)
       !idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
       idx_der = M2L_idx_der(m + n - 1) 
+      
       !> (m+n)!/(m!n!) 
       !mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
       !          pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
@@ -304,6 +305,10 @@ subroutine M2L_multipole_test(this, ker_der, pexp, pexp_der, multipol_int, mult,
 
       !> Dk(:, m+n)
       Der = ker_der%D(:,idx_der)
+
+      !write(*,*) 'mat mult', mult(n,n)
+      !write(*,*) 'm', m
+      !write(*,*) 'n', n
 
       mult_cross = mult(m,n) * cross(Der, multipol_int%a(:,n))
       
@@ -350,12 +355,13 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
     do n = 1, pexp%n_mon
       idx = pexp%pwr(:,m) + pexp%pwr(:,n)
       idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
-
+      
       !> (m+n)!/(m!n!) 
       mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
                 pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
                 pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n)),wp)
 
+                ! write(*,*) idx_der
       !> Dk(:, m+n)
       Der = ker_der%D(:,idx_der)
 
