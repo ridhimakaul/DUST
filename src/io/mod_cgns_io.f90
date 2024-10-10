@@ -354,7 +354,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
           ! only TRI and QUAD are supported
           ! node and BAR should have been already excluded
           write(msg,*) ' error: unsupported CGNS element type: ', ieltype, &
-                     ' ', trim(ElementTypeName(ieltype))
+                     'NONE '!, trim(ElementTypeName(ieltype))
           call printout(trim(msg))
           call dust_abort()
         end select
@@ -409,7 +409,7 @@ subroutine read_mesh_cgns(mesh_file, sectionNamesUsed, ee, rr, ee_virtual, rr_vi
               nnod = 8
             case default
               write(msg,*) ' error: unsupported element type: ', elemcg(I,1), &
-                         ' ', trim(ElementTypeName(elemcg(I,1)))
+                          'NONE'!, trim(ElementTypeName(elemcg(I,1)))
               call printout(trim(msg))
               call dust_abort()
             end select
