@@ -87,11 +87,13 @@ use mod_vortline, only: &
 use mod_wind, only: &
   variable_wind
 
-use iso_c_binding, only: &  
-  c_double, c_int, c_float, c_bool
-
+#if USE_CUDA
 use mod_cudainterface, only: & 
   cuda_update_vel
+#endif 
+
+use iso_c_binding, only: &  
+  c_double, c_int, c_float, c_bool
 
 !----------------------------------------------------------------------
 
@@ -945,13 +947,13 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
     elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
   end do
 
-
+#if USE_CUDA
   ! Compute the vortex particles induced velocity with GPU
   call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
                       cen, elem_cen,                     &
                       dir, mag, rVortex,                 &
                       result_vel) 
-
+#endif 
 
   !=== Compute the velocity from all the elements except for liftling elems ===
   ! and store it outside the loop, since it is constant

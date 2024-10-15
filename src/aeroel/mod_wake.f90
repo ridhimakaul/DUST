@@ -105,18 +105,26 @@ use mod_hdf5_io, only: &
   read_hdf5_al, &
   check_dset_hdf5
 
+#if USE_CUDA 
 use mod_octree, only: &
   t_octree, sort_particles, calculate_multipole, apply_multipole, &
   apply_multipole_panels, apply_multipole_optimized, apply_multipole_gpu 
+#else 
+use mod_octree, only: &
+  t_octree, sort_particles, calculate_multipole, apply_multipole, &
+  apply_multipole_panels, apply_multipole_optimized 
+#endif 
 
 use mod_wind, only: &
   variable_wind
 
+#if USE_CUDA 
 use mod_cudainterface, only: &
-  cuda_direct_sum 
-
+  cuda_direct_sum
+#endif
 use iso_c_binding, only: &
   c_int, c_float, c_double, c_bool
+
 !----------------------------------------------------------------------
 
 implicit none
@@ -1380,6 +1388,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
   end do 
 
+#if USE_CUDA 
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
     call cuda_direct_sum(n_prt, max_prt, id_part,                              & 
@@ -1390,7 +1399,8 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     call apply_multipole_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
                               result_vel, result_rotu, result_stretch, result_diff)
   endif 
-  
+#endif 
+
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
     id = wake%part_p(ip)%p%id

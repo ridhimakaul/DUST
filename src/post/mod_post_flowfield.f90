@@ -106,8 +106,10 @@ use mod_surfpan, only: &
 use iso_c_binding, only: &
   c_int, c_float
 
+#if USE_CUDA
 use mod_cudainterface, only: &
   cuda_update_vel
+#endif
 
 implicit none
 
@@ -423,6 +425,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
 
     !> Compute fields to be plotted +++++++++++++++++++++++++++++
     t0 = dust_time() 
+#if USE_CUDA
     if (use_gpu) then 
       call compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wake, &
                                 xbox, ybox, zbox, t, t_old,                         &
@@ -434,6 +437,12 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
                                 probe_vel, probe_p, probe_cp, probe_vort,      &
                                 vars)
     end if
+#else
+    call compute_velocity_CPU(comps, comps_old, wake_elems, wake_elems_old,  &
+                                xbox, ybox, zbox, t, t_old,                    &
+                                probe_vel, probe_p, probe_cp, probe_vort,      &
+                                vars)
+#endif  
     t1 = dust_time() 
     write(*,'(A,F6.2,A)') 'Time to compute velocity field: ', t1-t0, ' s' 
 
@@ -741,13 +750,13 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
       end do
     end do
   end do 
-
+#if USE_CUDA
   !> Call the GPU function to obtain the velocity induced by particles 
   call cuda_update_vel(n_prt, max_prt, n_box, id_part, &
                       cen, box_pos,                    & 
                       dir, mag, rVortex,               &  
                       result_vel)   
-  
+#endif 
   !$omp parallel do collapse(3) private(iz,iy,ix, ipp, ic, ie, ip, iw, vel_pot, vel_part, u_inf, &
                                       !$omp vel_probe, pres_probe, vort_probe, &
                                       !$omp v, pot_probe, pot_probe_old, phi)

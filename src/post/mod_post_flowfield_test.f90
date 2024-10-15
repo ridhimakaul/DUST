@@ -94,11 +94,13 @@ use mod_aeroel, only: &
   c_elem, c_vort_elem,  &
   t_elem_p, t_vort_elem_p 
 
-use iso_c_binding, only: & 
-  c_double, c_int, c_float 
-
+#if USE_CUDA
 use mod_cudainterface, only: &
   cuda_update_vel 
+#endif 
+
+use iso_c_binding, only: & 
+  c_double, c_int, c_float 
 
 implicit none
 
@@ -310,11 +312,17 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
     
     !> Compute fields to be plotted +++++++++++++++++++++++++++++
     t0 = dust_time()
+
+#if USE_CUDA
     if (use_gpu) then
       call compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     else
       call compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     endif
+#else
+    call compute_fields_CPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
+#endif 
+
     t1 = dust_time() 
     write(*,*) 'Time to compute fields: ', t1 - t0
     
@@ -517,13 +525,13 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
       end do
     end do
   end do
-
+#if USE_CUDA
   !> Call the GPU function
   call cuda_update_vel(n_prt, n_box, max_prt, id_part, &
                       cen, box_pos,                    & 
                       dir, mag, rVortex,               &  
                       result_vel) 
-
+#endif 
   !> Fill the vars array
   do iz = 1, size(zbox)  ! z-coord
     do iy = 1, size(ybox)  ! y-coord

@@ -76,8 +76,10 @@ use mod_wind, only: &
 use iso_c_binding, only: & 
   c_double, c_int, c_float, c_bool
 
+#if USE_CUDA
 use mod_cudainterface, only: &
   cuda_apply_multipole, cuda_calculate_multipole
+#endif 
 !----------------------------------------------------------------------
 
 implicit none
@@ -321,7 +323,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
   ! for the derivatives is needed 2*degree + 2 degree
   call octree%pexp_der%set_degree(2*degree+2)
- 
+
   !Count all the cells contained in the octree
   octree%ncells_tot = product(nbox)
   do l = 2,nlevels
@@ -386,7 +388,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
 
         !set the parent
         octree%layers(l)%lcells(2*(i-1)+ic,2*(j-1)+jc,2*(k-1)+kc)%parent%p &
-                                     => octree%layers(l-1)%lcells(i,j,k)
+                                      => octree%layers(l-1)%lcells(i,j,k)
     !    octree%layers(l)%lcells(i,j,k)%level = l
         !set the present cell as children of the parent
         octree%layers(l-1)%lcells(i,j,k)%children(p)%p => &
@@ -464,7 +466,6 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       endif
     enddo; enddo; enddo !layer cells i,j,k
   enddo; enddo; enddo !layer cells i,j,k
- 
 
   !PROFILE
   t0 = dust_time()
@@ -1678,7 +1679,7 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
   
   !> profile
   tsta = dust_time()
-
+#if USE_CUDA
   call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
                           part_idx_start, part_intlist_npart, part_intlist_idx,                 &
                           octree_leaf_cen,                                                      &
@@ -1686,6 +1687,7 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
                           cen, dir, rVortex, mag, vol,                                          &
                           use_vs, use_divfilt, use_vd, two_nu_inf,                              & 
                           result_vel, result_rotu, result_stretch, result_diff)       
+#endif 
   tend = dust_time()
   write(*,*) 'Calculated P2P interactions in: ' , tend - tsta,' s.'  
 

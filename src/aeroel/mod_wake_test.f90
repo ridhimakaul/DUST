@@ -82,20 +82,27 @@ use mod_hdf5_io, only: &
   read_hdf5_al, &
   check_dset_hdf5
 
+use mod_wind, only: &
+  variable_wind
+
+#if USE_CUDA
 use mod_octree_test, only: &
   t_octree, sort_particles, calculate_multipole, &
   apply_multipole_optimized_CPU, &
   apply_multipole_optimized_GPU
+#else 
+use mod_octree_test, only: &
+  t_octree, sort_particles, calculate_multipole, &
+  apply_multipole_optimized_CPU
+#endif 
 
-use mod_wind, only: &
-  variable_wind
+#if USE_CUDA 
+use mod_cudainterface, only: &
+  cuda_direct_sum
+#endif 
 
 use iso_c_binding, only: &
   c_double, c_int, c_float, c_bool
-
-use mod_cudainterface, only: &
-  cuda_direct_sum
-
 !----------------------------------------------------------------------
 
 implicit none
@@ -411,7 +418,7 @@ subroutine update_wake_GPU(wake, octree)
     mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
     vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
   end do
-  
+#if USE_CUDA 
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
     call cuda_direct_sum(n_prt, max_prt, id_part,                              & 
@@ -422,7 +429,8 @@ subroutine update_wake_GPU(wake, octree)
     call apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
                                       result_vel, result_rotu, result_stretch, result_diff)
   endif 
-  
+#endif 
+
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
     id = wake%part_p(ip)%p%id
@@ -646,7 +654,7 @@ select case (sim_param%integrator)
       endif !not free
     enddo
 !$omp end parallel do
-     
+    
     !> 2nd stage 
     if (sim_param%use_vs .and. sim_param%use_divfilt .and. sim_param%use_vd) then 
       if (.not. sim_param%use_gpu) then 
@@ -721,7 +729,7 @@ select case (sim_param%integrator)
       if (.not. sim_param%use_gpu) then 
         call apply_multipole_optimized_CPU(wake%part_p, octree)   
       else
-     !   call apply_multipole_optimized_GPU(wake%part_p, octree)   
+    !   call apply_multipole_optimized_GPU(wake%part_p, octree)   
       end if
     else 
       !call apply_multipole(wake%part_p, octree)

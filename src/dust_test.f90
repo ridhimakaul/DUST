@@ -66,9 +66,15 @@ use mod_aeroel, only: &
 use mod_vortpart, only: &
   initialize_vortpart
 
+#if USE_CUDA
 use mod_wake_test, only: &
   t_wake, update_wake_CPU, update_wake_GPU,  &
   initialize_wake, prepare_wake, complete_wake
+#else
+use mod_wake_test, only: &
+  t_wake, update_wake_CPU,  &
+  initialize_wake, prepare_wake, complete_wake
+#endif 
 
 use mod_vtk_out, only: &
   vtk_out_bin
@@ -264,11 +270,15 @@ do while ( ( it .lt. nstep ) )
     !  add the new particles if needed
     t0 = dust_time()
     if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then     
+#if USE_CUDA       
       if (.not. sim_param%use_gpu) then
         call update_wake_CPU(wake, octree)   
       else
         call update_wake_GPU(wake, octree)   
       end if 
+#else
+  call update_wake_CPU(wake, octree)   
+#endif 
     endif 
     t1 = dust_time()
 

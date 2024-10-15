@@ -75,11 +75,13 @@ use mod_multipole, only: &
 use mod_wind, only: &
   variable_wind
 
+#if USE_CUDA
+use mod_cudainterface, only: &
+  cuda_apply_multipole
+#endif 
 use iso_c_binding, only: &
   c_int, c_bool, c_float, c_double
 
-use mod_cudainterface, only: &
-  cuda_apply_multipole
 !----------------------------------------------------------------------
 
 implicit none
@@ -1904,7 +1906,7 @@ subroutine apply_multipole_gpu(n_prt, max_prt, cen, dir, rVortex, mag, vol, octr
   
   !> profile
   tsta = dust_time()
-
+#if USE_CUDA
   call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
                           part_idx_start, part_intlist_npart, part_intlist_idx,                 &
                           octree_leaf_cen,                                                      &
@@ -1912,6 +1914,7 @@ subroutine apply_multipole_gpu(n_prt, max_prt, cen, dir, rVortex, mag, vol, octr
                           cen, dir, rVortex, mag, vol,                                          &
                           use_vs, use_divfilt, use_vd, two_nu_inf,                              & 
                           result_vel, result_rotu, result_stretch, result_diff)       
+#endif 
   tend = dust_time()
   write(*,*) 'Calculated P2P interactions in: ' , tend - tsta,' s.'  
 
