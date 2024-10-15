@@ -114,8 +114,65 @@ ELSE()
 ENDIF()
 
 # CUDA NVCC Compiler 
-IF (USE_CUDA) 
+IF(USE_CUDA) 
+
   FIND_PACKAGE(CUDAToolkit REQUIRED) 
+  IF  (CUDAToolkit_FOUND)
+    message( STATUS "Found CUDA ${CUDA_VERSION}" )
+    message( STATUS "    CUDA_CUDART_LIBRARY: CUDA::cudart" )
+    #message( STATUS "    CUDA_CUBLAS_LIBRARIES: CUDA::cublas" )
+
+    include_directories( ${CUDAToolkit_INCLUDE_DIRS} )
+
+        IF (GPU_TARGET)
+            # Map names to architectures.
+            if (GPU_TARGET MATCHES Fermi)
+                set( GPU_TARGET "${GPU_TARGET} sm_20" )
+            endif()
+
+            if (GPU_TARGET MATCHES Kepler)
+                set( GPU_TARGET "${GPU_TARGET} sm_30 sm_35 sm_37" )
+            endif()
+
+            if (GPU_TARGET MATCHES Maxwell)
+                set( GPU_TARGET "${GPU_TARGET} sm_50" )
+            endif()
+
+            if (GPU_TARGET MATCHES Pascal)
+                set( GPU_TARGET "${GPU_TARGET} sm_60" )
+            endif()
+
+            if (GPU_TARGET MATCHES Volta)
+                set( GPU_TARGET "${GPU_TARGET} sm_70" )
+            endif()
+
+            if (GPU_TARGET MATCHES Turing)
+                set( GPU_TARGET "${GPU_TARGET} sm_75" )
+            endif()
+
+            if (GPU_TARGET MATCHES Ampere)
+                set( GPU_TARGET "${GPU_TARGET} sm_80" )
+            endif()
+
+            if (GPU_TARGET MATCHES Hopper)
+                set( GPU_TARGET "${GPU_TARGET} sm_90" )
+            endif()
+
+            # Find all sm_XY and sm_XYZ, then strip off sm_.
+            string( REGEX MATCHALL "sm_[0-9][0-9]+" sms "${GPU_TARGET}" )
+            string( REPLACE "sm_" "" __cuda_architectures "${sms}" )
+
+            if (NOT __cuda_architectures)
+                message( FATAL_ERROR
+                         "GPU_TARGET must contain ${CUDA_NAMES}. "
+                         "Was: ${GPU_TARGET}" )
+            endif()
+
+            set( CMAKE_CUDA_ARCHITECTURES "${__cuda_architectures}" )
+  ENDIF()
+
+        message( STATUS "    Compile for CMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES}" )
+  ENDIF()
   IF (CUDA_FOUND)
     SET(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${CUDA_NVCC_FLAGS}")
     SET(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS}") 
