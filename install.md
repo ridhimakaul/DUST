@@ -8,6 +8,19 @@ For Ubuntu, you can download and install DUST as follows:
     sudo apt install ./dust_0.7.2b-1_amd64_focal.deb
   ```
 Change `focal` to `jammy` in the line above according to your version.
+
+# Run the installation.sh script (experimental)
+  ```bash 
+  sed -i 's/\r$//' installation.sh && chmod +x installation.sh
+  ```
+  ```bash 
+  ./installation.sh
+  ```
+By default only Dust will be installed. Otherwise, if you want Dust coupled with MBDyn through preCICE run the installation script as:
+  ```bash 
+  ./installation.sh --with-precice YES 
+  ```
+
 # Build DUST from source
 If you need the coupled preCICE-MBDyn version of DUST, or if you wish to develop the software, you have to build it from source.
 ## Requirements:

@@ -52,6 +52,33 @@ if [ "$WITH_PRECICE" == "YES" ]; then
 
   # Install pyprecice in the virtual environment
   pip install pyprecice
+
+  # Clone and build the MBDyn project
+  if [ ! -d "mbdyn" ]; then
+    git clone https://public.gitlab.polimi.it/DAER/mbdyn.git
+  fi
+
+  cd mbdyn || exit
+  git checkout develop
+  git pull 
+
+  # Run the bootstrap script for MBDyn 
+  sh bootstrap.sh
+
+  # Configure the build options for MBDyn
+  ./configure --enable-netcdf --with-lapack --enable-python
+
+  # Build and install MBDyn
+  make -j8
+  sudo make install
+  cd ..
+  
+  # Add MBDyn to the system PATH by updating .bashrc
+  echo 'export PATH="/usr/local/mbdyn/bin:$PATH"' >> ~/.bashrc
+
+  # Source .bashrc to update the current session
+  source ~/.bashrc
+
 fi
 
 # Clone and build the Dust project
@@ -79,31 +106,8 @@ fi
 sudo make install -j8
 cd ../..
 
-# Clone and build the MBDyn project
-if [ ! -d "mbdyn" ]; then
-  git clone https://public.gitlab.polimi.it/DAER/mbdyn.git
-fi
-
-cd mbdyn || exit
-git checkout develop
-git pull 
-
-# Run the bootstrap script for MBDyn
-sh bootstrap.sh
-
-# Configure the build options for MBDyn
-./configure --enable-netcdf --with-lapack --enable-python
-
-# Build and install MBDyn
-make -j8
-sudo make install
-
-# Add MBDyn to the system PATH by updating .bashrc
-echo 'export PATH="/usr/local/mbdyn/bin:$PATH"' >> ~/.bashrc
-
 # Add Dust utils/adapter to PYTHONPATH by updating .bashrc
 echo "export PYTHONPATH=\"$DUST_DIR/utils/adapter:\$PYTHONPATH\"" >> ~/.bashrc
 
 # Source .bashrc to update the current session
 source ~/.bashrc
-
