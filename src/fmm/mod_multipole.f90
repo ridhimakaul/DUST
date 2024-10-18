@@ -334,12 +334,13 @@ subroutine M2L_multipole_test(this, ker_der, pexp, pexp_der, multipol_int, mult,
 
 end subroutine M2L_multipole_test
 
-subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
+subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int, octree_mult)
   class(t_multipole) :: this
   type(t_ker_der), intent(in)   :: ker_der
   type(t_polyexp), intent(in)   :: pexp
   type(t_polyexp), intent(in)   :: pexp_der
   type(t_multipole), intent(in) :: multipol_int
+  real(wp),          intent(in) :: octree_mult(:,:)
 
   real(wp) :: sum_v(3), sum_g(3,3), mult
   real(wp) :: Der(3), mult_cross(3) 
@@ -348,7 +349,15 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
 
   !Subdivide all the degrees, for the first ones expand both the velocity
   !and the gradient, for the last one only the velocity
-
+  !write(*,*) pexp%n_mon
+  !do m = 1, pexp%n_mon 
+  !  write(*,*) 
+  !enddo 
+  write(*,*) 'size(Der)', shape(ker_der%D)
+  write(*,*) 'size(Dc)', shape(ker_der%Dc)
+  write(*,*) 'size(multipol_int%a)', shape(multipol_int%a)
+  write(*,*) 'shape(pexp_der%idx)', shape(pexp_der%idx)
+  !stop 
   do m = 1, pexp%n_mon
     sum_g = 0.0_wp
     sum_v = 0.0_wp
@@ -357,15 +366,21 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
       idx_der = pexp_der%idx(idx(1),idx(2),idx(3))
       
       !> (m+n)!/(m!n!) 
-      mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
-                pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
-                pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n)),wp)
-
+      !mult = real(pexp_der%nfact(idx(1),idx(2),idx(3)),wp)/real( &
+      !          pexp%nfact(pexp%pwr(1,m),pexp%pwr(2,m),pexp%pwr(3,m))*&
+      !          pexp%nfact(pexp%pwr(1,n),pexp%pwr(2,n),pexp%pwr(3,n)),wp)
+      
+      !if (mult - octree_mult(m,n) .ne. 0.0_wp) then
+      !  write(*,*) 'mult            ', mult 
+      !  write(*,*) 'octree_mult(m,n)', octree_mult(m,n)
+      !  stop 
+      !endif 
+                !write(*,*) m, n, mult 
                 ! write(*,*) idx_der
       !> Dk(:, m+n)
       Der = ker_der%D(:,idx_der)
 
-      mult_cross = mult * cross(Der, multipol_int%a(:,n))
+      mult_cross = octree_mult(m,n) * cross(Der, multipol_int%a(:,n))
       
       sum_v = sum_v + mult_cross 
 
@@ -373,11 +388,11 @@ subroutine M2L_multipole(this, ker_der, pexp, pexp_der, multipol_int)
         !> === transpose ( 2019.11.19 ) === 
         ! Dc(:,i,m+n) i = {1,2,3}
         Der = ker_der%Dc(:,1, idx_der)
-        sum_g(1,:) = sum_g(1,:) + mult * cross(Der, multipol_int%a(:,n))
+        sum_g(1,:) = sum_g(1,:) + octree_mult(m,n) * cross(Der, multipol_int%a(:,n))
         Der = ker_der%Dc(:,2, idx_der)
-        sum_g(2,:) = sum_g(2,:) + mult * cross(Der, multipol_int%a(:,n))
+        sum_g(2,:) = sum_g(2,:) + octree_mult(m,n) * cross(Der, multipol_int%a(:,n))
         Der = ker_der%Dc(:,3, idx_der)
-        sum_g(3,:) = sum_g(3,:) + mult * cross(Der, multipol_int%a(:,n))
+        sum_g(3,:) = sum_g(3,:) + octree_mult(m,n) * cross(Der, multipol_int%a(:,n))
       endif
     enddo
 

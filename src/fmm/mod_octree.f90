@@ -1093,12 +1093,14 @@ subroutine calculate_multipole(part,octree)
         do il = 1,size(octree%layers(l)%lcells(i,j,k)%interaction_list)
           idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index -&
                   (/i,j,k/)
+
+          
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
-          call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
-               octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
-               octree%pexp, &
-               octree%pexp_der, &
-               octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+          !call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
+          !     octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
+          !     octree%pexp, &
+          !     octree%pexp_der, &
+          !     octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
           endif
         enddo !il
       endif

@@ -423,7 +423,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
             .not.(ic.eq.0 .and. jc.eq.0 .and. kc.eq.0) ) then
           !if it is inside the domain, set the pointer to the neighbour
           octree%layers(l)%lcells(i,j,k)%neighbours(ic,jc,kc)%p =>  &
-             octree%layers(l)%lcells(i+ic,j+jc,k+kc)
+            octree%layers(l)%lcells(i+ic,j+jc,k+kc)
         endif
 
       enddo; enddo; enddo !neighbours ic,jc,kc
@@ -575,6 +575,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       octree%pexp%nfact(octree%pexp%pwr(1,m),octree%pexp%pwr(2,m),octree%pexp%pwr(3,m))*&
       octree%pexp%nfact(octree%pexp%pwr(1,n),octree%pexp%pwr(2,n),octree%pexp%pwr(3,n)),wp)
     enddo
+      write(*,*) m, octree%mult(m,:) 
   enddo
 
 
@@ -1202,6 +1203,8 @@ subroutine calculate_multipole(part, octree, n_prt)
   !from the top, interact in the interaction list, then pass to the children
   !(if not already at the lowest level)
   t0 = dust_time()
+  !write(*,*) 'octree%layers(l)%ker_der', octree%layers(1)%ker_der(-2, 0, 1)
+  
   do l = 1, ll
 
   !PROFILE
@@ -1212,16 +1215,24 @@ subroutine calculate_multipole(part, octree, n_prt)
         do il = 1, size(octree%layers(l)%lcells(i,j,k)%interaction_list)
           idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
                     (/i,j,k/)
-          
+          write(*,*) 'idx_diff', idx_diff
+          !write(*,*) 'octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)', 
+          !            octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3))
           !write(*,*) 'idx_diff', idx_diff
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
-          call octree%layers(l)%lcells(i,j,k)%mp%M2L_test(&
-              octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
-              octree%pexp, &
-              octree%pexp_der, &
-              octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, &
-              octree%mult, &
-              octree%M2L_idx_der)
+          !call octree%layers(l)%lcells(i,j,k)%mp%M2L_test(&
+          !    octree%layers(l)%ker_der(idx_diff(1), idx_diff(2), idx_diff(3)), &
+          !    octree%pexp, &
+          !    octree%pexp_der, &
+          !    octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, &
+          !    octree%mult, &
+          !    octree%M2L_idx_der)
+            call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
+            octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
+            octree%pexp, &
+            octree%pexp_der, &
+            octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, octree%mult) 
+
               !write(*,*) 'mp%b', il, i, j, k, octree%layers(l)%lcells(i,j,k)%mp%b(:,1)
           endif
         enddo !il
