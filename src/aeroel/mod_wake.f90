@@ -356,6 +356,9 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
   wake%nmax_pan = npan
   wake%n_pan_stripes = size(te%e,2)
   wake%n_pan_points  = size(te%i,2)
+  do iw=1,wake%n_pan_stripes
+    write(*,*) 'te%e(1,iw)%p%id', te%e(1,iw)%p%id 
+  enddo 
 
   allocate(wake%pan_gen_elems(2,wake%n_pan_stripes))
   allocate(wake%pan_gen_elems_id(2,wake%n_pan_stripes))
@@ -2061,7 +2064,11 @@ end select
         ! compute the quantites of the wake panel
         call compute_partvec(wake, iw, partvec, pos_p, area, vel_part)
         wake%last_pan_idou(iw) = wake%end_pan_idou(iw)
-      
+        
+        !> remove fountains 
+        if ((iw .eq. 1 .or. iw .eq. 2 .or. iw .eq. 21 .or. iw .eq. 22) .and. it .lt. 216) then
+          !> do nothing 
+        else 
         !Add the particle (if it is in the box)
         if(all(pos_p .ge. wake%part_box_min) .and. &
             all(pos_p .le. wake%part_box_max)) then
@@ -2108,6 +2115,7 @@ end select
             call error(this_sub_name, this_mod_name, trim(msg))
           endif !max number of particles
         endif !inside the box
+      endif !fountains 
       enddo !iw
     endif !refine_wake
   endif !full wake

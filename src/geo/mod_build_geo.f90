@@ -243,7 +243,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   integer , allocatable       :: neigh_te(:,:), o_te(:,:)
   real(wp), allocatable       :: rr_te(:,:), t_te(:,:)
   integer                     :: n_e_te_panel
-
+  integer, allocatable        :: e_te_fountain(:) 
   integer :: i
 
 #if USE_PRECICE
@@ -1160,7 +1160,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         !TODO: IMPORTANT: what should be the behaviour here?
         if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
             npoints_chord_tot , nelems_span_tot , &
-            e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
+            e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output
       else
         if(.not. suppress_te) call build_te_general ( ee , rr , ElType , &
                   tol_sewing , inner_product_threshold , &
@@ -1188,7 +1188,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                       neigh )
         if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
           npoints_chord_tot , nelems_span_tot , &
-          e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
+          e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output 
       elseif(ElType .eq. 'a') then
         allocate(neigh(size(ee,1), size(ee,2)))
         neigh = 0 !All actuator disk are isolated
@@ -1227,16 +1227,17 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       allocate(e_te(2,0), i_te(2,0), rr_te(3,0), ii_te(2,0), neigh_te(2,0))
       allocate(o_te(2,0), t_te(3,0))
     endif
-    call new_hdf5_group(comp_loc, 'Trailing_Edge', te_loc)
-    call write_hdf5(    e_te,             'e_te',te_loc)
-    call write_hdf5(n_e_te_panel, 'n_e_te_panel',te_loc)
-    call write_hdf5(    i_te,             'i_te',te_loc)
-    call write_hdf5(   rr_te,            'rr_te',te_loc)
-    call write_hdf5(   ii_te,            'ii_te',te_loc)
-    call write_hdf5(neigh_te,         'neigh_te',te_loc)
-    call write_hdf5(    o_te,             'o_te',te_loc)
-    call write_hdf5(    t_te,             't_te',te_loc)
-    call write_hdf5(scale_te,         'scale_te',te_loc)
+    call new_hdf5_group(comp_loc,  'Trailing_Edge', te_loc)
+    call write_hdf5(    e_te,              'e_te',te_loc)
+    call write_hdf5(e_te_fountain, 'e_te_fountain',te_loc)
+    call write_hdf5(n_e_te_panel,   'n_e_te_panel',te_loc)
+    call write_hdf5(    i_te,              'i_te',te_loc)
+    call write_hdf5(   rr_te,             'rr_te',te_loc)
+    call write_hdf5(   ii_te,             'ii_te',te_loc)
+    call write_hdf5(neigh_te,          'neigh_te',te_loc)
+    call write_hdf5(    o_te,              'o_te',te_loc)
+    call write_hdf5(    t_te,              't_te',te_loc)
+    call write_hdf5(scale_te,          'scale_te',te_loc)
     call close_hdf5_group(te_loc)
   endif
 
@@ -2226,7 +2227,7 @@ end subroutine build_te_general
 !! structure of parametric components
 subroutine build_te_parametric ( ee , rr , ElType , &
                 npoints_chord_tot , nelems_span , &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel) !te as an output
+                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain) !te as an output
 
   integer , intent(in)  :: ee(:,:)
   real(wp), intent(in)  :: rr(:,:)
@@ -2239,6 +2240,14 @@ subroutine build_te_parametric ( ee , rr , ElType , &
   integer               :: nelems_chord
   integer               :: i1
   integer               :: n_e_te_panel
+  !> todo add as input 
+  logical               :: suppress_fountain 
+  real(wp)              :: rr_fountain 
+  integer , allocatable :: e_te_fountain(:) 
+  integer               :: count 
+
+  rr_fountain = 0.05_wp 
+  suppress_fountain = .true.
 
   nelems_chord = npoints_chord_tot - 1
   n_e_te_panel = 0
@@ -2252,6 +2261,10 @@ subroutine build_te_parametric ( ee , rr , ElType , &
   else
     e_te(1,:) = (/(   (i1  )*nelems_chord , i1=1,nelems_span)/)
   end if
+
+  !do i1 = 1, size(e_te,2)
+  !  write(*,*) 'e_te(1,i) = ', e_te(1,i1) ! element of the trailing edge 
+  !end do 
 
   !> i_te: goes with the nodes
   allocate(i_te(2,nelems_span+1)) ; i_te = 0
@@ -2268,10 +2281,43 @@ subroutine build_te_parametric ( ee , rr , ElType , &
     i_te(2,2:nelems_span+1) = (/ ( ee(4,  (i1  )*nelems_chord) , &
                                                             i1=1,nelems_span) /)
   end if
-
+  !do i1 = 1, size(i_te,2)
+  !  write(*,*) 'i_te(1,i) = ', i_te(1,i1) ! idx nodes of the trailing edge 
+  !end do
   !> rr_te 
   allocate(rr_te(3,nelems_span+1)) ; rr_te = 0.0_wp
   rr_te = 0.5_wp * ( rr(:,i_te(1,:)) + rr(:,i_te(2,:)) )
+
+  !do i1 = 1, size(rr_te,2)
+  !  write(*,*) 'rr_te(2,i) = ', rr_te(2,i1) ! nodes of the trailing edge 
+  !end do
+
+  !> get id of fountain nodes 
+  if ( suppress_fountain ) then
+    ! First, count the number of elements that meet the condition
+    count = 0
+    do i1 = 1, size(rr_te, 2)
+      if ( rr_te(2,i1) .lt. rr_fountain ) then !> along y axis
+        count = count + 1
+      end if
+    end do
+
+    ! Allocate id_fountain to the correct size
+    allocate(e_te_fountain(count))
+    count = 0
+
+    ! Populate id_fountain with the indices
+    do i1 = 1, size(rr_te, 2)
+      if ( rr_te(2,i1) .lt. rr_fountain ) then !> along y axis
+        count = count + 1
+        e_te_fountain(count) = e_te(1,i1)  
+      end if
+    end do
+    !> debug 
+    !do i1 = 1, size(id_fountain)
+    !  write(*,*) 'id_fountain(i1) = ', id_fountain(i1)
+    !end do
+  end if  
 
   !> ii_te 
   allocate(ii_te(2,nelems_span)) ; ii_te = 0
