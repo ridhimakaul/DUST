@@ -1508,16 +1508,21 @@ subroutine build_references(refs, reference_file)
           end do ! loop over the blades
           
           !> clean up (TODO check allocations/deallocations)
+          if (allocated(file_name)) deallocate(file_name)
+          if (allocated(hinge_coll)) deallocate(hinge_coll)
+          if (allocated(hinge_cyAm)) deallocate(hinge_cyAm)
+          if (allocated(hinge_cyPh)) deallocate(hinge_cyPh)
+
           if ( n_dofs .gt. 0 ) then   
             deallocate(hinge_type)
             deallocate(hinge_offs)         
             if (allocated(input_from_file)) then 
-              if (any(input_from_file)) then
-                deallocate(file_name)
-                deallocate(hinge_coll)
-                deallocate(hinge_cyAm)
-                deallocate(hinge_cyPh) 
-              endif
+              !if (any(input_from_file)) then
+              !  deallocate(file_name)
+              !  deallocate(hinge_coll)
+              !  deallocate(hinge_cyAm)
+              !  deallocate(hinge_cyPh) 
+              !endif
               deallocate(input_from_file)
             elseif (harmonic_input) then 
               deallocate(collective_mbc)
