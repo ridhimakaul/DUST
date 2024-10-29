@@ -100,7 +100,7 @@ use mod_hdf5_io, only: &
   check_dset_hdf5
 
 use mod_math, only: &
-  cross
+  cross, sort_vector_real
 
 !----------------------------------------------------------------------
 
@@ -1163,10 +1163,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
             npoints_chord_tot , nelems_span_tot , &
             e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output
       else
-        if(.not. suppress_te) call build_te_general ( ee , rr , ElType , &
+        if(.not. suppress_te) call build_te_general ( ee , rr , y_fountain, ElType , &
                   tol_sewing , inner_product_threshold , &
                   te_proj_logical , te_proj_dir , te_proj_vec , &
-                  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                  e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                             !te as an output
       end if
 
@@ -1176,10 +1176,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
       if ( mesh_symmetry ) call update_connectivity_symmetry( ee , rr , neigh )
 
-      if(.not. suppress_te) call build_te_general ( ee , rr , ElType , &
+      if(.not. suppress_te) call build_te_general ( ee , rr , y_fountain, ElType , &
                 tol_sewing , inner_product_threshold , &
                 te_proj_logical , te_proj_dir , te_proj_vec , &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                           !te as an output
 
     case( 'parametric' , 'pointwise' )
@@ -1190,6 +1190,16 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         if(.not. suppress_te) call build_te_parametric( ee , rr , y_fountain, ElType,   &
           npoints_chord_tot , nelems_span_tot , &
           e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output 
+          !> debug output
+          !do i = 1, size(rr, 2)
+          !  write(*,*) 'rr', rr(:,i)
+          !enddo
+          !do i = 1, size(ee, 2)
+          !  write(*,*) 'ee', i, ee(:,i)
+          !enddo 
+          !do i = 1, size(e_te_fountain,2) 
+          !  write(*,*) 'e_te_fountain', e_te_fountain(:,i)
+          !enddo
       elseif(ElType .eq. 'a') then
         allocate(neigh(size(ee,1), size(ee,2)))
         neigh = 0 !All actuator disk are isolated
@@ -1286,7 +1296,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   !> cleanup
   deallocate(ee,rr)
   deallocate(ee_virtual, rr_virtual)
-  deallocate(e_te_fountain)
+  if (allocated(e_te_fountain)) deallocate(e_te_fountain)
   !> hinges cleanup
   do i = 1 , n_hinges
     deallocate( hinges(i)%rr )
@@ -1839,13 +1849,14 @@ end subroutine build_connectivity_parametric
 !! calls different subroutines to merge the neighbouring nodes (for
 !! open trailing edges), build an updated connectivity, then
 !! generate all the trailing edge structures
-subroutine build_te_general ( ee , rr , ElType , &
+subroutine build_te_general ( ee , rr , y_fountain, ElType , &
                   tol_sewing , inner_prod_thresh ,  &
                   te_proj_logical , te_proj_dir , te_proj_vec , &
-                  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                  e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te)
                                                       
   integer   , intent(in)          :: ee(:,:)
   real(wp)  , intent(in)          :: rr(:,:)
+  real(wp)  , intent(in)          :: y_fountain
   character , intent(in)          :: ElType
   real(wp)  , intent(in)          :: tol_sewing
   real(wp)  , intent(in)          :: inner_prod_thresh
@@ -1855,6 +1866,7 @@ subroutine build_te_general ( ee , rr , ElType , &
   !> TE structures
   integer , allocatable           :: e_te(:,:), i_te(:,:) , ii_te(:,:)
   integer , allocatable           :: neigh_te(:,:), o_te(:,:)
+  integer , allocatable           :: e_te_fountain(:,:) 
   real(wp), allocatable           :: rr_te(:,:), t_te(:,:)
   real(wp), allocatable           :: rr_m(:,:)
   integer , allocatable           :: ee_m(:,:), i_m(:,:)
@@ -1868,7 +1880,7 @@ subroutine build_te_general ( ee , rr , ElType , &
 
   call find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
                       te_proj_logical , te_proj_dir , te_proj_vec , &
-                      e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                      e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
 
   contains
 
@@ -1957,7 +1969,7 @@ end subroutine merge_nodes_general
 
 subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
                 te_proj_logical , te_proj_dir , te_proj_vec ,  &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                       !te as an output
 
   real(wp), intent(in)                :: rr(:,:)
@@ -1967,7 +1979,7 @@ subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
   character(len=*), intent(in)        :: te_proj_dir
   real(wp)  , intent(in)              :: te_proj_vec(:)
   !> Actual arrays 
-  integer , allocatable , intent(out) :: e_te(:,:), i_te(:,:), ii_te(:,:)
+  integer , allocatable , intent(out) :: e_te(:,:), i_te(:,:), ii_te(:,:), e_te_fountain(:,:)
   integer , allocatable , intent(out) :: neigh_te(:,:), o_te(:,:)
   real(wp), allocatable , intent(out) :: rr_te(:,:), t_te(:,:)
   !> TMP arrays 
@@ -2113,6 +2125,10 @@ subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
   if (allocated(e_te)) deallocate(e_te)
   allocate(e_te(2,ne_te)) ; e_te = e_te_tmp(:,1:ne_te)
 
+  !> dummy fountain elements (TODO: currently only supported for parametric and pointwise elements) 
+  if (allocated(e_te_fountain)) deallocate(e_te_fountain) 
+  allocate(e_te_fountain(2,ne_te)) ; e_te_fountain = 0 
+  
   ! From tmp to actual e_te array 
   if (allocated(i_te)) deallocate(i_te)
   allocate(i_te(2,nn_te)) ; i_te = i_te_tmp(:,1:nn_te)
@@ -2238,19 +2254,20 @@ subroutine build_te_parametric ( ee , rr , y_fountain,  ElType , &
   integer , intent(in)  :: npoints_chord_tot , nelems_span
   !> te structures
   integer , allocatable :: e_te(:,:) , i_te(:,:) , ii_te(:,:)
-  integer , allocatable :: neigh_te(:,:) , o_te(:,:)
-  real(wp), allocatable :: rr_te(:,:) , t_te(:,:)
+  integer , allocatable :: neigh_te(:,:) , o_te(:,:), ind(:) 
+  real(wp), allocatable :: rr_te(:,:) , t_te(:,:), y_te_sorted(:), y_te_notsorted(:)
   integer               :: nelems_chord
   integer               :: i1
   integer               :: n_e_te_panel
   !> todo add as input 
   integer , allocatable :: e_te_fountain(:, :) 
   
+  
   nelems_chord = npoints_chord_tot - 1
   n_e_te_panel = 0
-  
   ! e_te: goes with the elements 
   allocate(e_te(2,nelems_span)) ; e_te = 0
+
   if ( ElType .eq. 'p' ) then
     e_te(1,:) = (/(   (i1  )*nelems_chord , i1=1,nelems_span)/)
     e_te(2,:) = (/( 1+(i1-1)*nelems_chord , i1=1,nelems_span)/)
@@ -2278,18 +2295,27 @@ subroutine build_te_parametric ( ee , rr , y_fountain,  ElType , &
   !> rr_te 
   allocate(rr_te(3,nelems_span+1)) ; rr_te = 0.0_wp
   rr_te = 0.5_wp * ( rr(:,i_te(1,:)) + rr(:,i_te(2,:)) )
-
+  
   ! Allocate id_fountain to the correct size
   allocate(e_te_fountain(2, nelems_span)); e_te_fountain = 0 
+  !!> debug 
+  !do i1 = 1, size(rr_te, 2)
+  !  write(*,*) 'rr_te(i1) = ', rr_te(2, i1)
+  !end do
+  !> debug
   ! Populate id_fountain with the indices
   do i1 = 1, size(rr_te, 2)
     if ( rr_te(2, i1) .lt. y_fountain ) then !> along y axis
-      if ( ElType .eq. 'p' ) then 
-        e_te_fountain(1, i1) = e_te(1, i1)
-        e_te_fountain(2, i1) = e_te(2, i1) 
-      else
-        e_te_fountain(1, i1) = e_te(1, i1)
-      end if 
+      if (i1 .gt. size(e_te, 2)) then 
+        !> do nothing (only for mirrored cases) 
+      else 
+        if ( ElType .eq. 'p' ) then 
+          e_te_fountain(1, i1) = e_te(1, i1)
+          e_te_fountain(2, i1) = e_te(2, i1) 
+        else
+          e_te_fountain(1, i1) = e_te(1, i1)
+        end if
+      endif  
     end if
   end do 
     
@@ -2344,6 +2370,8 @@ subroutine build_te_parametric ( ee , rr , y_fountain,  ElType , &
 
   end if
 
+  !> clean up
+  !deallocate(ind, y_te_sorted) 
 
 end subroutine build_te_parametric
 

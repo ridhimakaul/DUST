@@ -1484,7 +1484,11 @@ subroutine load_components(geo, in_file, out_file, te)
         call read_hdf5_al(     neigh_te,       'neigh_te', te_loc)
         call read_hdf5_al(         o_te,           'o_te', te_loc)
         call read_hdf5_al(         t_te,           't_te', te_loc)
-        
+        !> debug 
+        !do i1 = 1, size(e_te,2)
+        !  write(*,*) 'e_te         ', e_te(1,i1) 
+        !  write(*,*) 'e_te_fountain', e_te_fountain(1,i1)
+        !enddo 
         if(check_dset_hdf5('scale_te',te_loc)) then
           call read_hdf5(scale_te, 'scale_te',te_loc)
         else
@@ -1760,6 +1764,10 @@ subroutine load_components(geo, in_file, out_file, te)
       if (.not.allocated(te%e)) then ! it should be enough
         allocate(te%e         (2,ne_te))
         allocate(te%e_fountain(2,ne_te))
+        !do i1 = 1, ne_te
+        !  write(*,*) 'e_te(1,i1) = ', e_te(1,i1) 
+        !  write(*,*) 'e_te_fountain(1,i1) = ', e_te_fountain(1,i1) 
+        !enddo 
         !> number of panels in the trailing edge
         te%nte_surfpan = n_e_te_panel   
         do i1 = 1, ne_te

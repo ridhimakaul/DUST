@@ -253,8 +253,8 @@ subroutine read_mesh_parametric(mesh_file, ee, rr, y_fountain, nelem_chord, ref_
                 multiple=.true.) 
   
   !> y_fountain 
-  call pmesh_prs%CreateRealOption('Upper y-coordinates beyond which the wake particles are not released', & 
-                                  'y_fountain', '0.0')
+  call pmesh_prs%CreateRealOption('y_fountain', 'Upper y-coordinates beyond which the wake particles are not released', & 
+                                  '0.0',  multiple=.false.)
   
   !> Read the parameters
   call pmesh_prs%read_options(mesh_file,printout_val=.true.)

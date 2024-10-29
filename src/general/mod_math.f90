@@ -113,12 +113,12 @@ subroutine linear_interp_vector(val_vec , t_vec , t , val)
   ! Check if t \in [ minval(t_vec) , maxval(t_vec) ]
   if ( t .le. minval(t_vec)-eps ) then
     write(*,*) t, minval(t_vec)
-    call error(this_sub_name, this_mod_name, 'x value requested to be &
+    call warning(this_sub_name, this_mod_name, 'x value requested to be &
           &interpolated is lower than the minimum of the interpolation data')
   end if
   if ( t .ge. maxval(t_vec)+eps ) then
     write(*,*) t, maxval(t_vec)
-    call error(this_sub_name, this_mod_name, 'x value requested to be &
+    call warning(this_sub_name, this_mod_name, 'x value requested to be &
           &interpolated is higher than the maximum of the interpolation data')
   end if
 
@@ -157,11 +157,11 @@ subroutine linear_interp_array( val_arr , t_vec , t , val )
 
   ! Check if t \in [ minval(t_vec) , maxval(t_vec) ]
   if ( t .le. minval(t_vec)-eps ) then
-    call error(this_sub_name, this_mod_name, 'x value requested to be &
+    call warning(this_sub_name, this_mod_name, 'x value requested to be &
           &interpolated is lower than the minimum of the interpolation data')
   end if
   if ( t .ge. maxval(t_vec)+eps ) then
-    call error(this_sub_name, this_mod_name, 'x value requested to be &
+    call warning(this_sub_name, this_mod_name, 'x value requested to be &
           &interpolated is higher than the maximum of the interpolation data')
   end if
 
