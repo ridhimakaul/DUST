@@ -215,6 +215,8 @@ type t_sim_param
   logical :: suppress_wake
   !> suppress the initial wake after n timesteps
   integer :: suppress_wake_nsteps 
+  !> suppress the wake below y_fountain before n timesteps
+  integer :: suppress_fountain_nsteps 
 
   !Lifting Lines
   character(len=max_char_len) :: llSolver
@@ -392,7 +394,8 @@ subroutine create_param_main(prms)
   !> treatment of the initial wake 
   call prms%CreateLogicalOption('suppress_wake','Suppress the initial wake','F') 
   call prms%CreateIntOption('suppress_wake_nsteps','Suppress the initial wake after n timesteps', '100') 
-
+  !> remove fountain effect 
+  call prms%CreateIntOption('suppress_fountain_nsteps','Suppress the wake below y_fountain before n timesteps', '1')  
   !> Integration 
   call prms%CreateStringOption('integrator', &
                             &'integrator solver: Euler or low storage RK','euler')  
@@ -932,6 +935,8 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
   sim_param%suppress_wake         = getlogical(prms, 'suppress_wake') 
   !> n time steps for wake suppression
   sim_param%suppress_wake_nsteps  = getint(prms, 'suppress_wake_nsteps') 
+  !> n time steps for fountain suppression (start releasing wake from inboard blade) 
+  sim_param%suppress_fountain_nsteps = getint(prms, 'suppress_fountain_nsteps') 
 
   !> Lifting line elements
   sim_param%llSolver                        = getstr(    prms, 'll_solver')

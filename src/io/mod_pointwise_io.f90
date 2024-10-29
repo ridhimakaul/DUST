@@ -139,32 +139,33 @@ contains
 !----------------------------------------------------------------------
 !> read pointwise input file and build ee, rr arrays of connectivity
 !  and point coordinates
-subroutine read_mesh_pointwise ( mesh_file , ee , rr , nelem_chord, ref_chord_fraction, ElType, &
-                              npoints_chord_tot , nelem_span_tot, &
-                              airfoil_list_actual, i_airfoil_e, normalised_coord_e, & 
-                              aero_table_out, thickness)
+subroutine read_mesh_pointwise (mesh_file, ee, rr, y_fountain, nelem_chord, ref_chord_fraction, ElType, &
+                                npoints_chord_tot , nelem_span_tot, &
+                                airfoil_list_actual, i_airfoil_e, normalised_coord_e, & 
+                                aero_table_out, thickness) 
 
 
   character(len=*), intent(in)                                      :: mesh_file
+  character, intent(in)                                             :: ElType
+  real(wp), intent(in)                                              :: ref_chord_fraction
+  integer, intent(in)                                               :: nelem_chord 
   integer  , allocatable, intent(out)                               :: ee(:,:)
   real(wp) , allocatable, intent(out)                               :: rr(:,:)
+  real(wp) , intent(out)                                            :: y_fountain
   integer,  allocatable, intent(out), optional                      :: i_airfoil_e(:,:)
   real(wp), allocatable, intent(out), optional                      :: normalised_coord_e(:,:)
-  character(len=max_char_len), allocatable , intent(out), optional  :: airfoil_list_actual(:)
+  real(wp), allocatable, intent(out), optional                      :: thickness(:,:) 
+  character(len=max_char_len), allocatable , intent(out), optional  :: airfoil_list_actual(:) 
   integer  , intent(out), optional                                  :: npoints_chord_tot, nelem_span_tot
+  logical, intent(out), optional                                    :: aero_table_out
 
   !> Parser and sub-parsers
   type(t_parse)                                                     :: pmesh_prs
   type(t_parse) , pointer                                           :: point_prs , line_prs
-  logical, intent(out), optional                                    :: aero_table_out
   logical                                                           :: aero_table
-  integer, intent(in)                                               :: nelem_chord
   character(max_char_len)                                           :: type_chord
-  character, intent(in)                                             :: ElType
-  real(wp), intent(in)                                              :: ref_chord_fraction
-
+  
   real(wp), allocatable                                             :: chord_fraction(:)
-  real(wp), allocatable, intent(out), optional                      :: thickness(:,:) 
   real(wp)                                                          :: thickness_section                             
   !> Point and line structures
   type(t_point) , allocatable                                       :: points(:)
@@ -219,6 +220,9 @@ subroutine read_mesh_pointwise ( mesh_file , ee , rr , nelem_chord, ref_chord_fr
   r_te_moving = getreal(pmesh_prs,'r_te_moving')
   x_refinement = getreal(pmesh_prs,'x_refinement')
   !> end geo series mesh
+
+  !> y fountain 
+  y_fountain = getreal(pmesh_prs,'y_fountain') 
 
   aero_table = getlogical(pmesh_prs,     'airfoil_table_correction')
   
@@ -496,13 +500,14 @@ end subroutine read_mesh_pointwise
 ! - read_mesh_ll (io/mod_ll_io) -> airfoil_table as Input,
 !                                  i_airtoil_e ,  normalised_coord_e ,
 !                                  chord_p , theta_p
-subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, ElType, &
+subroutine read_mesh_pointwise_ll(mesh_file, ee, rr, y_fountain, ElType, &
                         airfoil_list_actual, nelem_span_list, &
                         i_airfoil_e , normalised_coord_e    , &
                         npoints_chord_tot , nelem_span_tot  , &
-                        chord_p,theta_p,theta_e )
+                        chord_p,theta_p,theta_e)
 
   character(len=*), intent(in)                              :: mesh_file
+  character, intent(in)                                     :: ElType
   integer  , allocatable, intent(out)                       :: ee(:,:)
   real(wp) , allocatable, intent(out)                       :: rr(:,:)
   character(len=max_char_len), allocatable , intent(out)    :: airfoil_list_actual(:)
@@ -511,6 +516,7 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, ElType, &
   real(wp) , allocatable, intent(out)                       :: normalised_coord_e(:,:)
   integer  ,              intent(out)                       :: npoints_chord_tot, nelem_span_tot
   real(wp) , allocatable, intent(out)                       :: chord_p(:),theta_p(:),theta_e(:)
+  real(wp) ,              intent(out)                       :: y_fountain
 
   real(wp)                                                  :: s_cen_e 
   logical                                                   :: aero_table 
@@ -519,7 +525,6 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, ElType, &
   type(t_parse), pointer                                    :: point_prs, line_prs
   !>
   integer                                                   :: nelem_chord
-  character, intent(in)                                     :: ElType
   logical                                                   :: mesh_flat 
 
   !> point and line structures
@@ -565,6 +570,8 @@ subroutine read_mesh_pointwise_ll(mesh_file,ee,rr, ElType, &
     write(*,*) ' expected ElType = "l", but got: ', Eltype
     write(*,*) ' Stop. ' ; stop
   end if
+
+  y_fountain = getreal(pmesh_prs, 'y_fountain') 
 
   !> Option for flat meshes: panels are not rotated, but normals and
   !! tangent vectors are rotated with the twist
@@ -1614,7 +1621,9 @@ subroutine set_parser_pointwise( eltype , pmesh_prs , point_prs , line_prs )
                   'flip section definition, e.g. for box wing configurations' , &
                   'F')
   end if
-
+  ! == Remove fountain (for hover condition) == 
+  call pmesh_prs%CreateRealOption('y_fountain', &
+                'Upper y-coordinates beyond which the wake particles are not released', '0.0' ) 
   ! === Line sub-parser ===
   call pmesh_prs%CreateSubOption('Line','Line group',line_prs, &
                 multiple=.true.)
