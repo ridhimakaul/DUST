@@ -5,6 +5,7 @@ CMAKE_MINIMUM_REQUIRED(VERSION 2.6...3.21)
 OPTION(USE_CUDA "Enable CUDA for acceleration" OFF) 
 IF (USE_CUDA) 
   PROJECT(Dust LANGUAGES Fortran CUDA CXX C)
+  ADD_DEFINITIONS(-DUSE_CUDA)
 ELSE() 
   PROJECT(Dust)   
   ENABLE_LANGUAGE(Fortran) 
@@ -120,8 +121,7 @@ IF(USE_CUDA)
   IF  (CUDAToolkit_FOUND)
     message( STATUS "Found CUDA ${CUDA_VERSION}" )
     message( STATUS "    CUDA_CUDART_LIBRARY: CUDA::cudart" )
-    #message( STATUS "    CUDA_CUBLAS_LIBRARIES: CUDA::cublas" )
-
+    #message( STATUS "    CUDA_CUBLAS_LIBRARIES: CUDA::cublas" ) 
     include_directories( ${CUDAToolkit_INCLUDE_DIRS} )
 
         IF (GPU_TARGET)
@@ -291,34 +291,35 @@ ENDIF()
 
 #add executables to be compiled
 IF (USE_CUDA) 
+
   #dust
   ADD_EXECUTABLE(dust  ${PROJECT_SOURCE_DIR}/src/dust.f90)
   ADD_DEPENDENCIES(dust dustlib cuda_functions)
-  TARGET_LINK_LIBRARIES(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)  
+  TARGET_LINK_LIBRARIES(dust PRIVATE dustlib cuda_functions ${linkedlibs} stdc++ CUDA::cudart)  
   TARGET_INCLUDE_DIRECTORIES(dust PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_pre
   ADD_EXECUTABLE(dust_pre  ${PROJECT_SOURCE_DIR}/src/dust_pre.f90)
   ADD_DEPENDENCIES(dust_pre dustlib cuda_functions)
-  TARGET_LINK_LIBRARIES(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  TARGET_LINK_LIBRARIES(dust_pre PRIVATE dustlib cuda_functions ${linkedlibs} stdc++ CUDA::cudart)
   TARGET_INCLUDE_DIRECTORIES(dust_pre PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_post 
   ADD_EXECUTABLE(dust_post  ${PROJECT_SOURCE_DIR}/src/dust_post.f90)
   ADD_DEPENDENCIES(dust_post dustlib cuda_functions)
-  TARGET_LINK_LIBRARIES(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++)
+  TARGET_LINK_LIBRARIES(dust_post PRIVATE dustlib cuda_functions ${linkedlibs} stdc++ CUDA::cudart)
   TARGET_INCLUDE_DIRECTORIES(dust_post PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_test 
   ADD_EXECUTABLE(dust_test  ${PROJECT_SOURCE_DIR}/src/dust_test.f90)
   ADD_DEPENDENCIES(dust_test dustlib cuda_functions)
-  TARGET_LINK_LIBRARIES(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  TARGET_LINK_LIBRARIES(dust_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++ CUDA::cudart) 
   TARGET_INCLUDE_DIRECTORIES(dust_test PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
   #dust_post_test 
   ADD_EXECUTABLE(dust_post_test  ${PROJECT_SOURCE_DIR}/src/dust_post_test.f90)
   ADD_DEPENDENCIES(dust_post_test dustlib cuda_functions)
-  TARGET_LINK_LIBRARIES(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++) 
+  TARGET_LINK_LIBRARIES(dust_post_test PRIVATE dustlib cuda_functions ${linkedlibs} stdc++ CUDA::cudart) 
   TARGET_INCLUDE_DIRECTORIES(dust_post_test PRIVATE ${PROJECT_SOURCE_DIR}/src/cuda) 
 
 ELSE() 

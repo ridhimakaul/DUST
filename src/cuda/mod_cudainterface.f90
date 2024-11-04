@@ -6,12 +6,28 @@ use iso_c_binding, only: &
 implicit none 
 
 public :: cuda_direct_sum, cuda_update_vel, cuda_build_row, cuda_apply_multipole, &
-          cuda_calculate_multipole
+          cuda_calculate_multipole, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy
 
 private 
 
 
-interface
+interface 
+
+  integer(c_int) function cuda_stream_create(stream) bind(C, name = "cudaStreamCreate")
+    use iso_c_binding
+    integer(c_int), intent(out) :: stream
+  end function cuda_stream_create
+
+  integer(c_int) function cuda_stream_synchronize(stream) bind(C, name = "cudaStreamSynchronize")
+    use iso_c_binding
+    integer(c_int), intent(in) :: stream
+  end function cuda_stream_synchronize
+
+  integer(c_int) function cuda_stream_destroy(stream) bind(C, name = "cudaStreamDestroy")
+    use iso_c_binding
+    integer(c_int), intent(in) :: stream
+  end function cuda_stream_destroy
+
   subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
                             use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
                             result_vel, result_rotu, result_stretch, result_diff)    &
