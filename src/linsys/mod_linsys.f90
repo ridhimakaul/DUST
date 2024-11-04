@@ -88,7 +88,7 @@ use mod_wind, only: &
 use iso_c_binding, only:  &
   c_double, c_int, c_float, c_bool 
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_cudainterface, only: &
   cuda_update_vel, cuda_build_row
 #endif 
@@ -493,7 +493,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     
   !> 1.3) Compute the vortex particle induced velocity with GPU
   ! Compute the vortex particles induced velocity with GPU
-#if USE_CUDA
+#if defined(USE_CUDA)
   call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
                       cen, elem_cen,                     &
                       dir, mag, rVortex,                 &
@@ -584,7 +584,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
 
   !write(*,*) 'gpu'
   !> 2.3) Call CUDA interface to assembly the linear system 
-#if USE_CUDA
+#if defined(USE_CUDA)
   call cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
                       n_ver, id_sp, id_vl,                               &
                       vert,                                              &

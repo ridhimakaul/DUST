@@ -83,7 +83,7 @@ use mod_vortlatt, only: &
 use mod_stripe, only: &
   t_stripe
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_liftlin, only: &
   update_liftlin, t_liftlin_p, &
   build_ll_kernel, &
@@ -113,7 +113,7 @@ use mod_c81, only: &
 use mod_linsys_vars, only: &
   t_linsys
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_linsys, only: &
   initialize_linsys, assemble_linsys, assemble_linsys_GPU, solve_linsys, destroy_linsys, &
   factorize_kutta, dump_linsys 
@@ -727,7 +727,7 @@ it = 1
     !>-------------- Assemble the system ------
     t0 = dust_time()
     sel = size(elems) ! total number of elements
-#if USE_CUDA 
+#if defined(USE_CUDA)
     if (sim_param%use_gpu) then
       call assemble_linsys_gpu(linsys, geo, elems, elems_expl, wake) 
     else
@@ -790,7 +790,7 @@ if (sim_param%debug_level .ge. 20 .and. time_2_debug_out) &
           elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag
         enddo
       endif
-#if USE_CUDA
+#if defined(USE_CUDA)
       if (sim_param%use_gpu) then 
         call solve_liftlin_GPU(elems_ll, elems_tot, elems, elems_ad,    &
               (/ wake%pan_p, wake%rin_p/), wake%part_p, wake%end_vorts, & 

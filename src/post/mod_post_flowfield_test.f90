@@ -94,10 +94,10 @@ use mod_aeroel, only: &
   c_elem, c_vort_elem,  &
   t_elem_p, t_vort_elem_p 
 
-!#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_cudainterface, only: &
   cuda_update_vel 
-!#endif 
+#endif 
 
 use iso_c_binding, only: & 
   c_double, c_int, c_float 
@@ -313,7 +313,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
     !> Compute fields to be plotted +++++++++++++++++++++++++++++
     t0 = dust_time()
 
-#if USE_CUDA
+#if defined(USE_CUDA)
     if (use_gpu) then
       call compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, vars)
     else
@@ -525,7 +525,7 @@ subroutine compute_fields_GPU(wake, xbox, ybox, zbox, t, probe_vel, probe_p, var
       end do
     end do
   end do
-#if USE_CUDA
+#if defined (USE_CUDA) 
   !> Call the GPU function
   call cuda_update_vel(n_prt, n_box, max_prt, id_part, &
                       cen, box_pos,                    & 

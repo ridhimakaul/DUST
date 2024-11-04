@@ -66,7 +66,7 @@ use mod_aeroel, only: &
 use mod_vortpart, only: &
   initialize_vortpart
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_wake_test, only: &
   t_wake, update_wake_CPU, update_wake_GPU,  &
   initialize_wake, prepare_wake, complete_wake

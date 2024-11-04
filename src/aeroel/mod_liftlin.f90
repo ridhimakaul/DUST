@@ -87,7 +87,7 @@ use mod_vortline, only: &
 use mod_wind, only: &
   variable_wind
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_cudainterface, only: & 
   cuda_update_vel
 #endif 
@@ -947,7 +947,7 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
     elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
   end do
 
-#if USE_CUDA
+#if defined(USE_CUDA)
   ! Compute the vortex particles induced velocity with GPU
   call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
                       cen, elem_cen,                     &

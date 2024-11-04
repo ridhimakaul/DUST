@@ -76,7 +76,7 @@ use mod_wind, only: &
 use iso_c_binding, only: & 
   c_double, c_int, c_float, c_bool
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_cudainterface, only: &
   cuda_apply_multipole, cuda_calculate_multipole
 #endif 
@@ -1690,7 +1690,7 @@ subroutine apply_multipole_optimized_GPU(n_prt, max_prt, cen, dir, rVortex, mag,
   
   !> profile
   tsta = dust_time()
-#if USE_CUDA
+#if defined(USE_CUDA)
   call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
                           part_idx_start, part_intlist_npart, part_intlist_idx,                 &
                           octree_leaf_cen,                                                      &

@@ -85,7 +85,7 @@ use mod_hdf5_io, only: &
 use mod_wind, only: &
   variable_wind
 
-#if USE_CUDA
+#if defined(USE_CUDA)
 use mod_octree_test, only: &
   t_octree, sort_particles, calculate_multipole, &
   apply_multipole_optimized_CPU, &
@@ -96,7 +96,7 @@ use mod_octree_test, only: &
   apply_multipole_optimized_CPU
 #endif 
 
-#if USE_CUDA 
+#if defined(USE_CUDA)
 use mod_cudainterface, only: &
   cuda_direct_sum
 #endif 
@@ -418,7 +418,7 @@ subroutine update_wake_GPU(wake, octree)
     mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
     vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
   end do
-#if USE_CUDA 
+#if defined(USE_CUDA)
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
     call cuda_direct_sum(n_prt, max_prt, id_part,                              & 
