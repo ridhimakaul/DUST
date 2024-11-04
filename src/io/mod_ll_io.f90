@@ -78,11 +78,11 @@ contains
 
 !----------------------------------------------------------------------
 
-subroutine read_mesh_ll(mesh_file,ee,rr, &
+subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
                         airfoil_list_actual, nelem_span_list, &
                         i_airfoil_e , normalised_coord_e    , &
                         npoints_chord_tot , nelem_span_tot  , &
-                                            chord_p,theta_p,theta_e)
+                        chord_p,theta_p,theta_e)
 
   character(len=*), intent(in)                            :: mesh_file
   integer  , allocatable, intent(out)                     :: ee(:,:)
@@ -94,7 +94,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
   real(wp) , allocatable, intent(out)                     :: normalised_coord_e(:,:)
   integer  ,              intent(out)                     :: npoints_chord_tot, nelem_span_tot
   real(wp) , allocatable, intent(out)                     :: chord_p(:),theta_p(:),theta_e(:)
-
+  real(wp) , intent(out)                                  :: y_fountain 
   type(t_parse)                                           :: pmesh_prs
 
   logical                                                 :: twist_linear_interp
@@ -184,7 +184,8 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
                 multiple=.true.);
   call pmesh_prs%CreateRealOption( 'y_refinement', 'spanwise station to which the refinement start', &
                 multiple=.true.); 
-  
+  call pmesh_prs%CreateRealOption( 'y_fountain', &
+                                  'Upper y-coordinates beyond which the wake particles are not released', '0.0');
   !read the parameters
   call pmesh_prs%read_options(mesh_file, printout_val=.true.)
 
@@ -193,6 +194,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, &
   ElType  = getstr(pmesh_prs,'el_type')
   symmetry= getlogical(pmesh_prs,'mesh_symmetry')
   mesh_flat= getlogical(pmesh_prs,'mesh_flat')
+  y_fountain = getreal(pmesh_prs,'y_fountain') 
 
   if ( mesh_flat .and. trim(ElType) .ne. 'l' ) then
     call error(this_sub_name, this_mod_name, 'Inconsistent input: &

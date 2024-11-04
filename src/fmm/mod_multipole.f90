@@ -442,7 +442,7 @@ subroutine compute_der_ker(this, diff, delta, pexp)
   type(t_polyexp), intent(in) :: pexp
 
   integer :: i, j, k
-  real(wp) :: kmod, Rnorm2
+  real(wp) :: kmod, Rnorm2, delta_rel
   real(wp) :: sum1, sum2, sum1_1, sum2_1, sum1_3, sum2_3
   real(wp), allocatable :: bk(:), bk_1(:), bk_3(:)
   
@@ -452,9 +452,11 @@ subroutine compute_der_ker(this, diff, delta, pexp)
   allocate(this%Dc(3,3,pexp%n_mon_d(pexp%degree-2))); this%Dc = 0.0_wp
   !> coefficients of the kernel derivatives 
   allocate(bk(pexp%n_mon)); bk = 0.0_wp
+
   
+  delta_rel = delta*norm2(diff) ! make it relative to the distance between centers
   !Rosenhead and HOA 
-  Rnorm2 = sum(diff**2.0_wp) + delta**2.0_wp
+  Rnorm2 = sum(diff**2.0_wp) + delta_rel**2.0_wp
   !Singular
   !Rnorm2 = sum(diff**2) 
   
@@ -495,7 +497,7 @@ subroutine compute_der_ker(this, diff, delta, pexp)
         bk_1(pexp%idx(i,j,k)) = Rnorm2**(-0.5_wp)
         bk_3(pexp%idx(i,j,k)) = Rnorm2**(-1.5_wp) 
         bk(pexp%idx(i,j,k)) = bk_1(pexp%idx(i,j,k))/(4.0_wp*pi) + & 
-                              delta**2.0_wp*bk_3(pexp%idx(i,j,k))/(8.0_wp*pi)
+                              delta_rel**2.0_wp*bk_3(pexp%idx(i,j,k))/(8.0_wp*pi)
       else 
         
         !> bk1  
@@ -527,7 +529,7 @@ subroutine compute_der_ker(this, diff, delta, pexp)
         
         !> bk
         bk(pexp%idx(i,j,k)) = bk_1(pexp%idx(i,j,k))/(4.0_wp*pi) + &
-                              delta**2.0_wp*bk_3(pexp%idx(i,j,k))/(8.0_wp*pi) !> (2.21)   
+                              delta_rel**2.0_wp*bk_3(pexp%idx(i,j,k))/(8.0_wp*pi) !> (2.21)   
       endif 
     enddo; enddo; enddo
     deallocate(bk_1, bk_3)

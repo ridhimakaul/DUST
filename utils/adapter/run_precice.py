@@ -72,19 +72,17 @@ def run_precice(path, dt, path2mbdyn):
     n = mbd.socket.nnodes
     print(' n: ', n)
     print(" Initialize MBDyn adapter ")
-    try: 
-        adapter = MBDynAdapter(mbd)
-    except:
-        pass
+    #try: 
+    adapter = MBDynAdapter(mbd)
+    #except:
+    #    pass
     if ( adapter.debug ):
         print(' participant: ', adapter.p["name"] )
         print(' solver     : ', adapter.p["mesh"]["name"] )
         print(' fields     : ', adapter.p["fields"] )
     #> Start coupled simulation with PreCICE
-    try: 
-        adapter.runPreCICE(dt) 
-    except:
-        pass
+    adapter.runPreCICE(dt) 
+
     os.environ.pop("MBSOCK")    
     os.chdir(oldpwd)
     cwd = os.getcwd() 

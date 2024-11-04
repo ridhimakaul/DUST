@@ -94,10 +94,10 @@ use mod_aeroel, only: &
   c_elem, c_vort_elem,  &
   t_elem_p, t_vort_elem_p 
 
-#if USE_CUDA
+!#if USE_CUDA
 use mod_cudainterface, only: &
   cuda_update_vel 
-#endif 
+!#endif 
 
 use iso_c_binding, only: & 
   c_double, c_int, c_float 

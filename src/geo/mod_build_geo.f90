@@ -100,7 +100,7 @@ use mod_hdf5_io, only: &
   check_dset_hdf5
 
 use mod_math, only: &
-  cross
+  cross, sort_vector_real
 
 !----------------------------------------------------------------------
 
@@ -170,6 +170,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   character(len=max_char_len)  :: mesh_file
   integer, allocatable         :: ee(:,:), ee_virtual(:,:)
   real(wp), allocatable        :: rr(:,:), rr_virtual(:,:)
+  real(wp)                     :: y_fountain
   real(wp), allocatable        :: rr_sym(:,:), rr_sym_virtual(:,:)
   real(wp), allocatable        :: theta_e(:), theta_p(:), chord_p(:)
   character(len=max_char_len)  :: comp_el_type
@@ -243,7 +244,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   integer , allocatable       :: neigh_te(:,:), o_te(:,:)
   real(wp), allocatable       :: rr_te(:,:), t_te(:,:)
   integer                     :: n_e_te_panel
-
+  integer, allocatable        :: e_te_fountain(:, :) 
   integer :: i
 
 #if USE_PRECICE
@@ -416,6 +417,12 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         ', defined in file: '//trim(geo_file)//'. ElType must be:'// &
         ' p,v,l,a.')
   end if
+  
+  if ( trim(mesh_file_type) .eq. 'cgns' .and. trim(ElType) .ne. 'p' ) then
+    call error(this_sub_name, this_mod_name, &
+        'Element type for a cgns file can only be panel. ElType = ''p'' ' )
+  end if
+
   !> Hinges ---------------------------------------------------------------
   n_hinges = getint(geo_prs, 'n_hinges')
 
@@ -680,16 +687,16 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       !> directly, find a good way to do this
     
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, & 
-                                nelem_chord_virtual, ref_chord_fraction, 'p', &
+      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, y_fountain,       & 
+                                nelem_chord_virtual, ref_chord_fraction, 'p',              &
                                 npoints_chord_tot_virtual, nelems_span, hinges, n_hinges,  &
                                 mesh_mirror, mesh_symmetry, nelem_span_list, airfoil_list, & 
                                 i_airfoil_e, normalised_coord_e, aero_table, thickness) 
       
       !> Construction of the actual VL elements                         
-      call read_mesh_parametric(trim(mesh_file), ee, rr, & 
-                                nelem_chord, ref_chord_fraction, ElType, &
-                                npoints_chord_tot, nelems_span, hinges, n_hinges, & 
+      call read_mesh_parametric(trim(mesh_file), ee, rr, y_fountain,                       & 
+                                nelem_chord, ref_chord_fraction, ElType,                   &
+                                npoints_chord_tot, nelems_span, hinges, n_hinges,          & 
                                 mesh_mirror, mesh_symmetry, nelem_span_list, airfoil_list, & 
                                 i_airfoil_e, normalised_coord_e, aero_table, thickness)  
       
@@ -720,13 +727,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     elseif (ElType .eq. 'p') then
 
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, &
+      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, y_fountain, &
                                 nelem_chord_virtual, ref_chord_fraction, 'p', &
                                 npoints_chord_tot_virtual, nelems_span, hinges, n_hinges, &
                                 mesh_mirror, mesh_symmetry, nelem_span_list)
 
       !> Construction of the actual panels
-      call read_mesh_parametric(trim(mesh_file), ee, rr, & 
+      call read_mesh_parametric(trim(mesh_file), ee, rr, y_fountain, & 
                                 nelem_chord, ref_chord_fraction, ElType, &
                                 npoints_chord_tot, nelems_span, hinges, n_hinges, & 
                                 mesh_mirror, mesh_symmetry, nelem_span_list)
@@ -743,18 +750,18 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         end if
 
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, &
+      call read_mesh_parametric(trim(mesh_file), ee_virtual, rr_virtual, y_fountain, &
                                 nelem_chord_virtual, 0.25_wp, 'p', &
                                 npoints_chord_tot_virtual, nelems_span, hinges, n_hinges,  &
                                 mesh_mirror, mesh_symmetry, nelem_span_list, airfoil_list, & 
                                 i_airfoil_e, normalised_coord_e, aero_table, thickness)
 
       !> Construction of the actual LL elements  
-      call read_mesh_ll(trim(mesh_file), ee, rr, &
+      call read_mesh_ll(trim(mesh_file), ee, rr, y_fountain, &
                         airfoil_list   , nelem_span_list   , &
                         i_airfoil_e    , normalised_coord_e, &
                         npoints_chord_tot, nelems_span, &
-                        chord_p, theta_p, theta_e )
+                        chord_p, theta_p, theta_e)
       
       ! nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot = nelems_span
@@ -815,14 +822,14 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     if ( ( ElType .eq. 'v' )) then  
 
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual,      & 
-                              nelem_chord_virtual, ref_chord_fraction, 'p',  &
-                              npoints_chord_tot_virtual, nelems_span,        &
-                              airfoil_list, i_airfoil_e, normalised_coord_e, &
+      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual, y_fountain, & 
+                              nelem_chord_virtual, ref_chord_fraction, 'p',         &
+                              npoints_chord_tot_virtual, nelems_span,               &
+                              airfoil_list, i_airfoil_e, normalised_coord_e,        &
                               aero_table, thickness)  
 
       !> Construction of the actual VL elements
-      call read_mesh_pointwise(trim(mesh_file), ee, rr,                      & 
+      call read_mesh_pointwise(trim(mesh_file), ee, rr, y_fountain,          & 
                               nelem_chord, ref_chord_fraction, ElType,       &
                               npoints_chord_tot, nelems_span,                &
                               airfoil_list, i_airfoil_e, normalised_coord_e, &
@@ -845,14 +852,14 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     elseif (( ElType .eq. 'p' ) ) then
 
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual,     & 
+      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual, y_fountain, & 
                               nelem_chord_virtual, ref_chord_fraction, 'p', &
                               npoints_chord_tot_virtual, nelems_span )
 
       !> Construction of the actual surface panels
-      call read_mesh_pointwise(trim(mesh_file), ee, rr,                & 
+      call read_mesh_pointwise(trim(mesh_file), ee, rr, y_fountain,    & 
                               nelem_chord, ref_chord_fraction, ElType, &
-                              npoints_chord_tot, nelems_span )
+                              npoints_chord_tot, nelems_span)
       nelems_span_tot = nelems_span
 
     elseif ( ElType .eq. 'l' ) then 
@@ -864,15 +871,15 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       end if
 
       !> Construction of the virtual panels for collision avoidance
-      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual, & 
-                              nelem_chord_virtual, 0.25_wp, 'p',        &
-                              npoints_chord_tot_virtual, nelems_span )
+      call read_mesh_pointwise(trim(mesh_file), ee_virtual, rr_virtual, y_fountain, & 
+                              nelem_chord_virtual, 0.25_wp, 'p',                    &
+                              npoints_chord_tot_virtual, nelems_span)
 
       !> Construction of the actual LL elements
-      call read_mesh_pointwise_ll(trim(mesh_file), ee, rr, 'l',    &
-                                  airfoil_list, nelem_span_list,   &
-                                  i_airfoil_e, normalised_coord_e, &
-                                  npoints_chord_tot, nelems_span,  &
+      call read_mesh_pointwise_ll(trim(mesh_file), ee, rr, y_fountain, 'l',         &
+                                  airfoil_list, nelem_span_list,                    &
+                                  i_airfoil_e, normalised_coord_e,                  &
+                                  npoints_chord_tot, nelems_span,                   &
                                   chord_p, theta_p, theta_e )
                                   
       !> Nelems_span_tot will be overwritten if symmetry is required (around l.220)
@@ -1152,14 +1159,14 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
           &with the conventions of parametric component structures'
         call warning(this_sub_name, this_mod_name, msg)
         !TODO: IMPORTANT: what should be the behaviour here?
-        if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
+        if(.not. suppress_te) call build_te_parametric( ee , rr , y_fountain, ElType ,  &
             npoints_chord_tot , nelems_span_tot , &
-            e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
+            e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output
       else
-        if(.not. suppress_te) call build_te_general ( ee , rr , ElType , &
+        if(.not. suppress_te) call build_te_general ( ee , rr , y_fountain, ElType , &
                   tol_sewing , inner_product_threshold , &
                   te_proj_logical , te_proj_dir , te_proj_vec , &
-                  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                  e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                             !te as an output
       end if
 
@@ -1169,10 +1176,10 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
       if ( mesh_symmetry ) call update_connectivity_symmetry( ee , rr , neigh )
 
-      if(.not. suppress_te) call build_te_general ( ee , rr , ElType , &
+      if(.not. suppress_te) call build_te_general ( ee , rr , y_fountain, ElType , &
                 tol_sewing , inner_product_threshold , &
                 te_proj_logical , te_proj_dir , te_proj_vec , &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                           !te as an output
 
     case( 'parametric' , 'pointwise' )
@@ -1180,9 +1187,19 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
         call build_connectivity_parametric( ee ,     &
                       npoints_chord_tot , nelems_span_tot , &
                       neigh )
-        if(.not. suppress_te) call build_te_parametric( ee , rr , ElType ,  &
+        if(.not. suppress_te) call build_te_parametric( ee , rr , y_fountain, ElType,   &
           npoints_chord_tot , nelems_span_tot , &
-          e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel ) !te as an output
+          e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain ) !te as an output 
+          !> debug output
+          !do i = 1, size(rr, 2)
+          !  write(*,*) 'rr', rr(:,i)
+          !enddo
+          !do i = 1, size(ee, 2)
+          !  write(*,*) 'ee', i, ee(:,i)
+          !enddo 
+          !do i = 1, size(e_te_fountain,2) 
+          !  write(*,*) 'e_te_fountain', e_te_fountain(:,i)
+          !enddo
       elseif(ElType .eq. 'a') then
         allocate(neigh(size(ee,1), size(ee,2)))
         neigh = 0 !All actuator disk are isolated
@@ -1219,18 +1236,19 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
     if(suppress_te) then
       !> Supppress the trailing edge for the current component
       allocate(e_te(2,0), i_te(2,0), rr_te(3,0), ii_te(2,0), neigh_te(2,0))
-      allocate(o_te(2,0), t_te(3,0))
+      allocate(o_te(2,0), t_te(3,0), e_te_fountain(2,0))
     endif
-    call new_hdf5_group(comp_loc, 'Trailing_Edge', te_loc)
-    call write_hdf5(    e_te,             'e_te',te_loc)
-    call write_hdf5(n_e_te_panel, 'n_e_te_panel',te_loc)
-    call write_hdf5(    i_te,             'i_te',te_loc)
-    call write_hdf5(   rr_te,            'rr_te',te_loc)
-    call write_hdf5(   ii_te,            'ii_te',te_loc)
-    call write_hdf5(neigh_te,         'neigh_te',te_loc)
-    call write_hdf5(    o_te,             'o_te',te_loc)
-    call write_hdf5(    t_te,             't_te',te_loc)
-    call write_hdf5(scale_te,         'scale_te',te_loc)
+    call new_hdf5_group( comp_loc, 'Trailing_Edge', te_loc)
+    call write_hdf5(         e_te,          'e_te',te_loc)
+    call write_hdf5(e_te_fountain, 'e_te_fountain',te_loc)
+    call write_hdf5( n_e_te_panel,  'n_e_te_panel',te_loc)
+    call write_hdf5(         i_te,          'i_te',te_loc)
+    call write_hdf5(        rr_te,         'rr_te',te_loc)
+    call write_hdf5(        ii_te,         'ii_te',te_loc)
+    call write_hdf5(     neigh_te,      'neigh_te',te_loc)
+    call write_hdf5(         o_te,          'o_te',te_loc)
+    call write_hdf5(         t_te,          't_te',te_loc)
+    call write_hdf5(     scale_te,      'scale_te',te_loc)
     call close_hdf5_group(te_loc)
   endif
 
@@ -1277,7 +1295,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
   !> cleanup
   deallocate(ee,rr)
-  deallocate(ee_virtual,rr_virtual)
+  deallocate(ee_virtual, rr_virtual)
+  if (allocated(e_te_fountain)) deallocate(e_te_fountain)
   !> hinges cleanup
   do i = 1 , n_hinges
     deallocate( hinges(i)%rr )
@@ -1830,13 +1849,14 @@ end subroutine build_connectivity_parametric
 !! calls different subroutines to merge the neighbouring nodes (for
 !! open trailing edges), build an updated connectivity, then
 !! generate all the trailing edge structures
-subroutine build_te_general ( ee , rr , ElType , &
+subroutine build_te_general ( ee , rr , y_fountain, ElType , &
                   tol_sewing , inner_prod_thresh ,  &
                   te_proj_logical , te_proj_dir , te_proj_vec , &
-                  e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                  e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te)
                                                       
   integer   , intent(in)          :: ee(:,:)
   real(wp)  , intent(in)          :: rr(:,:)
+  real(wp)  , intent(in)          :: y_fountain
   character , intent(in)          :: ElType
   real(wp)  , intent(in)          :: tol_sewing
   real(wp)  , intent(in)          :: inner_prod_thresh
@@ -1846,6 +1866,7 @@ subroutine build_te_general ( ee , rr , ElType , &
   !> TE structures
   integer , allocatable           :: e_te(:,:), i_te(:,:) , ii_te(:,:)
   integer , allocatable           :: neigh_te(:,:), o_te(:,:)
+  integer , allocatable           :: e_te_fountain(:,:) 
   real(wp), allocatable           :: rr_te(:,:), t_te(:,:)
   real(wp), allocatable           :: rr_m(:,:)
   integer , allocatable           :: ee_m(:,:), i_m(:,:)
@@ -1853,18 +1874,13 @@ subroutine build_te_general ( ee , rr , ElType , &
   integer, allocatable            :: neigh_m(:,:)
   character(len=*), parameter     :: this_sub_name = 'build_te_general'
 
-  if ( ElType .ne. 'p' ) then
-    call error(this_sub_name, this_mod_name, &
-        'element type for a cgns file can only be panel. ElType = ''p'' ' )
-  end if
-
 
   call merge_nodes_general ( rr , ee , tol_sewing , rr_m , ee_m , i_m  )
   call build_connectivity_general ( ee_m , neigh_m )
 
   call find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
                       te_proj_logical , te_proj_dir , te_proj_vec , &
-                      e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                      e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
 
   contains
 
@@ -1953,7 +1969,7 @@ end subroutine merge_nodes_general
 
 subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
                 te_proj_logical , te_proj_dir , te_proj_vec ,  &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
+                e_te, e_te_fountain, i_te, rr_te, ii_te, neigh_te, o_te, t_te )
                                                       !te as an output
 
   real(wp), intent(in)                :: rr(:,:)
@@ -1963,7 +1979,7 @@ subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
   character(len=*), intent(in)        :: te_proj_dir
   real(wp)  , intent(in)              :: te_proj_vec(:)
   !> Actual arrays 
-  integer , allocatable , intent(out) :: e_te(:,:), i_te(:,:), ii_te(:,:)
+  integer , allocatable , intent(out) :: e_te(:,:), i_te(:,:), ii_te(:,:), e_te_fountain(:,:)
   integer , allocatable , intent(out) :: neigh_te(:,:), o_te(:,:)
   real(wp), allocatable , intent(out) :: rr_te(:,:), t_te(:,:)
   !> TMP arrays 
@@ -2109,6 +2125,10 @@ subroutine find_te_general ( rr , ee , neigh_m , inner_prod_thresh , &
   if (allocated(e_te)) deallocate(e_te)
   allocate(e_te(2,ne_te)) ; e_te = e_te_tmp(:,1:ne_te)
 
+  !> dummy fountain elements (TODO: currently only supported for parametric and pointwise elements) 
+  if (allocated(e_te_fountain)) deallocate(e_te_fountain) 
+  allocate(e_te_fountain(2,ne_te)) ; e_te_fountain = 0 
+  
   ! From tmp to actual e_te array 
   if (allocated(i_te)) deallocate(i_te)
   allocate(i_te(2,nn_te)) ; i_te = i_te_tmp(:,1:nn_te)
@@ -2223,22 +2243,26 @@ end subroutine build_te_general
 !!
 !! Finds the trailing edge and fills relevant structures based on the
 !! structure of parametric components
-subroutine build_te_parametric ( ee , rr , ElType , &
+subroutine build_te_parametric ( ee , rr , y_fountain,  ElType , &
                 npoints_chord_tot , nelems_span , &
-                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel) !te as an output
+                e_te, i_te, rr_te, ii_te, neigh_te, o_te, t_te, n_e_te_panel, e_te_fountain) !te as an output
 
   integer , intent(in)  :: ee(:,:)
   real(wp), intent(in)  :: rr(:,:)
   character,intent(in)  :: ElType
+  real(wp), intent(in)  :: y_fountain 
   integer , intent(in)  :: npoints_chord_tot , nelems_span
   !> te structures
   integer , allocatable :: e_te(:,:) , i_te(:,:) , ii_te(:,:)
-  integer , allocatable :: neigh_te(:,:) , o_te(:,:)
-  real(wp), allocatable :: rr_te(:,:) , t_te(:,:)
+  integer , allocatable :: neigh_te(:,:) , o_te(:,:), ind(:) 
+  real(wp), allocatable :: rr_te(:,:) , t_te(:,:), y_te_sorted(:), y_te_notsorted(:)
   integer               :: nelems_chord
   integer               :: i1
   integer               :: n_e_te_panel
-
+  !> todo add as input 
+  integer , allocatable :: e_te_fountain(:, :) 
+  
+  
   nelems_chord = npoints_chord_tot - 1
   n_e_te_panel = 0
   ! e_te: goes with the elements 
@@ -2267,11 +2291,39 @@ subroutine build_te_parametric ( ee , rr , ElType , &
     i_te(2,2:nelems_span+1) = (/ ( ee(4,  (i1  )*nelems_chord) , &
                                                             i1=1,nelems_span) /)
   end if
-
+  
   !> rr_te 
   allocate(rr_te(3,nelems_span+1)) ; rr_te = 0.0_wp
   rr_te = 0.5_wp * ( rr(:,i_te(1,:)) + rr(:,i_te(2,:)) )
-
+  
+  ! Allocate id_fountain to the correct size
+  allocate(e_te_fountain(2, nelems_span)); e_te_fountain = 0 
+  !!> debug 
+  !do i1 = 1, size(rr_te, 2)
+  !  write(*,*) 'rr_te(i1) = ', rr_te(2, i1)
+  !end do
+  !> debug
+  ! Populate id_fountain with the indices
+  do i1 = 1, size(rr_te, 2)
+    if ( rr_te(2, i1) .lt. y_fountain ) then !> along y axis
+      if (i1 .gt. size(e_te, 2)) then 
+        !> do nothing (only for mirrored cases) 
+      else 
+        if ( ElType .eq. 'p' ) then 
+          e_te_fountain(1, i1) = e_te(1, i1)
+          e_te_fountain(2, i1) = e_te(2, i1) 
+        else
+          e_te_fountain(1, i1) = e_te(1, i1)
+        end if
+      endif  
+    end if
+  end do 
+    
+  !> debug 
+  !do i1 = 1, size(e_te_fountain, 2)
+  !  write(*,*) 'e_te_fountain(i1) = ', e_te_fountain(1, i1)
+  !end do
+  
   !> ii_te 
   allocate(ii_te(2,nelems_span)) ; ii_te = 0
   if ( ElType .eq. 'p' ) then
@@ -2318,6 +2370,8 @@ subroutine build_te_parametric ( ee , rr , ElType , &
 
   end if
 
+  !> clean up
+  !deallocate(ind, y_te_sorted) 
 
 end subroutine build_te_parametric
 

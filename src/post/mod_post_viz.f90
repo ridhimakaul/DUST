@@ -270,19 +270,32 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
     endif
 
     ! Load the results 
-    if(out_surfvel) then
+    ! TODO: better checks on optional variables
+    if(out_sectional .and. out_surfvel) then
       call load_res(floc, comps, vort, press, t, force, moment, sectional, surfvel)
-    else
+    else if(out_sectional) then
       call load_res(floc, comps, vort, press, t, force, moment, sectional)
+    else if(out_surfvel) then
+      call load_res(floc, comps, vort, press, t, force, moment, surfvel)
+    else
+      call load_res(floc, comps, vort, press, t, force, moment)
     endif
-
+    
     !Prepare the variable for output
     nelem_out = size(vort)
     ! TODO: compute/or read pressure and velocity field. Now set equal to zero
     allocate(  vel(size( vort,1)) ) ; vel = 0.0_wp
-    allocate(   cp(size(press,1)) ) ;  cp = 0.0_wp
-    ! pressure coefficient
-    cp = (press - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
+    
+    if(out_cp) then
+      ! pressure coefficient
+      allocate(   cp(size(press,1)) ) ;  cp = 0.0_wp
+      if (norm2(u_inf) .gt. 1e-10_wp) then
+        cp = (press - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
+      else
+        call error(this_sub_name, this_mod_name, &
+              'Cp was requested, but u_inf is zero.')
+      endif
+    endif
 
     i_var = 1
     if(out_vort) then

@@ -358,6 +358,9 @@ type t_tedge
   !> Global id of the elements at the TE
   type(t_pot_elem_p), allocatable :: e(:,:)
 
+  !> Global id of the elements at the TE belonging to the fountain 
+  type(t_pot_elem_p), allocatable :: e_fountain(:,:) 
+
   !> Global id of the nodes on the TE
   integer , allocatable           :: i(:,:)
 
@@ -736,24 +739,24 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
       el%surf_vel = 0.0_wp
 #if USE_PRECICE
     if (geo%components(el%comp_id)%coupling) then
-        call el%create_local_velocity_stencil( &    
-                geo%components(el%comp_id)%coupling_node_rot)
-        !> chtls stencil
-        call el%create_chtls_stencil( &             
-                geo%components(el%comp_id)%coupling_node_rot)
+      call el%create_local_velocity_stencil( &    
+              geo%components(el%comp_id)%coupling_node_rot)
+      !> chtls stencil
+      call el%create_chtls_stencil( &             
+              geo%components(el%comp_id)%coupling_node_rot)
     else 
       call el%create_local_velocity_stencil( &    
                 geo%refs(geo%components(el%comp_id)%ref_id)%R_g)
-        !> chtls stencil
-        call el%create_chtls_stencil( &             
-                geo%refs(geo%components(el%comp_id)%ref_id)%R_g)
+      !> chtls stencil
+      call el%create_chtls_stencil( &             
+              geo%refs(geo%components(el%comp_id)%ref_id)%R_g)
     endif 
 #else 
-        call el%create_local_velocity_stencil( &    
-                geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
-        !> chtls stencil
-        call el%create_chtls_stencil( &             
-                geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
+    call el%create_local_velocity_stencil( &    
+            geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
+    !> chtls stencil
+    call el%create_chtls_stencil( &             
+            geo%refs(geo%components(el%comp_id)%ref_id)%R_g )
 #endif 
     end select
   end do
@@ -941,12 +944,12 @@ subroutine load_components(geo, in_file, out_file, te)
   integer                               :: par_nelems_span , par_nelems_chor, par_nelems_chor_virtual
   !> Trailing edge 
   integer , allocatable                 :: e_te(:,:) , i_te(:,:) , ii_te(:,:)
-  integer , allocatable                 :: neigh_te(:,:) , o_te(:,:)
+  integer , allocatable                 :: neigh_te(:,:) , o_te(:,:), e_te_fountain(:,:)
   real(wp), allocatable                 :: t_te(:,:)
   real(wp)                              :: scale_te
   integer                               :: ne_te , nn_te, n_e_te_panel 
   !> Tmp arrays
-  type(t_pot_elem_p) , allocatable      :: e_te_tmp(:,:)
+  type(t_pot_elem_p) , allocatable      :: e_te_tmp(:,:), e_te_fountain_tmp(:,:) 
   integer, allocatable                  :: i_te_tmp(:,:), ii_te_tmp(:,:)
   integer , allocatable                 :: neigh_te_tmp(:,:), o_te_tmp(:,:)
   real(wp), allocatable                 :: t_te_tmp(:,:), t_hinged_te_tmp(:,:)
@@ -1141,11 +1144,7 @@ subroutine load_components(geo, in_file, out_file, te)
       coupling_node_rot(3,:) = (/ 0._wp, 0._wp, 1._wp/)
 #endif
 
-      !> Overwrite moving,
-      !>> if n_hinges .gt. 0
-      !  avoid moving = .true. if hinge_input is constant
-      if ( n_hinges .gt. 0 )  geo%components(i_comp)%moving = .true.
-
+      !> Overwrite moving for coupled components
       if ( comp_coupling )  geo%components(i_comp)%moving = .true.
 
       ! ====== READING =====
@@ -1252,9 +1251,11 @@ subroutine load_components(geo, in_file, out_file, te)
 
         call read_hdf5( geo%components(i_comp)%hinge(ih)%input_type, 'Hinge_Rotation_Input'    , hiloc)
 
-        if ( trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'function:const' ) then
-          geo%components(i_comp)%moving = .false.
-        else
+        !> if component is not already moving, and hinge is not constant, make component moving
+        !> if component is moving, do nothing (keep it moving)
+        !> if component is not moving, and hinge is constant, do nothing (keep it not moving)
+        if ( .not. geo%components(i_comp)%moving .and.  &
+           & .not. trim(geo%components(i_comp)%hinge(ih)%input_type) .eq. 'function:const' ) then
           geo%components(i_comp)%moving = .true.
         endif
 
@@ -1474,15 +1475,20 @@ subroutine load_components(geo, in_file, out_file, te)
       if( comp_el_type(1:1) .eq. 'p' .or. &
           comp_el_type(1:1) .eq. 'v' .or. &
           comp_el_type(1:1) .eq. 'l') then
-        call open_hdf5_group(cloc,   'Trailing_Edge', te_loc)
-        call read_hdf5_al(    e_te,           'e_te', te_loc)
-        call read_hdf5(n_e_te_panel,  'n_e_te_panel', te_loc)
-        call read_hdf5_al(    i_te,           'i_te', te_loc)
-        call read_hdf5_al(   ii_te,          'ii_te', te_loc)
-        call read_hdf5_al(neigh_te,       'neigh_te', te_loc)
-        call read_hdf5_al(    o_te,           'o_te', te_loc)
-        call read_hdf5_al(    t_te,           't_te', te_loc)
-        
+        call open_hdf5_group(      cloc,  'Trailing_Edge', te_loc)
+        call read_hdf5_al(         e_te,           'e_te', te_loc)
+        call read_hdf5_al(e_te_fountain,  'e_te_fountain', te_loc)
+        call read_hdf5(    n_e_te_panel,   'n_e_te_panel', te_loc)
+        call read_hdf5_al(         i_te,           'i_te', te_loc)
+        call read_hdf5_al(        ii_te,          'ii_te', te_loc)
+        call read_hdf5_al(     neigh_te,       'neigh_te', te_loc)
+        call read_hdf5_al(         o_te,           'o_te', te_loc)
+        call read_hdf5_al(         t_te,           't_te', te_loc)
+        !> debug 
+        !do i1 = 1, size(e_te,2)
+        !  write(*,*) 'e_te         ', e_te(1,i1) 
+        !  write(*,*) 'e_te_fountain', e_te_fountain(1,i1)
+        !enddo 
         if(check_dset_hdf5('scale_te',te_loc)) then
           call read_hdf5(scale_te, 'scale_te',te_loc)
         else
@@ -1491,7 +1497,7 @@ subroutine load_components(geo, in_file, out_file, te)
         call close_hdf5_group(te_loc)
       else
         allocate(e_te(0,0), i_te(2,0), ii_te(2,0), neigh_te(2,0), o_te(2,0),&
-                  t_te(3,0))
+                t_te(3,0), e_te_fountain(2,0))
       endif
       ! Re-write all that was read in the new output file (cannot just copy
       ! the read file since the components order will be changed when emplying
@@ -1539,37 +1545,37 @@ subroutine load_components(geo, in_file, out_file, te)
                         'i_points_PreCICE', geo_loc)
 #endif
         if ( comp_el_type(1:1) .eq. 'l' ) then
-          call write_hdf5(airfoil_list      ,'airfoil_list'      ,geo_loc)
-          call write_hdf5(nelem_span_list   ,'nelem_span_list'   ,geo_loc)
-          call write_hdf5(i_airfoil_e       ,'i_airfoil_e'       ,geo_loc)
-          call write_hdf5(normalised_coord_e,'normalised_coord_e',geo_loc)
-          call write_hdf5(theta_e           ,'theta_e'           ,geo_loc)
+          call write_hdf5(airfoil_list       ,'airfoil_list'        ,geo_loc)
+          call write_hdf5(nelem_span_list    ,'nelem_span_list'     ,geo_loc)
+          call write_hdf5(i_airfoil_e        ,'i_airfoil_e'         ,geo_loc)
+          call write_hdf5(normalised_coord_e ,'normalised_coord_e'  ,geo_loc)
+          call write_hdf5(theta_e            ,'theta_e'             ,geo_loc)
+
         elseif (comp_el_type(1:1) .eq. 'v' ) then
-          call write_hdf5(trim(aero_table)  ,'aero_table'        ,geo_loc)          
+          call write_hdf5(trim(aero_table)     ,'aero_table'        ,geo_loc)          
           if (trim(aero_table) .eq. 'true') then
-            call write_hdf5(airfoil_list      ,'airfoil_list'      ,geo_loc)
-            call write_hdf5(i_airfoil_e       ,'i_airfoil_e'       ,geo_loc)
-            call write_hdf5(normalised_coord_e,'normalised_coord_e',geo_loc)
-            call write_hdf5(thickness          ,'thickness'       ,geo_loc)
+            call write_hdf5(airfoil_list       ,'airfoil_list'      ,geo_loc)
+            call write_hdf5(i_airfoil_e        ,'i_airfoil_e'       ,geo_loc)
+            call write_hdf5(normalised_coord_e ,'normalised_coord_e',geo_loc)
+            call write_hdf5(thickness          ,'thickness'         ,geo_loc)
           endif
         else if (comp_el_type(1:1) .eq. 'a') then
-          call write_hdf5(trac,'Traction',cloc2)
-          call write_hdf5(rad,'Radius',cloc2)
-
+          call write_hdf5(trac, 'Traction',cloc2)
+          call write_hdf5(rad,  'Radius'  ,cloc2)
         endif
 
         if (trim(comp_input) .eq. 'parametric' .or. & 
             trim(comp_input) .eq. 'pointwise') then
           !> Write HDF5 fields
-          call write_hdf5(par_nelems_span,'parametric_nelems_span',geo_loc)
-          call write_hdf5(par_nelems_chor,'parametric_nelems_chor',geo_loc)
+          call write_hdf5(par_nelems_span        ,'parametric_nelems_span'        ,geo_loc)
+          call write_hdf5(par_nelems_chor        ,'parametric_nelems_chor'        ,geo_loc)
           call write_hdf5(par_nelems_chor_virtual,'parametric_nelems_chor_virtual',geo_loc)
         end if
 
         call close_hdf5_group(geo_loc)
 
         !> Hinges
-        call new_hdf5_group(cloc2, 'Hinges', hloc2)
+        call new_hdf5_group(cloc2, 'Hinges' , hloc2)
         call write_hdf5(n_hinges, 'n_hinges', hloc2)
 
         do ih = 1, n_hinges
@@ -1612,15 +1618,16 @@ subroutine load_components(geo, in_file, out_file, te)
         if( comp_el_type(1:1) .eq. 'p' .or. &
             comp_el_type(1:1) .eq. 'v' .or. &
             comp_el_type(1:1) .eq. 'l') then
-          call new_hdf5_group(cloc2,'Trailing_Edge',te_loc)
-          call write_hdf5(    e_te,     'e_te',te_loc)
-          call write_hdf5(n_e_te_panel, 'n_e_te_panel', te_loc)
-          call write_hdf5(    i_te,    'i_te',te_loc)
-          call write_hdf5(   ii_te,   'ii_te',te_loc)
-          call write_hdf5(neigh_te,'neigh_te',te_loc)
-          call write_hdf5(    o_te,    'o_te',te_loc)
-          call write_hdf5(    t_te,    't_te',te_loc)
-          call write_hdf5(scale_te,'scale_te',te_loc)
+          call new_hdf5_group(cloc2,    'Trailing_Edge', te_loc)
+          call write_hdf5(    e_te,              'e_te', te_loc)
+          call write_hdf5(e_te_fountain,'e_te_fountain', te_loc)
+          call write_hdf5(n_e_te_panel,  'n_e_te_panel', te_loc)
+          call write_hdf5(    i_te,              'i_te', te_loc)
+          call write_hdf5(   ii_te,             'ii_te', te_loc)
+          call write_hdf5(neigh_te,          'neigh_te', te_loc)
+          call write_hdf5(    o_te,              'o_te', te_loc)
+          call write_hdf5(    t_te,              't_te', te_loc)
+          call write_hdf5(scale_te,          'scale_te', te_loc)
           call close_hdf5_group(te_loc)
         endif
 
@@ -1754,16 +1761,30 @@ subroutine load_components(geo, in_file, out_file, te)
                                                         ne_te, ' nodes ', nn_te
         call printout(msg)
       endif
-      if (.not.allocated(te%e) ) then ! it should be enough
-        allocate(te%e    (2,ne_te) )
-        te%nte_surfpan = n_e_te_panel  !> number of panels in the trailing edge 
-        do i1 = 1,ne_te
+      if (.not.allocated(te%e)) then ! it should be enough
+        allocate(te%e         (2,ne_te))
+        allocate(te%e_fountain(2,ne_te))
+        !do i1 = 1, ne_te
+        !  write(*,*) 'e_te(1,i1) = ', e_te(1,i1) 
+        !  write(*,*) 'e_te_fountain(1,i1) = ', e_te_fountain(1,i1) 
+        !enddo 
+        !> number of panels in the trailing edge
+        te%nte_surfpan = n_e_te_panel   
+        do i1 = 1, ne_te
           te%e(1,i1)%p => null()
           te%e(2,i1)%p => null()
+          te%e_fountain(1,i1)%p => null()
+          te%e_fountain(2,i1)%p => null() 
           te%e(1,i1)%p  => geo%components(i_comp)%el(e_te(1,i1))
+          if (e_te_fountain(1,i1) .gt. 0) then  
+            te%e_fountain(1,i1)%p  => geo%components(i_comp)%el(e_te_fountain(1,i1))
+          endif 
           if(e_te(2,i1) .gt. 0) &
             te%e(2,i1)%p  => geo%components(i_comp)%el(e_te(2,i1))            
+          if(e_te_fountain(2, i1) .gt. 0) &
+            te%e_fountain(2,i1)%p  => geo%components(i_comp)%el(e_te_fountain(2,i1)) 
         enddo
+
         allocate(te%i    (2,nn_te) ) ; te%i     =     i_te
         allocate(te%ii   (2,ne_te) ) ; te%ii    =    ii_te
         allocate(te%neigh(2,ne_te) ) ; te%neigh = neigh_te
@@ -1774,6 +1795,7 @@ subroutine load_components(geo, in_file, out_file, te)
         allocate(te%ref  (  nn_te) ) ; te%ref   = geo%components(i_comp)%ref_id
         allocate(te%icomp(  nn_te) ) ; te%icomp = i_comp
         allocate(te%scaling(  nn_te) ) 
+        
         te%scaling = scale_te*sim_param%first_panel_scaling
 
       elseif (ne_te .gt. 0) then
@@ -1781,18 +1803,31 @@ subroutine load_components(geo, in_file, out_file, te)
         ne_te_prev = size(te%e,2)
 
         allocate(e_te_tmp(2,size(te%e,2)+ne_te))
+        allocate(e_te_fountain_tmp(2,size(te%e,2)+ne_te)) 
         e_te_tmp(:,             1:size(te%e,2)    ) = te%e
+        e_te_fountain_tmp(:,    1:size(te%e,2)    ) = te%e_fountain 
         do i1 = 1,ne_te 
           e_te_tmp(1,size(te%e,2)+i1)%p => null()
           e_te_tmp(2,size(te%e,2)+i1)%p => null()
+          e_te_fountain_tmp(1,size(te%e,2)+i1)%p => null() 
+          e_te_fountain_tmp(2,size(te%e,2)+i1)%p => null() 
           e_te_tmp(1,size(te%e,2)+i1)%p  => &
                                       geo%components(i_comp)%el(e_te(1,i1))
+          if (e_te_fountain(1,i1) .gt. 0) then
+            e_te_fountain_tmp(1,size(te%e,2)+i1)%p  => &
+                                      geo%components(i_comp)%el(e_te_fountain(1,i1))
+          endif
           if(e_te(2,i1) .gt. 0) then
             e_te_tmp(2,size(te%e,2)+i1)%p  => &
                                       geo%components(i_comp)%el(e_te(2,i1))
+          endif 
+          if(e_te_fountain(2,i1) .gt. 0) then
+            e_te_fountain_tmp(2,size(te%e,2)+i1)%p  => &
+                                      geo%components(i_comp)%el(e_te_fountain(2,i1)) 
           endif
         enddo
-        call move_alloc(e_te_tmp,te%e)
+        call move_alloc(e_te_tmp, te%e)
+        call move_alloc(e_te_fountain_tmp, te%e_fountain) 
 
         allocate(i_te_tmp(2,size(te%i,2)+nn_te))
         i_te_tmp(:,             1:size(te%i,2)    ) = te%i
@@ -1864,7 +1899,7 @@ subroutine load_components(geo, in_file, out_file, te)
       end do
       endif
 
-      deallocate(e_te, i_te, ii_te, neigh_te, o_te, t_te)
+      deallocate(e_te, i_te, ii_te, neigh_te, o_te, t_te, e_te_fountain)
 
       !> Update elems_offset for the next component
       elems_offset = elems_offset + size(ee,2)

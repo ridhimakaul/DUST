@@ -41,3 +41,4 @@ CMakeFiles/
 *.avi 
 *.ncu-reps
 __pycache__
+precice-profiling

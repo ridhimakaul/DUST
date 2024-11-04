@@ -86,7 +86,7 @@ contains
 
 !----------------------------------------------------------------------
 
-subroutine read_mesh_parametric(mesh_file, ee, rr, nelem_chord, ref_chord_fraction, ElType, &
+subroutine read_mesh_parametric(mesh_file, ee, rr, y_fountain, nelem_chord, ref_chord_fraction, ElType, &
                     npoints_chord_tot, nelem_span_tot, hinges, n_hinges, mesh_mirror, mesh_symmetry, &
                     nelem_span_list, airfoil_list_actual, i_airfoil_e, normalised_coord_e, & 
                     aero_table_out, thickness)
@@ -99,6 +99,7 @@ subroutine read_mesh_parametric(mesh_file, ee, rr, nelem_chord, ref_chord_fracti
   integer  , intent(in)                     :: n_hinges
   logical  , intent(in)                     :: mesh_mirror, mesh_symmetry
 
+  real(wp) , intent(out)                    :: y_fountain      
   type(t_hinge_input), allocatable, intent(inout) :: hinges(:)
   type(t_parse)                             :: pmesh_prs
   integer                                   :: ee_size , rr_size
@@ -251,6 +252,10 @@ subroutine read_mesh_parametric(mesh_file, ee, rr, nelem_chord, ref_chord_fracti
   call pmesh_prs%CreateRealOption('y_refinement', 'spanwise station to which the refinement start', &
                 multiple=.true.) 
   
+  !> y_fountain 
+  call pmesh_prs%CreateRealOption('y_fountain', 'Upper y-coordinates beyond which the wake particles are not released', & 
+                                  '0.0',  multiple=.false.)
+  
   !> Read the parameters
   call pmesh_prs%read_options(mesh_file,printout_val=.true.)
 
@@ -268,6 +273,9 @@ subroutine read_mesh_parametric(mesh_file, ee, rr, nelem_chord, ref_chord_fracti
   r_te_moving = getreal(pmesh_prs, 'r_te_moving')
   x_refinement = getreal(pmesh_prs, 'x_refinement')
 
+  !> y_fountain 
+  y_fountain = getreal(pmesh_prs, 'y_fountain') 
+  
   ! Check that nSections = nRegion + 1
   if ( nSections .ne. nRegions + 1 ) then
     call error(this_sub_name, this_mod_name, 'Unconsistent input: &

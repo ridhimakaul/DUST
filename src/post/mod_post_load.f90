@@ -213,6 +213,9 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
     if (saved_dmom) then
       call read_hdf5_al(dmom_read,'dMom',gloc3)
     endif
+    
+    call close_hdf5_group(gloc3)
+    call close_hdf5_group(gloc2)
 
     !check consistency of geometry and solution
     if((size(vort_read,1) .ne. nelems_comp) .or. &
@@ -223,48 +226,8 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
 
 !   TODO: check if it is general enough *******
 !   TODO: check if something is broken after changing intent(in to inout) for comps
-    select case (trim(comps(icomp)%comp_input)) 
-      case('parametric', 'pointwise') 
-        nelem_span = comps(icomp)%parametric_nelems_span 
-        nelems_chord = comps(icomp)%parametric_nelems_chor
-        do i1 = 1, size(comps(icomp)%loc_points, 2) 
-          comps(icomp)%loc_points(:, i1) = matmul(comps(icomp)%coupling_node_rot,comps(icomp)%loc_points(:,i1))
-        end do
-        allocate(y_span(nelem_span)); y_span = 0.0_wp 
-        ie = 0
-        do is = 1 , nelem_span
-          ie = ie + 1
-          !write(*,*) 'comps(icomp)%el(ie)%i_ver(1)-ie_comp', comps(icomp)%el(ie)%i_ver(2)-ie_comp
-          y_span(is) = &
-                abs(comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(1)-ie_comp) - &
-                    comps(icomp)%loc_points(2, comps(icomp)%el(ie)%i_ver(2)-ie_comp)) 
-        enddo
-        !write(*,*) 'ie_comp', ie_comp, 'size(comps(icomp)%loc_points, 2)', size(comps(icomp)%loc_points, 2)
-        ie_comp = ie_comp + size(comps(icomp)%loc_points, 2) 
-        ie = 0
-        ie_chord = 0 
-        do is = 1 , nelem_span
-          F_bas = 0.0_wp
-          do ic = 1, nelems_chord
-            ie = ie + 1 
-            F_bas = F_bas + dforce_read(:,ie) 
-          enddo
-          do ic = 1, nelems_chord
-            ie_chord = ie_chord + 1 
-            comps(icomp)%el(ie_chord)%dforce = F_bas/y_span(is)
-          enddo 
-        enddo
-!
-        deallocate(y_span)
-      case( 'cgns' )
-        do ie = 1 , nelems_comp
-          comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
-        enddo 
-      case default
-    endselect
-
     do ie = 1 , nelems_comp
-      
+      ! read pres and force for all elements and save it in the el itself
       comps(icomp)%el(ie)%pres = pres_read(ie)
       comps(icomp)%el(ie)%dforce = dforce_read(:,ie)
       if(got_surfvel) then
@@ -280,10 +243,7 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
       endif
     end do
     
-    call close_hdf5_group(gloc3)
-    call close_hdf5_group(gloc2)
-
-    ie_comp = 0
+    ! fill output arrays, also optionals
     select type(el =>comps(icomp)%el)
       class default
         vort(offset+1:offset+nelems_comp) = vort_read
@@ -332,6 +292,9 @@ subroutine load_res(floc, comps, vort, press, t, force, moment, sec_force, surfv
                 enddo 
               enddo
             deallocate(y_span)
+            case default
+              sec_force(:,offset+1:offset+nelems_comp) = 0.0_wp
+              ie_comp = ie_comp + size(comps(icomp)%loc_points, 2)
           endselect
         endif 
         if(got_surfvel) surfvel(:,offset+1:offset+nelems_comp) = surfvel_read

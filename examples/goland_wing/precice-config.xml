@@ -1,13 +1,13 @@
-<?xml version="1.0"?>
+<?xml version="1.0" encoding="UTF-8"?>
 
 <precice-configuration>
-<log>
+  <log>
     <sink
+      type="stream"
       filter="(%Severity% > error)"
       format="\033[0;33m ◀ in progress ▶ %ColorizedSeverity% %Message%"
-      enabled="true" /></log>
-      
-  <solver-interface dimensions="3">
+      enabled="true" />
+  </log>
 
     <!-- === Data =========================================== -->
     
@@ -19,7 +19,7 @@
     <data:vector name="Moment" />
     
     <!-- === Mesh =========================================== -->
-    <mesh name="MBDynNodes">
+    <mesh name="MBDynNodes" dimensions="3">
       <use-data name="Position" />
       <use-data name="Rotation" />
       <use-data name="Velocity" />
@@ -28,7 +28,7 @@
       <use-data name="Moment" />
     </mesh>
 
-    <mesh name="dust_mesh">
+    <mesh name="dust_mesh" dimensions="3">
       <use-data name="Position" />
       <use-data name="Rotation" />
       <use-data name="Velocity" />
@@ -39,7 +39,7 @@
 
     <!-- === Participants =================================== -->
     <participant name="MBDyn">
-      <use-mesh   name="MBDynNodes" provide="yes"/>
+      <provide-mesh name="MBDynNodes" />
       <write-data name="Position"        mesh="MBDynNodes" />
       <write-data name="Rotation"        mesh="MBDynNodes" />
       <write-data name="Velocity"        mesh="MBDynNodes" />
@@ -49,8 +49,8 @@
     </participant>
 
     <participant name="dust">
-      <use-mesh   name="dust_mesh"  provide="yes" />
-      <use-mesh   name="MBDynNodes" from="MBDyn" />
+      <provide-mesh   name="dust_mesh" />
+      <receive-mesh   name="MBDynNodes" from="MBDyn" />
       <write-data name="Force"           mesh="dust_mesh" />
       <write-data name="Moment"          mesh="dust_mesh" />
       <read-data  name="Position"        mesh="dust_mesh" />
@@ -64,45 +64,28 @@
     </participant>
 
     <!-- === Communication ================================== -->
-    <m2n:sockets exchange-directory="./../" from="MBDyn" to="dust"/>
+    <m2n:sockets exchange-directory="./../" acceptor="MBDyn" connector="dust"/>
 
     <!-- === Coupling scheme ================================ -->
     <coupling-scheme:serial-implicit>
       <participants first="MBDyn" second="dust" />
       <max-time value="100.0" />
-      <time-window-size value="-1" valid-digits="10" method="first-participant" />
+      <time-window-size value="-1" method="first-participant" />
       <exchange data="Position"        from="MBDyn" mesh="MBDynNodes" to="dust" />
       <exchange data="Rotation"        from="MBDyn" mesh="MBDynNodes" to="dust" />
       <exchange data="Velocity"        from="MBDyn" mesh="MBDynNodes" to="dust" />
       <exchange data="AngularVelocity" from="MBDyn" mesh="MBDynNodes" to="dust" />
       <exchange data="Force"           from="dust"  mesh="MBDynNodes" to="MBDyn" />
       <exchange data="Moment"          from="dust"  mesh="MBDynNodes" to="MBDyn" />
-      <max-iterations value="100"/>
-      <min-iteration-convergence-measure min-iterations="1" data="Moment" mesh="MBDynNodes"/>
-
-      
-      <!--<min-iteration-convergence-measure min-iterations="30" data="Moment" mesh="MBDynNodes" />-->
-      <relative-convergence-measure limit="1.0e-8" data="Position" mesh="MBDynNodes" />
-      <relative-convergence-measure limit="1.0e-8" data="Rotation" mesh="MBDynNodes" />
-      <!--<absolute-convergence-measure limit="1.0e-3" data="Force" mesh="MBDynNodes" />
-      <absolute-convergence-measure limit="1.0e-3" data="Moment" mesh="MBDynNodes" />-->
-      <relative-convergence-measure limit="1.0e-8" data="Velocity" mesh="MBDynNodes" />
-      <relative-convergence-measure limit="1.0e-8" data="AngularVelocity" mesh="MBDynNodes" /> 
+      <max-iterations value="60"/>
+      <absolute-convergence-measure limit="1.0e-4" data="Position" mesh="MBDynNodes" />
+      <absolute-convergence-measure limit="1.0e-3" data="Rotation" mesh="MBDynNodes" />
+      <absolute-convergence-measure limit="1.0e-3" data="Velocity" mesh="MBDynNodes" />
+      <absolute-convergence-measure limit="1.0e-3" data="AngularVelocity" mesh="MBDynNodes" /> 
       <acceleration:aitken>
         <data name="Force" mesh="MBDynNodes"/>
         <initial-relaxation value="0.1"/>
-      </acceleration:aitken>	
-      <!--<acceleration:IQN-ILS>
-          <initial-relaxation value="1" enforce="0"/>
-          <max-used-iterations value="10"/>
-          <time-windows-reused value="10"/>
-          <data scaling="1" mesh="MBDynNodes" name="Force"/>
-          <filter limit="1e-2" type="QR1"/>
-          <preconditioner freeze-after="-1" type="residual"/>
-      </acceleration:IQN-ILS>-->
-	
+      </acceleration:aitken>		
     </coupling-scheme:serial-implicit>
-
-  </solver-interface>
 
 </precice-configuration>
