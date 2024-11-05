@@ -104,11 +104,11 @@ use mod_surfpan, only: &
   t_surfpan
 
 use iso_c_binding, only: &
-  c_int, c_float
+  c_int, c_float, c_intptr_t
 
 #if defined (USE_CUDA)
 use mod_cudainterface, only: &
-  cuda_update_vel, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy
+  cuda_update_vel_async, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy
 #endif
 
 implicit none
@@ -707,7 +707,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   real(wp) :: vel_pot(3), vel_part(3), vel_probe(3)
   real(wp) :: pres_probe, vort_probe, pot_probe, pot_probe_old, v(3), phi
   real(wp) :: P_inf, rho, u_inf(3)
-  integer(c_int)  :: cudaStream 
+  integer(c_intptr_t)  :: cudaStream 
   integer(c_int)  :: ierr 
   character(len=*), parameter        :: this_sub_name = 'compute_velocity_GPU'
 
@@ -753,17 +753,20 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
     end do
   end do 
 #if defined(USE_CUDA)
-  ! Create a CUDA stream
+  
+! Create a CUDA stream
   ierr = cuda_stream_create(cudaStream)
   if (ierr /= 0) then
-  call error('compute_velocity_GPU', 'cudaStreamCreate failed')
+    call error('compute_velocity_GPU', 'cudaStreamCreate failed')
     return
   end if
+
   !> Call the GPU function to obtain the velocity induced by particles 
-  call cuda_update_vel(n_prt, max_prt, n_box, id_part, &
+  call cuda_update_vel_async(n_prt, max_prt, n_box, id_part, &
                       cen, box_pos,                    & 
                       dir, mag, rVortex,               &  
-                      result_vel)   
+                      result_vel, cudaStream)   
+  
   !$omp parallel do collapse(3) private(iz,iy,ix, ipp, ic, ie, ip, iw, vel_pot, vel_part, u_inf, &
                                       !$omp vel_probe, pres_probe, vort_probe, &
                                       !$omp v, pot_probe, pot_probe_old, phi)
@@ -772,7 +775,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
       do iy = 1 , size(ybox)  ! y-coord
         do ix = 1 , size(xbox)  ! x-coord
           ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
-          
+
           !> Compute velocity due to potential components 
           vel_pot = 0.0_wp
 
@@ -860,8 +863,9 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
       enddo
     enddo
   !$omp end parallel do  
+  
   !> Deallocate the arrays
-
+  deallocate(id_part, cen, dir, mag, rVortex, box_pos, result_vel) 
   ! Synchronize the CUDA stream to ensure GPU operations are complete
   ierr = cuda_stream_synchronize(cudaStream)
   if (ierr /= 0) then
@@ -876,7 +880,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
     return
   end if
 
-  deallocate(id_part, cen, dir, mag, rVortex, box_pos, result_vel)  
+  
   
 #endif 
 

@@ -13,6 +13,10 @@ void cuda_update_vel(int n_prt, int max_prt, int n_elems, int id_part[],
     int   *d_id_part;
     float *d_cen_part, *d_elem_cen, *d_dir, *d_mag, *d_rVortex, *d_vels; 
     
+    //printf("hello from gpu\n");  
+    //printf("n_prt: %d\n", n_prt); 
+    //printf("max_prt: %d\n", max_prt);
+    
     // Allocate memory on the device (GPU)
     cudaMalloc(&d_id_part,   sizeof(int)   * 1 * n_prt);
     cudaMalloc(&d_elem_cen,  sizeof(float) * 3 * n_elems);

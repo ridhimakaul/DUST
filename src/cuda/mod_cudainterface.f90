@@ -1,32 +1,56 @@
 module mod_cudainterface
 
 use iso_c_binding, only: &  
-  c_double, c_int, c_float, c_bool
+  c_double, c_int, c_float, c_bool, c_intptr_t
 
 implicit none 
 
-public :: cuda_direct_sum, cuda_update_vel, cuda_build_row, cuda_apply_multipole, &
-          cuda_calculate_multipole, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy
+public :: cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
+          cuda_build_row, cuda_apply_multipole, cuda_calculate_multipole, & 
+          cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
+          cuda_memcpy_async, cuda_malloc, cuda_free
 
 private 
 
+integer(c_int), parameter :: cudaMemcpyHostToDevice = 1
+integer(c_int), parameter :: cudaMemcpyDeviceToHost = 2 
 
 interface 
 
   integer(c_int) function cuda_stream_create(stream) bind(C, name = "cudaStreamCreate")
     use iso_c_binding
-    integer(c_int), intent(out) :: stream
+    integer(c_intptr_t), intent(inout) :: stream
   end function cuda_stream_create
 
   integer(c_int) function cuda_stream_synchronize(stream) bind(C, name = "cudaStreamSynchronize")
     use iso_c_binding
-    integer(c_int), intent(in) :: stream
+    integer(c_intptr_t), value, intent(in) :: stream
   end function cuda_stream_synchronize
 
   integer(c_int) function cuda_stream_destroy(stream) bind(C, name = "cudaStreamDestroy")
     use iso_c_binding
-    integer(c_int), intent(in) :: stream
+    integer(c_intptr_t), value, intent(in) :: stream
   end function cuda_stream_destroy
+
+  subroutine cuda_memcpy_async(dst, src, N, dir, stream) bind(C, name="cudaMemcpyAsync")
+    use iso_c_binding
+    real(c_float), intent(inout) :: dst(*) !> Destination array
+    real(c_float), intent(in) :: src(*)    !> Source array
+    integer(c_int), value, intent(in) :: N !> Number of elements to copy
+    integer(c_int), value, intent(in) :: dir  !> Direction of the copy (cudaMemcpyHostToDevice, cudaMemcpyDeviceToHost)
+    integer(c_intptr_t), value, intent(in) :: stream !> Stream to use
+  end subroutine cuda_memcpy_async 
+
+  subroutine cuda_malloc(matrix,  N) bind(C, name="cudaMalloc")
+    use iso_c_binding
+    real(c_float), intent(in) :: matrix(*) !> Matrix to allocate
+    integer(c_int), value, intent(in) :: N !> Number of elements to allocate
+  end subroutine cuda_malloc 
+
+  subroutine cuda_free(matrix) bind(C, name="cudaFree")
+    use iso_c_binding
+    real(c_float), intent(in) :: matrix(*) !> Matrix to free
+  end subroutine cuda_free
 
   subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
                             use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
@@ -62,6 +86,20 @@ interface
     real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
     real(c_float), dimension(n_elems*3), intent(out) :: result_vel
   end subroutine cuda_update_vel
+
+  subroutine cuda_update_vel_async(n_prt, max_prt, n_elems, id_part,  &
+                            cen, elem_cen,                            &
+                            dir, mag, rVortex,                        &
+                            result_vel, stream)                       & 
+                            bind(C, name = "cuda_update_vel_async")
+    use iso_c_binding
+    integer(c_int),                            value :: n_prt, max_prt, n_elems
+    integer(c_int), dimension(*),         intent(in) :: id_part
+    real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
+    real(c_float), dimension(n_elems*3), intent(out) :: result_vel
+    integer(c_intptr_t),                       value :: stream
+  end subroutine cuda_update_vel_async 
+
 
   subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
                             n_ver, id_sp, id_vl,                               &

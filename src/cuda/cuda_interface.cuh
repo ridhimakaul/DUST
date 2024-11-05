@@ -48,6 +48,14 @@ extern "C"
                         float *result_vel
                         );
 
+    void cuda_update_vel_async
+                        (
+                        int n_prt, int max_prt, int n_elems, int id_part[],
+                        float cen[], float elem_cen[],
+                        float dir[], float mag[], float rVortex[],
+                        float *result_vel, cudaStream_t stream
+                        );
+
     void cuda_build_row(
                         int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynamic_vl, 
                         int n_ver[], int id_sp[], int id_vl[],
