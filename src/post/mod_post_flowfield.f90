@@ -104,11 +104,12 @@ use mod_surfpan, only: &
   t_surfpan
 
 use iso_c_binding, only: &
-  c_int, c_float, c_intptr_t
+  c_int, c_float, c_intptr_t, c_ptr
 
 #if defined (USE_CUDA)
 use mod_cudainterface, only: &
-  cuda_update_vel_async, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy
+  cuda_update_vel_async, cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
+  cuda_malloc_int, cuda_malloc_real, cuda_memcpy_async_int, cuda_memcpy_async_real
 #endif
 
 implicit none
@@ -701,15 +702,19 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   integer(c_int), allocatable :: id_part(:)
   real(c_float),  allocatable :: cen(:), box_pos(:) 
   real(c_float),  allocatable :: dir(:), mag(:), rVortex(:)
-  real(c_float),  allocatable :: result_vel(:)
-
+  real(c_float),  allocatable :: vel_part(:) 
+  !> device arrays
+  real(c_float), allocatable :: d_box_pos(:)
+  real(c_float), allocatable :: d_cen(:), d_dir(:), d_mag(:), d_rVortex(:) 
+  integer(c_int), allocatable :: d_id_part(:)
+  type(c_ptr) :: d_vel_part 
   integer  :: iz, iy, ix, ipp, ie, i_var_v, ip, ic, iw 
-  real(wp) :: vel_pot(3), vel_part(3), vel_probe(3)
+  real(wp) :: vel_pot(3),  vel_probe(3)
   real(wp) :: pres_probe, vort_probe, pot_probe, pot_probe_old, v(3), phi
   real(wp) :: P_inf, rho, u_inf(3)
   integer(c_intptr_t)  :: cudaStream 
   integer(c_int)  :: ierr 
-  character(len=*), parameter        :: this_sub_name = 'compute_velocity_GPU'
+  character(len=*), parameter        :: this_sub_name = 'compute_velocity_GPU' 
 
   u_inf = sim_param%u_inf
   P_inf = sim_param%P_inf
@@ -726,7 +731,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   allocate(mag(n_prt));          mag     = 0.0_wp
   allocate(rVortex(n_prt));      rVortex = 0.0_wp 
   allocate(box_pos(3*n_box));    box_pos = 0.0_wp 
-  allocate(result_vel(3*n_box)); result_vel = 0.0_wp 
+  allocate(vel_part(3*n_box));   vel_part = 0.0_wp 
 
   !> Fill the arrays (particle)
   do ip = 1, n_prt
@@ -753,21 +758,35 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
     end do
   end do 
 #if defined(USE_CUDA)
+  !> Allocate the arrays on the device
+  allocate(d_id_part(n_prt))
+  allocate(d_cen(3*n_prt)) 
+  allocate(d_dir(3*n_prt))
+  allocate(d_mag(n_prt))
+  allocate(d_rVortex(n_prt))
+  allocate(d_box_pos(3*n_box)) 
   
 ! Create a CUDA stream
   ierr = cuda_stream_create(cudaStream)
   if (ierr /= 0) then
     call error('compute_velocity_GPU', 'cudaStreamCreate failed')
     return
-  end if
-
-  !> Call the GPU function to obtain the velocity induced by particles 
-  call cuda_update_vel_async(n_prt, max_prt, n_box, id_part, &
-                      cen, box_pos,                    & 
-                      dir, mag, rVortex,               &  
-                      result_vel, cudaStream)   
+  end if 
+  ierr = cuda_malloc_real(d_vel_part, 3*n_box) 
+  !> copy the arrays to the GPU memory
+  call cuda_memcpy_async_int(d_id_part, id_part, n_prt,    1, cudaStream) 
+  call cuda_memcpy_async_real(d_cen, cen, n_prt*3,         1, cudaStream) 
+  call cuda_memcpy_async_real(d_dir, dir, n_prt*3,         1, cudaStream)
+  call cuda_memcpy_async_real(d_mag, mag, n_prt,           1, cudaStream)
+  call cuda_memcpy_async_real(d_rVortex, rVortex, n_prt,   1, cudaStream)
+  call cuda_memcpy_async_real(d_box_pos, box_pos, n_box*3, 1, cudaStream) 
   
-  !$omp parallel do collapse(3) private(iz,iy,ix, ipp, ic, ie, ip, iw, vel_pot, vel_part, u_inf, &
+  !> Call the GPU function to obtain the velocity induced by particles 
+  !call cuda_update_vel_async(n_prt, max_prt, n_box, d_id_part,      &
+  !                    d_cen, d_box_pos, d_dir, d_mag, d_rVortex,    &  
+  !                    d_vel_part, cudaStream)   
+  
+  !$omp parallel do collapse(3) private(iz,iy,ix, ipp, ic, ie, ip, iw, vel_pot, u_inf, &
                                       !$omp vel_probe, pres_probe, vort_probe, &
                                       !$omp v, pot_probe, pot_probe_old, phi)
     ! Loop over the nodes of the box
@@ -775,104 +794,106 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
       do iy = 1 , size(ybox)  ! y-coord
         do ix = 1 , size(xbox)  ! x-coord
           ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
-
+!
           !> Compute velocity due to potential components 
           vel_pot = 0.0_wp
-
-          !> body
+!
+  !        !> body
           do ic = 1,size(comps) ! Loop on components
             do ie = 1 , size(comps(ic)%el) ! Loop on elems of the comp
               call comps(ic)%el(ie)%compute_vel( (/xbox(ix), ybox(iy), zbox(iz)/), v)
               vel_pot = vel_pot + v
             end do
           end do
-
-          !> wake panels 
+!
+  !        !> wake panels 
           do ip = 1, wake%pan_wake_len
             do iw = 1, wake%n_pan_stripes
               call wake%wake_panels(iw,ip)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
               vel_pot = vel_pot + v
             enddo 
           enddo 
-          
+  !        
           !> wake endvorts
           do ie = 1, size(wake%end_vorts) 
             call wake%end_vorts(ie)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
             vel_pot = vel_pot + v
           enddo
-
-          
+        
           vel_pot = vel_pot * one_4pi
           !vel_part = result_vel((ipp-1)*3 + 1 : (ipp-1)*3 + 3)
           u_inf = variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
           vel_probe = vel_pot + u_inf 
-
+!
           if ( probe_vel ) then
             vars(1:3, ipp) = vel_probe !/norm2(u_inf)
           end if 
-
-          if ( probe_p ) then
-            ! Bernoulli equation
-            ! rho * dphi/dt + P + 0.5*rho*V^2 = P_infty + 0.5*rho*V_infty^2
-            ! compute current phi
-            do ic = 1,size(comps)
-              do ie = 1 , size( comps(ic)%el )
-                call comps(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                pot_probe = pot_probe + phi
-              end do
-            end do
-            
-            do ie = 1, size(wake_elems)
-              select type(el => wake_elems(ie)%p)
-                class is (c_pot_elem)
-                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                  pot_probe = pot_probe + phi
-              end select  
-            enddo
-          
-            ! compute previous phi
-            do ic = 1,size(comps_old)
-              do ie = 1, size( comps_old(ic)%el )
-                call comps_old(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                pot_probe_old = pot_probe_old + phi
-              end do
-            end do
-            
-            do ie = 1, size(wake_elems_old)
-              select type(el => wake_elems_old(ie)%p)
-                class is (c_pot_elem)
-                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                  pot_probe_old = pot_probe_old + phi
-              end select  
-            enddo
-            
-            pres_probe = P_inf + 0.5_wp*rho*norm2(u_inf)**2 - 0.5_wp*rho*norm2(vel_probe)**2-&
-                  & rho*(pot_probe-pot_probe_old)/(t-t_old)
-                  
-            if (probe_cp) then ! output pressure coefficient
-              if (norm2(u_inf) .gt. 1e-6_wp) then
-                vars(i_var_v+1,ipp) = (pres_probe - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
-              else 
-                call error(this_mod_name, this_sub_name,'Pressure coefficient requested, but u_inf =0')
-              end if
-            else ! output pressure
-              vars(i_var_v + 1, ipp) = pres_probe
-            end if  
-          end if
+!
+  !!        if ( probe_p ) then
+  !!          ! Bernoulli equation
+  !!          ! rho * dphi/dt + P + 0.5*rho*V^2 = P_infty + 0.5*rho*V_infty^2
+  !!          ! compute current phi
+  !!          do ic = 1,size(comps)
+  !!            do ie = 1 , size( comps(ic)%el )
+  !!              call comps(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+  !!              pot_probe = pot_probe + phi
+  !!            end do
+  !!          end do
+  !          
+  !          do ie = 1, size(wake_elems)
+  !            select type(el => wake_elems(ie)%p)
+  !              class is (c_pot_elem)
+  !                call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+  !                pot_probe = pot_probe + phi
+  !            end select  
+  !          enddo
+  !        
+  !          ! compute previous phi
+  !          do ic = 1,size(comps_old)
+  !            do ie = 1, size( comps_old(ic)%el )
+  !              call comps_old(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+  !              pot_probe_old = pot_probe_old + phi
+  !            end do
+  !          end do
+  !          
+  !          do ie = 1, size(wake_elems_old)
+  !            select type(el => wake_elems_old(ie)%p)
+  !              class is (c_pot_elem)
+  !                call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+  !                pot_probe_old = pot_probe_old + phi
+  !            end select  
+  !          enddo
+  !          
+  !          pres_probe = P_inf + 0.5_wp*rho*norm2(u_inf)**2 - 0.5_wp*rho*norm2(vel_probe)**2-&
+  !                & rho*(pot_probe-pot_probe_old)/(t-t_old)
+  !                
+  !          if (probe_cp) then ! output pressure coefficient
+  !            if (norm2(u_inf) .gt. 1e-6_wp) then
+  !              vars(i_var_v+1,ipp) = (pres_probe - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
+  !            else 
+  !              call error(this_mod_name, this_sub_name,'Pressure coefficient requested, but u_inf =0')
+  !            end if
+  !          else ! output pressure
+  !            vars(i_var_v + 1, ipp) = pres_probe
+  !          end if  
+  !        end if
         enddo 
       enddo
     enddo
   !$omp end parallel do  
+  !! Synchronize the CUDA stream to ensure GPU operations are complete
   
-  !> Deallocate the arrays
-  deallocate(id_part, cen, dir, mag, rVortex, box_pos, result_vel) 
-  ! Synchronize the CUDA stream to ensure GPU operations are complete
+  !call cuda_memcpy_async_real(vel_part, d_vel_part, 3*n_box, 2, cudaStream)
   ierr = cuda_stream_synchronize(cudaStream)
   if (ierr /= 0) then
     call error('compute_velocity_GPU', 'cudaStreamSynchronize failed')
     return
   end if
-
+  !> Copy the results back to the host
+   
+  !> Deallocate the arrays
+  !deallocate(id_part, cen, dir, mag, rVortex, box_pos, vel_part) 
+  
   ! Destroy the CUDA stream
   ierr = cuda_stream_destroy(cudaStream)
   if (ierr /= 0) then

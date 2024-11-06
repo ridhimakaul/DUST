@@ -17,7 +17,7 @@ program main
     real(c_float), allocatable :: h_A(:,:), h_B(:,:), h_C(:,:)
     integer(c_int) :: ierr, N, i, j, k
 
-    N = 10000! Number of elements
+    N = 5000! Number of elements
     ! Allocate memory on the device and host
     allocate(d_A(N, N), d_B(N, N), d_C(N, N))
     allocate(h_A(N, N), h_B(N, N), h_C(N, N))
@@ -54,11 +54,19 @@ program main
         end do
     end do
     !$omp end parallel do
-    
-    ! Synchronize CUDA stream to ensure GPU work is complete
-    ierr = cuda_stream_synchronize(stream)
+
     call cuda_memcpy_async(h_C, d_C, N*N, 2, stream) ! Copy data back to host 
 
+    ! Synchronize CUDA stream to ensure GPU work is complete
+    ierr = cuda_stream_synchronize(stream)
+    if (ierr /= 0) then
+        print *, 'ERROR in "main": cudaStreamSynchronize failed after memcpy'
+        print *, 'CUDA Error'
+        return
+    else
+        print *, 'CUDA Stream Synchronized'
+    end if
+    
     ! Clean up
     deallocate(d_A)
     deallocate(d_B)
