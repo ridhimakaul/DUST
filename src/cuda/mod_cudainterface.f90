@@ -1,20 +1,16 @@
 module mod_cudainterface
 
 use iso_c_binding, only: &  
-  c_double, c_int, c_float, c_bool, c_intptr_t, c_ptr
+  c_double, c_int, c_float, c_bool, c_intptr_t, c_ptr, c_size_t
 
 implicit none 
-
-public :: cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
-          cuda_build_row, cuda_apply_multipole, cuda_calculate_multipole, & 
-          cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
-          cuda_memcpy_async_real, cuda_memcpy_async_int, cuda_malloc_real, cuda_malloc_int, &
-          cuda_free_real, cuda_free_int
-
+public :: & !> cuda functions 
+          cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, cuda_free, & 
+          allocate_device_pointer, async_memcpy, &
+          !> kernels 
+          cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
+          cuda_build_row, cuda_apply_multipole, cuda_calculate_multipole 
 private 
-
-integer(c_int), parameter :: cudaMemcpyHostToDevice = 1
-integer(c_int), parameter :: cudaMemcpyDeviceToHost = 2 
 
 interface 
 
@@ -33,45 +29,25 @@ interface
     integer(c_intptr_t), value, intent(in) :: stream
   end function cuda_stream_destroy
 
-  subroutine cuda_memcpy_async_real(dst, src, N, dir, stream) bind(C, name="cudaMemcpyAsync")
-    use iso_c_binding
-    real(c_float), intent(inout) :: dst(*) !> Destination array
-    real(c_float), intent(in) :: src(*)    !> Source array
-    integer(c_int), value, intent(in) :: N !> Number of elements to copy
-    integer(c_int), value, intent(in) :: dir  !> Direction of the copy (cudaMemcpyHostToDevice, cudaMemcpyDeviceToHost)
-    integer(c_intptr_t), value, intent(in) :: stream !> Stream to use
-  end subroutine cuda_memcpy_async_real
+  integer(c_int) function cuda_memcpy_async(dest, src, count, kind, stream) bind(c, name="cudaMemcpyAsync")
+    use iso_c_binding 
+    type(c_ptr), value :: dest
+    type(c_ptr), value :: src
+    integer(c_size_t), value :: count
+    integer(c_int), value :: kind
+    integer(c_intptr_t), value :: stream
+  end function cuda_memcpy_async
 
-  subroutine cuda_memcpy_async_int(dst, src, N, dir, stream) bind(C, name="cudaMemcpyAsync")
+  integer(c_int) function cuda_malloc(devPtr, size) bind(C, name="cudaMalloc")
     use iso_c_binding
-    integer(c_int), intent(inout) :: dst(*) !> Destination array
-    integer(c_int), intent(in) :: src(*)    !> Source array
-    integer(c_int), value, intent(in) :: N !> Number of elements to copy
-    integer(c_int), value, intent(in) :: dir  !> Direction of the copy (cudaMemcpyHostToDevice, cudaMemcpyDeviceToHost)
-    integer(c_intptr_t), value, intent(in) :: stream !> Stream to use
-  end subroutine cuda_memcpy_async_int
+    type(c_ptr) :: devPtr
+    integer(c_size_t), value :: size
+  end function cuda_malloc
 
-  integer(c_int) function cuda_malloc_real(ptr, size) bind(C, name="cudaMalloc")
+  integer(c_int) function cuda_free(devPtr) bind(C, name="cudaFree")
     use iso_c_binding
-    type(c_ptr), intent(out) :: ptr
-    integer(c_int), value, intent(in) :: size
-  end function cuda_malloc_real
-
-  subroutine cuda_malloc_int(array,  N) bind(C, name="cudaMalloc")
-    use iso_c_binding
-    integer(c_int), intent(in) :: array(*) !> Matrix to allocate
-    integer(c_int), value, intent(in) :: N !> Number of elements to allocate
-  end subroutine cuda_malloc_int 
-
-  subroutine cuda_free_real(array) bind(C, name="cudaFree")
-    use iso_c_binding
-    real(c_float), intent(in) :: array(*) !> Matrix to free
-  end subroutine cuda_free_real 
-
-  subroutine cuda_free_int(array) bind(C, name="cudaFree")
-    use iso_c_binding
-    integer(c_int), intent(in) :: array(*) !> Matrix to free
-  end subroutine cuda_free_int 
+    type(c_ptr), value :: devPtr
+  end function cuda_free
 
   subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
                             use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
@@ -114,13 +90,12 @@ interface
                             result_vel, stream)                       & 
                             bind(C, name = "cuda_update_vel_async")
     use iso_c_binding
-    integer(c_int),                            value :: n_prt, max_prt, n_elems
-    integer(c_int), dimension(*),         intent(in) :: id_part
-    real(c_float), dimension(*),          intent(in) :: elem_cen, cen, dir, mag, rVortex
-    real(c_float), dimension(n_elems*3), intent(out) :: result_vel
-    integer(c_intptr_t),                       value :: stream
+    integer(c_int),      value :: n_prt, max_prt, n_elems
+    type(c_ptr),         value :: id_part
+    type(c_ptr),         value :: elem_cen, cen, dir, mag, rVortex 
+    type(c_ptr),         value :: result_vel
+    integer(c_intptr_t), value :: stream
   end subroutine cuda_update_vel_async 
-
 
   subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
                             n_ver, id_sp, id_vl,                               &
@@ -191,5 +166,35 @@ end interface
 
 contains 
 
+  subroutine allocate_device_pointer(devPtr, num_elements, elem_size, ierr) 
+    type(c_ptr), intent(out) :: devPtr
+    integer(c_size_t), intent(in) :: num_elements   ! Number of elements to allocate
+    integer(c_size_t), intent(in) :: elem_size      ! Size of each element
+    integer(c_int), intent(out) :: ierr             ! Error code (output)
+
+    ! Compute the total size in bytes
+    integer(c_size_t) :: total_size
+    total_size = num_elements * elem_size
+
+    ! Allocate device memory
+    ierr = cuda_malloc(devPtr, total_size)
+  end subroutine allocate_device_pointer
+
+  subroutine async_memcpy(dest, src, num_elements, elem_size, kind, stream, ierr)
+    type(c_ptr), intent(in) :: dest       ! Device pointer (destination)
+    type(c_ptr), intent(in) :: src        ! Device pointer (source)
+    integer(c_size_t), intent(in) :: num_elements   ! Number of elements to copy
+    integer(c_size_t), intent(in) :: elem_size      ! Size of each element
+    integer(c_int), intent(in) :: kind              ! cudaMemcpyKind (e.g., cudaMemcpyHostToDevice)
+    integer(c_intptr_t), intent(in) :: stream            ! CUDA stream
+    integer(c_int), intent(out) :: ierr             ! Error code (output)
+
+    ! Calculate the total byte size to copy
+    integer(c_size_t) :: total_size
+    total_size = num_elements * elem_size
+
+    ! Perform asynchronous memory copy
+    ierr = cuda_memcpy_async(dest, src, total_size, kind, stream)
+  end subroutine async_memcpy
 
 end module mod_cudainterface 

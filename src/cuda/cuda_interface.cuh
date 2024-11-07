@@ -50,10 +50,10 @@ extern "C"
 
     void cuda_update_vel_async
                         (
-                        int n_prt, int max_prt, int n_elems, int id_part[],
-                        float cen[], float elem_cen[],
-                        float dir[], float mag[], float rVortex[],
-                        float *result_vel, cudaStream_t stream
+                        int n_prt, int max_prt, int n_elems,
+                        int* id_part, float* cen, float* elem_cen,
+                        float* dir, float* mag, float* rVortex,
+                        float* result_vel, cudaStream_t stream
                         );
 
     void cuda_build_row(
