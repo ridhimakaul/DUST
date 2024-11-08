@@ -151,7 +151,8 @@ module mod_stripe
     !> Dummy for intel workaround
     procedure, pass(this) :: compute_linear_pot       => compute_linear_pot_stripe
     procedure, pass(this) :: compute_vel              => compute_vel_dummy
-    procedure, pass(this) :: build_row                => build_row_stripe
+    procedure, pass(this) :: build_row_A              => build_row_A_stripe
+    procedure, pass(this) :: build_row_b              => build_row_b_stripe
     procedure, pass(this) :: build_row_static         => build_row_static_stripe
     procedure, pass(this) :: add_wake                 => add_wake_stripe
     procedure, pass(this) :: add_expl                 => add_expl_stripe
@@ -487,14 +488,23 @@ module mod_stripe
   end subroutine compute_vel_dummy   
 
 
-  subroutine build_row_stripe(this, elems, linsys, ie, ista, iend)
+  subroutine build_row_A_stripe(this, elems, linsys, ie, ista, iend)
     class(t_stripe), intent(inout)   :: this
     type(t_impl_elem_p), intent(in)  :: elems(:)
     type(t_linsys), intent(inout)    :: linsys
     integer, intent(in)              :: ie
     integer, intent(in)              :: ista, iend
 
-  end subroutine build_row_stripe
+  end subroutine build_row_A_stripe
+
+  subroutine build_row_b_stripe(this, elems, linsys, ie, ista, iend)
+    class(t_stripe), intent(inout)   :: this
+    type(t_impl_elem_p), intent(in)  :: elems(:)
+    type(t_linsys), intent(inout)    :: linsys
+    integer, intent(in)              :: ie
+    integer, intent(in)              :: ista, iend
+
+  end subroutine build_row_b_stripe
 
   subroutine build_row_static_stripe(this, elems, expl_elems, linsys, &
                                     ie, ista, iend)

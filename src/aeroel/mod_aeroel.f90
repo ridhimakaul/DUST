@@ -172,6 +172,9 @@ type, abstract, extends(c_elem) :: c_pot_elem
   !> Average pressure on the element
   real(wp)  :: pres
 
+  !> b1 term that premultiplies the element normal vector and velocity to enforce the non penetration condition
+  real(wp)  :: b1 
+
   !> Elementary force acting on the element (components in the base ref.sys.)
   real(wp)  :: dforce(3)
 
@@ -224,7 +227,8 @@ type, abstract, extends(c_pot_elem) :: c_impl_elem
 
   contains
 
-  procedure(i_build_row)           , deferred, pass(this) :: build_row
+  procedure(i_build_row_A)         , deferred, pass(this) :: build_row_A
+  procedure(i_build_row_b)         , deferred, pass(this) :: build_row_b
   procedure(i_build_row_static)    , deferred, pass(this) :: build_row_static
   procedure(i_add_wake)            , deferred, pass(this) :: add_wake
   procedure(i_add_expl)            , deferred, pass(this) :: add_expl
@@ -244,9 +248,7 @@ end type c_expl_elem
 
 !----------------------------------------------------------------------
 
-!> Build a complete row of the linear system, including the right hand
-!! side
-!!
+!> Build a complete row of the linear system, and get the elem%b 
 !! Since the static part of the sistem should already be initialized,
 !! the function updates just the coefficients from ista to iend,
 !! which should be the moving elements ordered at the end of the
@@ -255,7 +257,22 @@ end type c_expl_elem
 !! The static part od the rhs should already be initialized, and the
 !! moving contribution is just added to the static one.
 abstract interface
-  subroutine i_build_row(this, elems, linsys, ie, ista, iend)
+  subroutine i_build_row_A(this, elems, linsys, ie, ista, iend)
+    import                              :: wp
+    import                              :: c_impl_elem
+    import                              :: t_impl_elem_p
+    import                              :: t_linsys
+    implicit none
+    class(c_impl_elem), intent(inout)   :: this
+    type(t_impl_elem_p), intent(in)     :: elems(:)
+    type(t_linsys), intent(inout)       :: linsys
+    integer, intent(in)                 :: ie
+    integer, intent(in)                 :: ista, iend
+  end subroutine
+end interface
+
+abstract interface
+  subroutine i_build_row_b(this, elems, linsys, ie, ista, iend)
     import                              :: wp
     import                              :: c_impl_elem
     import                              :: t_impl_elem_p

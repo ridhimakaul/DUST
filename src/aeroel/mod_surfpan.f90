@@ -121,7 +121,8 @@ type, extends(c_impl_elem) :: t_surfpan
 
 contains
 
-  procedure, pass(this) ::  build_row               => build_row_surfpan
+  procedure, pass(this) ::  build_row_A             => build_row_A_surfpan
+  procedure, pass(this) ::  build_row_b             => build_row_b_surfpan
   procedure, pass(this) ::  build_row_static        => build_row_static_surfpan
   procedure, pass(this) ::  add_wake                => add_wake_surfpan
   procedure, pass(this) ::  add_expl                => add_expl_surfpan
@@ -215,10 +216,6 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
     ! Control point (Q)
     zQ = dot_product((pos-this%cen) , e3)
     Qp = pos - zQ * e3
-    
-    !write(*,*) 'pos     ', pos
-    !write(*,*) 'this%cen', this%cen
-    !write(*,*) 'Qp      ', Qp
 
     do i1 = 1 , this%n_ver
 
@@ -258,17 +255,11 @@ subroutine potential_calc_sou_surfpan(this, sou, dou, pos, i, j)
       souLog = log((R1+R2+this%edge_len(i1)) / (den))
       
       vi = - dot_product(cross(Qp-this%verp(:,i1), this%edge_vec(:,i1)), e3) / this%edge_len(i1)
-      !if (i .eq. 1 .and. j .eq. 3) then
-      !  write(*,*) 'vi', vi
-      !  write(*,*) 'Qp-this%verp(:,i1)', Qp-this%verp(:,i1) 
-      !end if
-      !write(*,*) 'vi', vi
       sou = sou + vi * souLog
 
     end do
 
     sou = sou - zQ * dou
-    !write(*,*) 'sou', sou
   end if
 
 end subroutine potential_calc_sou_surfpan
@@ -353,14 +344,7 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos, i, j)
         !> katz eqs 10.95 - 10.96 (the sign in the book is wrong)
         souLog = log( (R1+R2 + this%edge_len(i1)) / (R1+R2 - this%edge_len(i1)) )
       endif
-      !if (i .eq. 19 .and. j .eq. 1) then
-      !  write(*,*) 'R1', R1
-      !  write(*,*) 'R2', R2
-      !  write(*,*) 'this%edge_len(i1)', this%edge_len(i1) 
-      !  write(*,*) 'souLog', souLog 
-      !  write(*,*) 'phix', phix
-      !  write(*,*) 'phiy', phiy
-      !end if
+
       phix = phix + this%sinTi(i1) * souLog
       phiy = phiy - this%cosTi(i1) * souLog
 
@@ -373,7 +357,7 @@ subroutine velocity_calc_sou_surfpan(this, vel, pos, i, j)
     pdou = -pdou 
 
   end if
- 
+
   ! vsou = (/ phix , phiy , pdou /) 
   !> Rotate the velocity vector from the local coordinate system to the global one 
   !> rot = (tang(:,:), nor) 
@@ -496,9 +480,29 @@ end subroutine gradient_calc_sou_surfpan
 !! Only the dynamic part of the linear system is actually built here:
 !! the rest of the system was already built in the \ref build_row_static
 !! subroutine.
-subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
+subroutine build_row_A_surfpan(this, elems, linsys, ie, ista, iend)
   class(t_surfpan), intent(inout) :: this
-  type(t_impl_elem_p), intent(in)      :: elems(:)
+  type(t_impl_elem_p), intent(in) :: elems(:)
+  type(t_linsys), intent(inout)   :: linsys
+  integer, intent(in)             :: ie
+  integer, intent(in)             :: ista, iend
+
+  integer :: j1 , ipres
+  real(wp) :: b1
+  real(wp) :: wind(3)
+
+  do j1 = ista , iend
+
+    !Compute the AIC and the contribution of j1 to the rhs of ie
+    call elems(j1)%p%compute_pot( linsys%A(ie,j1), linsys%b_moving(ie, j1), &
+                                  this%cen, ie, j1 )
+  end do 
+
+end subroutine build_row_A_surfpan
+
+subroutine build_row_b_surfpan(this, elems, linsys, ie, ista, iend)
+  class(t_surfpan), intent(inout) :: this
+  type(t_impl_elem_p), intent(in) :: elems(:)
   type(t_linsys), intent(inout)   :: linsys
   integer, intent(in)             :: ie
   integer, intent(in)             :: ista, iend
@@ -520,15 +524,13 @@ subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
   ! + \phi equation ------------------------------
   do j1 = 1,ista-1
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-    linsys%b(ie) = linsys%b(ie) + &
-          linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
-          !write(*,*) 'linsys%b_static(ie,j1)', linsys%b_static(ie,j1), ie, j1
-  enddo
+    linsys%b(ie) = linsys%b(ie) + linsys%b_static(ie,j1) * &
+                    dot_product(elems(j1)%p%nor, (-wind-elems(j1)%p%uvort))
+  enddo 
 
-  ! + Bernoulli polynomial equation --------------
+  ! + Bernoulli polynomial equation is needded?? 
   do j1 = 1, min(ista-1 , size(linsys%b_static_pres,1))
-      linsys%b_pres( ipres ) = linsys%b_pres( ipres ) + &
-                               linsys%b_static_pres( ipres , j1 ) * &
+      linsys%b_pres( ipres ) = linsys%b_pres( ipres ) + linsys%b_static_pres(ipres, j1) * &
                         elems(linsys%idSurfPan(j1))%p%get_bernoulli_source()
   end do
 
@@ -538,30 +540,24 @@ subroutine build_row_surfpan(this, elems, linsys, ie, ista, iend)
   do j1 = ista , iend
 
     !Compute the AIC and the contribution of j1 to the rhs of ie
-    call elems(j1)%p%compute_pot( linsys%A(ie,j1), b1, &
-                                  this%cen, ie, j1 )
     ! + \phi equation ----------------------------
     !Add the contribution to the rhs with the
     wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-    linsys%b(ie) = linsys%b(ie) &
-              + b1* sum(elems(j1)%p%nor*(elems(j1)%p%ub-wind-elems(j1)%p%uvort))
+    linsys%b(ie) = linsys%b(ie) + linsys%b_moving(ie,j1) * &
+                  dot_product(elems(j1)%p%nor, (elems(j1)%p%ub -wind- elems(j1)%p%uvort))
 
-    ! + Bernoulli polynomial equation ------------
+    ! + Bernoulli polynomial equation ------------ is needed??
     !Add the contribution to the rhs
-
     select type( el => elems(j1)%p ) ; class is(t_surfpan)
       linsys%b_pres( ipres ) =  linsys%b_pres( ipres )    + &
-                                b1* el%bernoulli_source
-
+                                linsys%b_moving(ie,j1) * el%bernoulli_source
     end select
-    
   end do
 
+end subroutine build_row_b_surfpan
 
-end subroutine build_row_surfpan
 
 !----------------------------------------------------------------------
-
 !> Build a static row of the linear system for a surface panel
 !!
 !! In this subroutine only the static part of the equations is built. It is

@@ -152,12 +152,14 @@ subroutine initialize_linsys(linsys, geo, elems, expl_elems, wake )
   allocate(linsys%P(linsys%rank))
   allocate(linsys%P_wake_free(linsys%rank))
   allocate(linsys%b_static(linsys%nstatic,linsys%nstatic))
+  allocate(linsys%b_moving(linsys%rank,linsys%rank)) 
   allocate(linsys%res(linsys%rank))
   allocate(linsys%res_expl(linsys%n_expl,2))
   linsys%A = 0.0_wp
   linsys%A_static = 0.0_wp
   linsys%b = 0.0_wp 
   linsys%b_static = 0.0_wp
+  linsys%b_moving = 0.0_wp
   linsys%res_expl = 0.0_wp
   linsys%P = 0
   linsys%P_wake_free = 0
@@ -323,12 +325,7 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   type(t_impl_elem_p), intent(in)    :: elems(:)
   type(t_expl_elem_p), intent(in)    :: expl_elems(:)
   type(t_wake), intent(in)           :: wake
-  real(wp)                           :: rhoinf, Pinf
   integer                            :: ie, nst, ntot
-
-  !> Free-stream conditions
-  Pinf   = sim_param%P_inf
-  rhoinf = sim_param%rho_inf
 
   nst = linsys%nstatic
   ntot = linsys%rank
@@ -339,32 +336,39 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   enddo
 !$omp end parallel do
 
-  !do ie = 1, linsys%rank
-  !  write(*,*) ie, elems(ie)%p%uvort(1), elems(ie)%p%uvort(2), elems(ie)%p%uvort(3)
-  !enddo 
-  !> 2) Generate the matrix without the wake correction
+  !> 2) Generate the A matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
 !$omp parallel private(ie) firstprivate(nst, ntot)
 !$omp do schedule(dynamic)
   do ie = 1, nst
-    call elems(ie)%p%build_row(elems,linsys,ie,nst+1,ntot)
+    call elems(ie)%p%build_row_A(elems,linsys,ie,nst+1,ntot) !> is needed? 
   enddo
 !$omp end do nowait
   !>    Then all the dynamic ones (passing as start and end the whole system)
 !$omp do
   do ie = nst + 1, ntot
-    call elems(ie)%p%build_row(elems,linsys,ie,1,ntot)
+    call elems(ie)%p%build_row_A(elems,linsys,ie,1,ntot)
   enddo
 !$omp end do
 !$omp end parallel
 
-  !do ie = 1, ntot
-  !  write(*,*) linsys%A(ie, :) 
-  !end do
-  !do ie = 1, ntot
-  !  write(*,*) linsys%b(ie) 
-  !end do
-  !stop
+  !> 3) Generate the rhs without the wake correction
+  !>    First all the static ones (passing as start and end only the dynamic part)
+!$omp parallel private(ie) firstprivate(nst, ntot)
+!$omp do schedule(dynamic)
+  do ie = 1, nst
+    call elems(ie)%p%build_row_b(elems,linsys,ie,nst+1,ntot) !> is needed? 
+  enddo
+!$omp end do nowait
+  !>    Then all the dynamic ones (passing as start and end the whole system)
+!$omp do
+  do ie = nst + 1, ntot
+    call elems(ie)%p%build_row_b(elems,linsys,ie,1,ntot)
+  enddo
+!$omp end do
+!$omp end parallel
+
+
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
       linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &
@@ -389,15 +393,15 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 !$omp parallel private(ie) firstprivate(nst, ntot)
 !$omp do schedule(dynamic)
   do ie = 1,nst
-    call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,nst+1,ntot)
-    call elems(ie)%p%add_expl(expl_elems, linsys,ie,linsys%nstatic_expl+1,linsys%n_expl)
+    call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys, ie, nst+1, ntot)
+    call elems(ie)%p%add_expl(expl_elems, linsys, ie, linsys%nstatic_expl+1, linsys%n_expl)
   enddo
 !$omp end do nowait
   !> Then all the dynamic ones (passing as start and end the whole system)
 !$omp do
   do ie = nst+1, ntot
     call elems(ie)%p%add_wake((/wake%pan_p, wake%rin_p/), wake%pan_gen_elems_id, linsys,ie,1,ntot)
-    call elems(ie)%p%add_expl(expl_elems, linsys,ie,1,linsys%n_expl)
+    call elems(ie)%p%add_expl(expl_elems, linsys, ie, 1, linsys%n_expl)
   enddo
 !$omp end do
 !$omp end parallel
@@ -411,95 +415,38 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   type(t_impl_elem_p), intent(inout) :: elems(:)
   type(t_expl_elem_p), intent(in)    :: expl_elems(:)
   type(t_wake), intent(in)           :: wake
-  
-  !> Data for update vortex-induced velocity on implicit elements in CUDA
-  integer(c_int),   allocatable :: id_part(:)
-  real(c_float),    allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
-  real(c_float),    allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
-  real(c_float),    allocatable :: dir(:)                      ! Declare dir as allocatable array
-  real(c_float),    allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
-  real(c_float),    allocatable :: mag(:)                      ! Declare mag as allocatable
-  real(c_float),    allocatable :: result_vel(:)    ! Declare the induced velocity result array
+  integer                            :: ie, nst, ntot 
 
-  !> !> Data for building the linear system in CUDA
-  integer(c_int),   allocatable :: id_vl(:)
-  integer(c_int),   allocatable :: id_sp(:)
-  integer(c_int),   allocatable :: n_ver(:)
-  real(c_float),    allocatable :: vert(:)
-  real(c_float),    allocatable :: uvort(:)
-  real(c_float),    allocatable :: ub(:)
-  real(c_float),    allocatable :: wind(:)
-  real(c_float),    allocatable :: b_vec(:)
-  real(c_float),    allocatable :: A_mat(:)
-  real(c_float),    allocatable :: b_vec_static(:)
-    
-  real(wp) :: wind_vec(3)
-  
-  real(wp)                           :: rhoinf, Pinf
-  real(wp)                           :: pos(3), v(3), vel(3)        
-  integer                            :: ie, ip, ivert, idim, ie_i, nst, nst_sp, ntot 
-  integer                            :: n_prt, max_prt, n_elems, size_sp,  size_vl
-  integer                            :: ndynamic_sp, ndynamic_vl, nstatic_vl, nstatic_sp
-  integer                            :: ie_pan, ie_sp, ie_vl, je
-    
-  !> Free-stream conditions
-  Pinf   = sim_param%P_inf
-  rhoinf = sim_param%rho_inf
-    
-  !> 2.1) Define elems number, number of surface panels, number of statc surface panels:
-  ntot    = linsys%rank               ! Total number of elements
-  size_sp = linsys%n_sp               ! Number of surface panels
-  size_vl = linsys%rank - linsys%n_sp ! Number of vortex lattice elements 
-  nst     = linsys%nstatic
-  nstatic_sp  = linsys%nstatic_sp     ! Number of static surface panels
-  nstatic_vl  = nst - nstatic_sp          ! Number of static vortex lattice elements
-  ndynamic_sp = size_sp - nstatic_sp  ! Number of dynamic surface panels
-  ndynamic_vl = size_vl - nstatic_vl  ! Number of dynamic vortex lattice elements
+  nst = linsys%nstatic
+  ntot = linsys%rank
+  !> move to gpu  
+  !> 1) calculate the vortex induced velocity 
+!$omp parallel do private(ie) schedule(dynamic,2)
+  do ie =1,linsys%rank
+    call elems(ie)%p%get_vort_vel(wake%vort_p)
+  enddo
+!$omp end parallel do 
 
-  !> Particles number and control points number
-  n_prt = wake%n_prt
-  max_prt = wake%nmax_prt
-  n_elems = size(elems) ! center control points on implicit elements panels
-    
-  !> 1) Compute vortex induced velocity on control points
-  !> 1.1) Allocate memory for the arrays needed to CUDA
-  allocate(id_part(n_prt));            id_part = 0
-  allocate(cen(3*max_prt));            cen = 0.0_wp      
-  allocate(dir(3*max_prt));            dir = 0.0_wp
-  allocate(mag(max_prt));              mag = 0.0_wp
-  allocate(rVortex(max_prt));          rVortex = 0.0_wp
-  allocate(result_vel(3*n_elems));     result_vel = 0.0_wp
-  allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
+  !> 2) Generate the A matrix without the wake correction
+  !>    First all the static ones (passing as start and end only the dynamic part)
+!$omp parallel private(ie) firstprivate(nst, ntot)
+!$omp do schedule(dynamic)
+  do ie = 1, nst
+    call elems(ie)%p%build_row_A(elems, linsys, ie, nst+1, ntot) !> is needed? 
+  enddo
+!$omp end do nowait
+  !>    Then all the dynamic ones (passing as start and end the whole system)
+!$omp do
+  do ie = nst + 1, ntot
+    call elems(ie)%p%build_row_A(elems, linsys, ie, 1, ntot)
+  enddo
+!$omp end do
+!$omp end parallel 
 
-  !> 1.2) Arrays definition 
-  !write(*,*) 'n_prt', n_prt, 'max_prt', max_prt
-  do ip = 1, n_prt
-    id_part(ip)                = wake%part_p(ip)%p%id
-    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
-    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
-    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
-    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
-    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
-    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
-    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
-    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
-  end do
+  !> 3) close gpu stream  
 
-  do ie = 1, n_elems
-    elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
-    elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
-    elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
-  end do
-    
-  !> 1.3) Compute the vortex particle induced velocity with GPU
-  ! Compute the vortex particles induced velocity with GPU
-#if defined(USE_CUDA)
-  call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
-                      cen, elem_cen,                     &
-                      dir, mag, rVortex,                 &
-                      result_vel) 
-#endif
-  !> 1.4) Update vortex induced velocity on elements control points due to end vort
+  !> 4) Update vortex induced velocity on elements control points due to end vort
+  !> TODO make it parallel 
   do ie = 1, ntot
 
     ! Add end-vortex contributions:
@@ -507,109 +454,31 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     pos = elems(ie)%p%cen
     do ie_i = 1,size(wake%end_vorts)
       call wake%end_vorts(ie_i)%compute_vel(pos,  v)
-      vel = vel + v * one_4pi
+      vel = vel + v 
     enddo
 
     ! Update induced velocity
-    elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1)
-    elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2)
-    elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3)
+    elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1) * one_4pi
+    elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2) * one_4pi
+    elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3) * one_4pi
   end do
-  
-  !> 1.5) Deallocate the arrays
-  deallocate(id_part, cen, dir, mag, rVortex, elem_cen, result_vel) 
-  
-  !> 2) Generate the matrix without the wake correction
 
-  !> 2.1) Allocate unpacked quantities
-  !> input 
-  allocate(n_ver(ntot));             n_ver = 0
-  allocate(id_sp(size_sp));          id_sp = 0
-  allocate(id_vl(size_vl));          id_vl = 0
-  allocate(vert(12*ntot));           vert = 0.0_wp 
-  allocate(uvort(3*ntot));           uvort = 0.0_wp
-  allocate(ub(3*ntot));              ub = 0.0_wp
-  allocate(wind(3*ntot));            wind = 0.0_wp
-  !> results 
-  allocate(A_mat(ntot*ntot));        A_mat = 0.0_wp
-  allocate(b_vec(ntot));             b_vec = 0.0_wp
-  allocate(b_vec_static(nst*nst));   b_vec_static = 0.0_wp
+  !> 5) Generate the rhs without the wake correction
+  !>    First all the static ones (passing as start and end only the dynamic part)
+!$omp parallel private(ie) firstprivate(nst, ntot)
+!$omp do schedule(dynamic)
+  do ie = 1, nst
+    call elems(ie)%p%build_row_b(elems,linsys,ie,nst+1,ntot) !> is needed? 
+  enddo
+!$omp end do nowait
+  !>    Then all the dynamic ones (passing as start and end the whole system)
+!$omp do
+  do ie = nst + 1, ntot
+    call elems(ie)%p%build_row_b(elems,linsys,ie,1,ntot)
+  enddo
+!$omp end do
+!$omp end parallel
 
-  !> 2.2) Unpack quantities
-  ie_pan = 0
-  ie_vl = 0
-  ie_sp = 0 
-  do ie = 1,ntot
-    select type(el => elems(ie)%p); class is(t_surfpan)
-      ie_pan = ie_pan + 1   !> total counter of panels
-      ie_sp = ie_sp + 1     !> counter of surface panels
-      id_sp(ie_sp) = ie_pan !> id of the surface panel in the total number of panel
-      ! Element vertices: vert = [x1 y1 z1 x2 y2 z2 x3 y3 z3 x4 y4 z4]
-      n_ver(ie_pan) = elems(ie)%p%n_ver 
-      do ivert = 1, el%n_ver !> if the element is a tria, the last 3 values are 0
-        do idim = 1, 3
-          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%ver(idim, ivert)
-        end do
-      end do
-    end select
-    select type(el => elems(ie)%p); class is(t_vortlatt)
-      ie_pan = ie_pan + 1   !> total counter of panels
-      ie_vl = ie_vl + 1     !> counter of surface panels
-      id_vl(ie_vl) = ie_pan !> id of the surface panel in the total number of panels
-      n_ver(ie_pan) = elems(ie)%p%n_ver
-      do ivert = 1, el%n_ver 
-        do idim = 1, 3
-          vert((ie_pan-1)*12 + (ivert-1)*3 + idim) = el%ver(idim, ivert)
-        end do
-      end do
-    end select
-
-    do idim = 1, 3
-      !> body velocity for each element 
-      ub((ie-1)*3 + idim) = elems(ie)%p%ub(idim)
-      !> vortex induced velocity for each element
-      uvort((ie-1)*3 + idim) = elems(ie)%p%uvort(idim)
-      !> free stream velocity for each element
-      wind_vec = variable_wind(elems(ie)%p%cen, sim_param%time)
-      wind((ie-1)*3 + idim) = wind_vec(idim)
-    end do
-  end do
-  
-  do ie = 1, nst !> row
-    do je = 1, nst !> column
-      b_vec_static((ie-1)*nst + je) = linsys%b_static(ie, je)
-    enddo
-  enddo 
-
-
-  !write(*,*) 'gpu'
-  !> 2.3) Call CUDA interface to assembly the linear system 
-#if defined(USE_CUDA)
-  call cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
-                      n_ver, id_sp, id_vl,                               &
-                      vert,                                              &
-                      uvort, ub, wind,                                   &
-                      A_mat, b_vec, b_vec_static) 
-#endif 
-  
-  ! Reshape the matrix 
-  do ie = 1, ntot
-    do ie_i = 1, ntot
-      linsys%A(ie, ie_i) = A_mat((ie-1)*ntot + ie_i)
-    end do
-    linsys%b(ie) = b_vec(ie) 
-  end do
-  ! add static part
-  linsys%A(1:nst, 1:nst) = linsys%A_static 
-
-  !do ie = 1, ntot
-  !  write(*,*) linsys%A(ie, :)
-  !end do
-!
-  !do ie = 1, ntot
-  !  write(*,*) linsys%b(ie)  
-  !end do
-  !stop 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
     linsys%A_wake_free(1:linsys%nstatic, linsys%nstatic+1:linsys%rank) = &

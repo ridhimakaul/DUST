@@ -12,7 +12,7 @@ void cuda_update_vel_async( int n_prt, int max_prt, int n_elems,
 {
     // Define the number of threads and blocks
     int threadsPerBlock = 256;
-    int max_size = n_elems;
+    int max_size = max(max_prt, n_elems); 
     int blocksPerGrid = (max_size + threadsPerBlock - 1) / threadsPerBlock;
 
     // Call the kernel
