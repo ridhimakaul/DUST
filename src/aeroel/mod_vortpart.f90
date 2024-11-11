@@ -167,7 +167,7 @@ subroutine compute_vel_vortpart (this, pos, vel)
   call kernel_coeffs(this%r_Vortex, distn, c, d) 
 
   vel = c * cross(dist, this%dir)*this%mag
-  
+  write(*,*) 'vel', vel 
 end subroutine compute_vel_vortpart
 
 !----------------------------------------------------------------------

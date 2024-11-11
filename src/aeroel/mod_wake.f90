@@ -920,9 +920,9 @@ subroutine prepare_wake(wake, elems, octree)
     !TODO: consider inverting these two cycles
     k = 1
     do ip = 1, wake%n_prt
-      do ir=k,wake%nmax_prt
+      do ir = k, wake%nmax_prt
         if(.not. wake%wake_parts(ir)%free) then
-          k = ir+1
+          k = ir + 1
           wake%part_p(ip)%p => wake%wake_parts(ir)
           if(.not.sim_param%use_fmm_pan) wake%vort_p(ip)%p => wake%wake_parts(ir)
           exit
@@ -975,7 +975,7 @@ subroutine update_wake(wake, geo, elems, octree)
   wake%w_vel = 0.0_wp
   if(sim_param%HCAS) hcas_vel = get_vel_hcas()
 
-  if(wake%pan_wake_len .eq. wake%nmax_pan) wake%full_panels=.true.
+  if(wake%pan_wake_len .eq. wake%nmax_pan) wake%full_panels = .true.
 
   !==> Panels:  Update the first row of vortex intensities:
   !      it was already calculated (implicitly) in the linear system
@@ -1140,7 +1140,7 @@ subroutine update_wake(wake, geo, elems, octree)
 
   !==> Particles: Update the position of the particles
   if (sim_param%use_gpu) then
-    call update_particles_gpu(wake, geo, elems, octree)
+    call update_particles_cpu(wake, geo, elems, octree)
   else
     call update_particles_cpu(wake, geo, elems, octree)
   endif 
@@ -1448,6 +1448,8 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   enddo  
 !$omp end parallel do 
 
+  !> TODO open stream 
+
 end subroutine update_particles_gpu
 
 
@@ -1585,8 +1587,6 @@ subroutine complete_wake(wake, geo, elems, elems_virtual, te, octree, it)
   endif
 #endif      
   enddo
-
-  
 
   !==> Particles: update the position and intensity in time, avoid penetration
   !               and chech if remain into the boundaries

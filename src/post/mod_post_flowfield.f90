@@ -743,7 +743,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   allocate(box_pos(3*n_box));  box_pos  = 0.0_wp 
   allocate(vel_part(3*n_box)); vel_part = 0.0_wp 
   allocate(delta_pot_probe(n_box)); delta_pot_probe = 0.0_wp 
-  write(*,'(A,I0,A)') 'n_prt, n_box : ', n_prt, ' , ', n_box
+  
   !> Fill the arrays (particle)
   do ip = 1, n_prt
     id_part(ip)   = ip 

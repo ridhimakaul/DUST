@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <cuda_runtime.h>
+#include <cstdio>
 #include <math.h>
 #include "cuda_math.cuh" 
 #include "cuda_vortpart.cuh"
@@ -39,10 +40,12 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
 
 #if   DUST_KERNEL==1
     // Rosenhead Kernel
+    printf("Rosenhead Kernel\n");
     c = -1.0f / powf(distn_r, 3.0f);
     d = 3.0f  / powf(distn_r, 5.0f); 
 #elif DUST_KERNEL==2
     // HOA Kernel
+    printf("HOA Kernel\n"); 
     c = -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
     d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
 #endif
@@ -122,14 +125,17 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
 
     // update velocity
     cross(dist, dir_q, cross_v);
+
     v[0] = (c * cross_v[0] * mag_q[0]) * const_one_4pi;
     v[1] = (c * cross_v[1] * mag_q[0]) * const_one_4pi;
     v[2] = (c * cross_v[2] * mag_q[0]) * const_one_4pi; 
 
 } // end compute_vel_vortpart
 
+/*
+// Assume that n_elm >> n_prt (for flowfield) 
 __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
-                                float *cen_elem, float *cen_part, 
+                                float *cen_part, float *cen_elem, 
                                 float *dir, float *mag, float *rVortex, 
                                 float *vels)
 
@@ -138,6 +144,7 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
     vels[iel * 3] = 0.0f;
     vels[iel * 3 + 1] = 0.0f;
     vels[iel * 3 + 2] = 0.0f; 
+
     if (iel < n_elem)
     {
         float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest
@@ -152,10 +159,12 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
             float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]};
             // get particle direction
             float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]};
+
             // get particle magnitude
             float mag_p[1] = {mag[ip]};
             // get particle Rvortex
             float rVortex_p[1] = {rVortex[ip]}; 
+
             // Compute the velocity of the particle
             compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
             // Update the velocity of the panel 
@@ -165,3 +174,42 @@ __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
         }
     }
 }
+*/
+
+// Assume that n_prt >> n_elem (for elements)
+__global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
+                                float *cen_part, float *cen_elem, 
+                                float *dir, float *mag, float *rVortex, 
+                                float *vels)
+
+{
+    int ip = blockIdx.x * blockDim.x + threadIdx.x; // particle index 
+
+    if (ip < n_prt)
+    {
+        // retrive particle properties
+        int p_idx = id_part[ip] - 1; 
+        int p_idx_vec = p_idx * 3; 
+        float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]}; 
+        float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]}; 
+        float mag_p[1] = {mag[ip]}; 
+        float rVortex_p[1] = {rVortex[ip]}; 
+
+        // Loop over the elements and accumulate the velocity contribution 
+        for (int iel = 0; iel < n_elem; iel++)
+        {   
+            // velocity of the particle
+            float v[3] = {0.0f, 0.0f, 0.0f};
+            // point of interest
+            float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; 
+            // Compute the velocity of the particle
+            compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
+
+            // Update the velocity of the panel using atomicAdd -> thread safe  
+            atomicAdd(&vels[iel * 3    ], v[0]);
+            atomicAdd(&vels[iel * 3 + 1], v[1]);
+            atomicAdd(&vels[iel * 3 + 2], v[2]);
+        }
+    }
+}
+

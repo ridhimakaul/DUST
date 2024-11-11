@@ -86,11 +86,12 @@ use mod_wind, only: &
   variable_wind
 
 use iso_c_binding, only:  &
-  c_double, c_int, c_float, c_bool 
+  c_intptr_t, c_float, c_int, c_ptr, c_sizeof, c_loc
 
 #if defined(USE_CUDA)
 use mod_cudainterface, only: &
-  cuda_update_vel, cuda_build_row
+  cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
+  async_memcpy, allocate_device_pointer, cuda_free, cuda_update_vel_async 
 #endif 
 !----------------------------------------------------------------------
 
@@ -330,11 +331,17 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   nst = linsys%nstatic
   ntot = linsys%rank
   !> 1) calculate the vortex induced velocity
-!$omp parallel do private(ie) schedule(dynamic,2)
+!!$omp parallel do private(ie) schedule(dynamic,2)
   do ie =1,linsys%rank
     call elems(ie)%p%get_vort_vel(wake%vort_p)
   enddo
-!$omp end parallel do
+!!$omp end parallel do
+
+  !> debug
+  do ie = 1, ntot
+    !rite(*,*) 'ie', ie, 'cen_elem', elems(ie)%p%cen
+    write(*,*) 'ie', ie, 'uvort', elems(ie)%p%uvort  
+  end do 
 
   !> 2) Generate the A matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
@@ -367,7 +374,6 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   enddo
 !$omp end do
 !$omp end parallel
-
 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
@@ -415,69 +421,204 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   type(t_impl_elem_p), intent(inout) :: elems(:)
   type(t_expl_elem_p), intent(in)    :: expl_elems(:)
   type(t_wake), intent(in)           :: wake
-  integer                            :: ie, nst, ntot 
+  integer                            :: ie, ie_i, ip, nst, ntot 
+  real(wp)                           :: pos(3), v(3), vel(3)
+  !> host array 
+  integer(c_int)                      :: n_prt, max_prt, n_elems 
+  integer(c_int), allocatable, target :: id_part(:)
+  real(c_float),  allocatable, target :: cen(:), elem_cen(:) 
+  real(c_float),  allocatable, target :: dir(:), mag(:), rVortex(:)
+  real(c_float),  allocatable, target :: vel_part(:)
+  !> host pointers 
+  type(c_ptr)                         :: h_id_part_prt 
+  type(c_ptr)                         :: h_cen_prt, h_elem_cen_prt 
+  type(c_ptr)                         :: h_dir_prt, h_mag_prt, h_rVortex_prt
+  type(c_ptr)                         :: h_vel_part_prt 
+  !> device pointers 
+  type(c_ptr)                         :: d_id_part
+  type(c_ptr)                         :: d_cen, d_elem_cen
+  type(c_ptr)                         :: d_dir, d_mag, d_rVortex
+  type(c_ptr)                         :: d_vel_part
+  !> cuda stream
+  integer(c_intptr_t)                 :: stream
+  integer(c_int)                      :: ierr
+
+  n_prt = wake%n_prt
+  max_prt = wake%nmax_prt
+  n_elems = linsys%rank 
 
   nst = linsys%nstatic
   ntot = linsys%rank
-  !> move to gpu  
-  !> 1) calculate the vortex induced velocity 
-!$omp parallel do private(ie) schedule(dynamic,2)
-  do ie =1,linsys%rank
-    call elems(ie)%p%get_vort_vel(wake%vort_p)
-  enddo
-!$omp end parallel do 
+  ! unpack variables 
+  allocate(id_part(n_prt));      id_part = 0
+  allocate(cen(3*max_prt));      cen = 0.0_wp      
+  allocate(dir(3*max_prt));      dir = 0.0_wp
+  allocate(mag(max_prt));        mag = 0.0_wp
+  allocate(rVortex(max_prt));    rVortex = 0.0_wp
+  allocate(vel_part(3*n_elems)); vel_part = 0.0_wp
+  allocate(elem_cen(3*n_elems)); elem_cen = 0.0_wp 
+  write(*,*) 'n_prt', n_prt, 'max_prt', max_prt, 'n_elems', n_elems
+  !> 1.2) Arrays definition 
+  do ip = 1, n_prt
+    id_part(ip)                = wake%part_p(ip)%p%id
+    cen((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((id_part(ip)-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((id_part(ip)-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((id_part(ip)-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
+  end do
+  !> debug dir
+  do ie = 1, ntot ! include also ll?? 
+    elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
+    elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
+    elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
+  end do
+
+# if defined(USE_CUDA) 
+  !> Allocate the arrays on the device 
+  call allocate_device_pointer(d_id_part,  int(n_prt,      c_intptr_t), c_sizeof(int(c_int)),    ierr) 
+  call allocate_device_pointer(d_cen,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call allocate_device_pointer(d_dir,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call allocate_device_pointer(d_mag,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call allocate_device_pointer(d_rVortex,  int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call allocate_device_pointer(d_elem_cen, int(3*n_elems,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call allocate_device_pointer(d_vel_part, int(3*n_elems,  c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  if (ierr .ne. 0) then
+    call error('assemble_linsys_GPU', 'allocate_device_pointer failed')
+    return
+  end if
+
+  !> Obtain the host pointers
+  h_id_part_prt = c_loc(id_part)
+  h_cen_prt     = c_loc(cen)
+  h_dir_prt     = c_loc(dir)
+  h_mag_prt     = c_loc(mag)
+  h_rVortex_prt = c_loc(rVortex)
+  h_elem_cen_prt = c_loc(elem_cen)
+  h_vel_part_prt = c_loc(vel_part) 
+
+  !> Create a CUDA stream 
+  ierr = cuda_stream_create(stream) 
+  if (ierr .ne. 0) then
+    call error('assemble_linsys_GPU', 'cuda_stream_create failed')
+    return
+  end if
+
+  !> Copy the arrays to the device 
+  call async_memcpy(d_id_part,  h_id_part_prt,  int(n_prt, c_intptr_t),     c_sizeof(int(c_int)),     1, stream, ierr) 
+  call async_memcpy(d_cen,      h_cen_prt,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_dir,      h_dir_prt,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_mag,      h_mag_prt,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
+  call async_memcpy(d_rVortex,  h_rVortex_prt,  int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_elem_cen, h_elem_cen_prt, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr)  
+
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if
+
+  !> Call the GPU function to obtain the velocity induced by particles 
+  call cuda_update_vel_async(n_prt, max_prt, n_elems, d_id_part,           &
+                            d_cen, d_elem_cen, d_dir, d_mag, d_rVortex,    &  
+                            d_vel_part, stream)    
 
   !> 2) Generate the A matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
-!$omp parallel private(ie) firstprivate(nst, ntot)
-!$omp do schedule(dynamic)
-  do ie = 1, nst
-    call elems(ie)%p%build_row_A(elems, linsys, ie, nst+1, ntot) !> is needed? 
-  enddo
-!$omp end do nowait
-  !>    Then all the dynamic ones (passing as start and end the whole system)
-!$omp do
-  do ie = nst + 1, ntot
-    call elems(ie)%p%build_row_A(elems, linsys, ie, 1, ntot)
-  enddo
-!$omp end do
-!$omp end parallel 
+  !$omp parallel private(ie) firstprivate(nst, ntot)
+  !$omp do schedule(dynamic)
+    do ie = 1, nst
+      call elems(ie)%p%build_row_A(elems, linsys, ie, nst+1, ntot) !> is needed? 
+    enddo
+  !$omp end do nowait
+    !>    Then all the dynamic ones (passing as start and end the whole system)
+  !$omp do
+    do ie = nst + 1, ntot
+      call elems(ie)%p%build_row_A(elems, linsys, ie, 1, ntot)
+    enddo
+  !$omp end do
+  !$omp end parallel 
 
   !> 3) close gpu stream  
+  ierr = cuda_stream_synchronize(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamSynchronize failed')
+    return
+  end if
+  !> Copy the results back to the host
+  call async_memcpy(h_vel_part_prt, d_vel_part, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if 
+
+  !> clean up
+  ierr = cuda_free(d_id_part)
+  ierr = cuda_free(d_cen)
+  ierr = cuda_free(d_dir)
+  ierr = cuda_free(d_mag)
+  ierr = cuda_free(d_rVortex)
+  ierr = cuda_free(d_elem_cen)
+  ierr = cuda_free(d_vel_part) 
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaFree failed')
+    return
+  end if
+
+  ! Destroy the CUDA stream
+  ierr = cuda_stream_destroy(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamDestroy failed')
+    return
+  end if
 
   !> 4) Update vortex induced velocity on elements control points due to end vort
-  !> TODO make it parallel 
-  do ie = 1, ntot
+  !$omp parallel do private(ie, ie_i, vel, pos, v) 
+    do ie = 1, ntot
 
-    ! Add end-vortex contributions:
-    vel = 0.0_wp
-    pos = elems(ie)%p%cen
-    do ie_i = 1,size(wake%end_vorts)
-      call wake%end_vorts(ie_i)%compute_vel(pos,  v)
-      vel = vel + v 
-    enddo
+      ! Add end-vortex contributions:
+      vel = 0.0_wp
+      pos = elems(ie)%p%cen
+      do ie_i = 1, size(wake%end_vorts)
+        call wake%end_vorts(ie_i)%compute_vel(pos,  v)
+        vel = vel + v 
+      enddo
 
-    ! Update induced velocity
-    elems(ie)%p%uvort(1) = result_vel((ie-1)*3 + 1) + vel(1) * one_4pi
-    elems(ie)%p%uvort(2) = result_vel((ie-1)*3 + 2) + vel(2) * one_4pi
-    elems(ie)%p%uvort(3) = result_vel((ie-1)*3 + 3) + vel(3) * one_4pi
-  end do
+      ! Update induced velocity
+      elems(ie)%p%uvort(1) = vel_part((ie-1)*3 + 1) + vel(1) * one_4pi
+      elems(ie)%p%uvort(2) = vel_part((ie-1)*3 + 2) + vel(2) * one_4pi
+      elems(ie)%p%uvort(3) = vel_part((ie-1)*3 + 3) + vel(3) * one_4pi
+    end do
+  !$omp end parallel do 
+
+#endif 
+  
+  !> clean up
+  deallocate(id_part)
+  deallocate(cen)
+  deallocate(dir)
+  deallocate(mag)
+  deallocate(rVortex)
+  deallocate(vel_part)
+  deallocate(elem_cen)
 
   !> 5) Generate the rhs without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
-!$omp parallel private(ie) firstprivate(nst, ntot)
-!$omp do schedule(dynamic)
-  do ie = 1, nst
-    call elems(ie)%p%build_row_b(elems,linsys,ie,nst+1,ntot) !> is needed? 
-  enddo
-!$omp end do nowait
-  !>    Then all the dynamic ones (passing as start and end the whole system)
-!$omp do
-  do ie = nst + 1, ntot
-    call elems(ie)%p%build_row_b(elems,linsys,ie,1,ntot)
-  enddo
-!$omp end do
-!$omp end parallel
+  !$omp parallel private(ie) firstprivate(nst, ntot)
+  !$omp do schedule(dynamic)
+    do ie = 1, nst
+      call elems(ie)%p%build_row_b(elems,linsys,ie,nst+1,ntot) 
+    enddo
+  !$omp end do nowait
+    !>    Then all the dynamic ones (passing as start and end the whole system)
+  !$omp do
+    do ie = nst + 1, ntot
+      call elems(ie)%p%build_row_b(elems,linsys,ie,1,ntot)
+    enddo
+  !$omp end do
+  !$omp end parallel
 
 
   if (sim_param%kutta_correction .and. geo%nSurfPan .gt. 0) then
@@ -515,7 +656,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     enddo
   !$omp end do
   !$omp end parallel
-    
+
 end subroutine assemble_linsys_GPU
 
 
