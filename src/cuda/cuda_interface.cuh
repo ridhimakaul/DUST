@@ -4,10 +4,7 @@
 #include <cuda.h>
 #include <math.h>
 #include "cuda_math.cuh"
-#include "cuda_geo.cuh"
 #include "cuda_vortpart.cuh" 
-#include "cuda_doublet.cuh" 
-#include "cuda_source.cuh" 
 
 #ifdef __cplusplus
 extern "C"
@@ -16,11 +13,11 @@ extern "C"
 
     void cuda_direct_sum
                         (
-                        int n_prt, int max_prt, int id_part[],
-                        float cen[], float dir[], float mag[], float rVortex[], float vol[],
-                        bool use_vs, bool use_divfilt, bool use_vd, float two_nu_inf,
-                        float *result_vel, float *result_rotu, float *result_stretch, float *result_diff
-                        );
+                        int n_prt, int max_prt, int* id_part,
+                        float* cen, float* dir, float* mag, float* rVortex, float* vol,
+                        //bool* use_vs, bool* use_divfilt, bool* use_vd, float* two_nu_inf,
+                        float *result_vel, float *result_rotu, float *result_stretch, float *result_diff,
+                        cudaStream_t stream); 
 
     void cuda_apply_multipole
                         (
@@ -55,7 +52,7 @@ extern "C"
                         float* dir, float* mag, float* rVortex,
                         float* result_vel, cudaStream_t stream
                         );
-
+/*
     void cuda_build_row(
                         int nstatic_sp, int nstatic_vl, int ndynamic_sp, int ndynamic_vl, 
                         int n_ver[], int id_sp[], int id_vl[],
@@ -63,7 +60,7 @@ extern "C"
                         float uvort[], float ub[], float wind[],
                         float *A_mat, float *b_vec, float *b_vec_static
                         );
-
+*/
     void cuda_calculate_multipole
                         (int octree_cell_numb,bool idx_diff_active[],int idx_diff_global[],float a_vel[], 
                         int n_prt,float p_mp_b[],float p_mp_c [],int p_pexp_pwr[],int size_exp_octree,                     

@@ -396,8 +396,8 @@ subroutine compute_psi_vortlatt(this, A, b, pos, nor, i, j )
   real(wp) :: vdou(3)
 
   call velocity_calc_doublet(this, vdou, pos)
-  !write(*,*) 'nor = ', nor 
-  A = sum(vdou * nor)
+
+  A = dot_product(vdou, nor)
 
   ! b = ... (from boundary conditions)
   !TODO: consider moving this outside
@@ -635,9 +635,6 @@ subroutine calc_geo_data_vortlatt(this, vert)
   this%ver = vert
   nsides = this%n_ver
   this%cen =  sum ( this%ver, 2 ) / real(nsides,wp)
-  !write(*,*) 'cen = ', this%cen
-  !write(*,*) 'ver = ', this%ver
-  !write(*,*) 'sum ( this%ver, 2 )', sum(this%ver, 2)
 
   ! unit normal and area
   if ( nsides .eq. 4 ) then

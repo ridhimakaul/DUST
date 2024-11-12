@@ -40,12 +40,10 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
 
 #if   DUST_KERNEL==1
     // Rosenhead Kernel
-    printf("Rosenhead Kernel\n");
     c = -1.0f / powf(distn_r, 3.0f);
     d = 3.0f  / powf(distn_r, 5.0f); 
 #elif DUST_KERNEL==2
-    // HOA Kernel
-    printf("HOA Kernel\n"); 
+    // HOA Kernel 
     c = -(r_squared + 2.5f * r_vort_squared) / powf(distn_r, 5.0f);
     d = 3.0f * (r_squared + 3.5f * r_vort_squared) / powf(distn_r, 7.0f);
 #endif
@@ -87,6 +85,7 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
 #endif 
         eta = eta / powf(rVortex_q[0], 3);
+        printf("eta: %f\n", two_nu_inf);
         df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta)*two_nu_inf;
         df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta)*two_nu_inf;
         df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[2] - vol_q[0] * alpha_p[2]) * eta)*two_nu_inf;

@@ -5,10 +5,10 @@
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh" 
 
-//__device__ __constant__ float d_two_nu_inf;
-//__device__ __constant__ bool d_use_vs;
-//__device__ __constant__ bool d_use_divfilt;
-//__device__ __constant__ bool d_use_vd;
+__device__ __constant__ float d_two_nu_inf;
+__device__ __constant__ bool d_use_vs;
+__device__ __constant__ bool d_use_divfilt;
+__device__ __constant__ bool d_use_vd;
 
 
 // Kernel function to calculate the velocity, rotation, stretch and diffusion of particles

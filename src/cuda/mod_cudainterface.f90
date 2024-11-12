@@ -6,10 +6,10 @@ use iso_c_binding, only: &
 implicit none 
 public :: & !> cuda functions 
           cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, cuda_free, & 
-          allocate_device_pointer, async_memcpy, &
+          allocate_device_pointer, async_memcpy, cuda_memcpy_to_symbol_async, &
           !> kernels 
           cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
-          cuda_build_row, cuda_apply_multipole, cuda_calculate_multipole 
+          cuda_apply_multipole, cuda_calculate_multipole 
 private 
 
 interface 
@@ -29,6 +29,11 @@ interface
     integer(c_intptr_t), value, intent(in) :: stream
   end function cuda_stream_destroy
 
+  integer(c_int) function cuda_free(devPtr) bind(C, name="cudaFree")
+    use iso_c_binding
+    type(c_ptr), value :: devPtr
+  end function cuda_free
+
   integer(c_int) function cuda_memcpy_async(dest, src, count, kind, stream) bind(c, name="cudaMemcpyAsync")
     use iso_c_binding 
     type(c_ptr), value :: dest
@@ -44,32 +49,29 @@ interface
     integer(c_size_t), value :: size
   end function cuda_malloc
 
-  integer(c_int) function cuda_free(devPtr) bind(C, name="cudaFree")
+  integer(c_int) function cuda_memcpy_to_symbol_async(symbol, src, count, offset, kind, stream) bind(C, name="cudaMemcpyToSymbol")
     use iso_c_binding
-    type(c_ptr), value :: devPtr
-  end function cuda_free
+    type(c_ptr),         value :: symbol
+    type(c_ptr),         value :: src
+    integer(c_size_t),   value :: count
+    integer(c_size_t),   value :: offset
+    integer(c_int),      value :: kind
+    integer(c_intptr_t), value :: stream
+  end function cuda_memcpy_to_symbol_async
 
-  subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,  &
-                            use_vs,use_divfilt, use_vd, two_nu_inf,                  & 
-                            result_vel, result_rotu, result_stretch, result_diff)    &
+  !> CUDA kernels 
+
+  subroutine cuda_direct_sum(n_prt, max_prt, id_part, cen,  dir, mag, rVortex, vol,          &
+                            result_vel, result_rotu, result_stretch, result_diff, stream)    &
                             bind(C, name = "cuda_direct_sum")
     use iso_c_binding
-    integer(c_int),              value,  intent(in)  :: n_prt
-    integer(c_int),              value,  intent(in)  :: max_prt
-    integer(c_int),    dimension(n_prt), intent(in)  :: id_part 
-    real(c_float), dimension(3*max_prt), intent(in)  :: cen 
-    real(c_float), dimension(3*max_prt), intent(in)  :: dir
-    real(c_float), dimension(max_prt),   intent(in)  :: mag
-    real(c_float), dimension(max_prt),   intent(in)  :: rVortex
-    real(c_float), dimension(max_prt),   intent(in)  :: vol
-    logical(c_bool),              value, intent(in)  :: use_vs
-    logical(c_bool),              value, intent(in)  :: use_divfilt
-    logical(c_bool),              value, intent(in)  :: use_vd
-    real(c_float),                value, intent(in)  :: two_nu_inf
-    real(c_float), dimension(3*max_prt), intent(out) :: result_vel
-    real(c_float), dimension(3*max_prt), intent(out) :: result_rotu
-    real(c_float), dimension(3*max_prt), intent(out) :: result_stretch
-    real(c_float), dimension(3*max_prt), intent(out) :: result_diff
+    integer(c_int),      value :: n_prt, max_prt
+    type(c_ptr),         value :: id_part
+    type(c_ptr),         value :: cen, dir, mag, rVortex, vol
+    type(c_ptr),         value :: result_vel, result_rotu, result_stretch, result_diff
+    !type(c_ptr),         value :: use_vs, use_divfilt, use_vd 
+    !type(c_ptr),         value :: two_nu_inf
+    integer(c_intptr_t), value :: stream
   end subroutine cuda_direct_sum
 
   subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,  &
@@ -97,21 +99,21 @@ interface
     integer(c_intptr_t), value :: stream
   end subroutine cuda_update_vel_async 
 
-  subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
-                            n_ver, id_sp, id_vl,                               &
-                            vert,                                              &
-                            uvort, ub, wind,                                   &
-                            A_mat, b_vec, b_vec_static)                        &
-                            bind(C, name = "cuda_build_row")
-    use iso_c_binding
-    integer(c_int), value,                intent(in) :: nstatic_sp, nstatic_vl
-    integer(c_int), value,                intent(in) :: ndynamic_sp, ndynamic_vl
-    integer(c_int), dimension(*),         intent(in) :: n_ver, id_sp, id_vl
-    real(c_float), dimension(*),          intent(in) :: vert
-    real(c_float), dimension(*),          intent(in) :: uvort, ub, wind
-    real(c_float), dimension(*),         intent(out) :: A_mat, b_vec_static
-    real(c_float), dimension(*),         intent(out) :: b_vec
-  end subroutine cuda_build_row
+  !subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
+  !                          n_ver, id_sp, id_vl,                               &
+  !                          vert,                                              &
+  !                          uvort, ub, wind,                                   &
+  !                          A_mat, b_vec, b_vec_static)                        &
+  !                          bind(C, name = "cuda_build_row")
+  !  use iso_c_binding
+  !  integer(c_int), value,                intent(in) :: nstatic_sp, nstatic_vl
+  !  integer(c_int), value,                intent(in) :: ndynamic_sp, ndynamic_vl
+  !  integer(c_int), dimension(*),         intent(in) :: n_ver, id_sp, id_vl
+  !  real(c_float), dimension(*),          intent(in) :: vert
+  !  real(c_float), dimension(*),          intent(in) :: uvort, ub, wind
+  !  real(c_float), dimension(*),         intent(out) :: A_mat, b_vec_static
+  !  real(c_float), dimension(*),         intent(out) :: b_vec
+  !end subroutine cuda_build_row
 
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                 part_idx_start, part_intlist_npart, part_intlist_idx,                &

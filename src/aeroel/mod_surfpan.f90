@@ -1126,12 +1126,9 @@ subroutine get_vort_vel_surfpan(this, vort_elems)
 
   !> Initialize to zero, before accumulation
   this%uvort = 0.0_wp
-  write(*,*) 'vort_elems', size(vort_elems)
   do iv=1,size(vort_elems)
     call vort_elems(iv)%p%compute_vel(this%cen, vel)
-    this%uvort = this%uvort + vel
-    write(*,*) 'vort vel     ', iv, vel
-    write(*,*) 'vort_elem%cen', iv, vort_elems(iv)%p%cen  
+    this%uvort = this%uvort + vel 
   enddo
 
   this%uvort = this%uvort * one_4pi

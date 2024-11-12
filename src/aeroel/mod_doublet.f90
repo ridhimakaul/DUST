@@ -258,7 +258,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
                           cross(this%edge_uni(:,i1),hv)
         end if
       end if
-      !write(*,*) 'v_dou = ', i1,  v_dou 
+      
     end do
   end if
 

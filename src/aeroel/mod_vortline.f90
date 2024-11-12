@@ -130,10 +130,8 @@ subroutine compute_vel_vortline (this, pos, vel)
   real(wp) :: ai    , hi
   real(wp) :: R1 , R2
   real(wp) :: r_Ran
-  write(*,*) 'compute_vel_vortline'
-  !TODO: add far field approximations
-  !radius_v = pos-this%cen
-  !radius   = norm2(radius_v)
+  
+  !TODO: add far field approximations 
   if(associated(this%mag)) then
 
     ! use this%ver instead of its projection this%verp

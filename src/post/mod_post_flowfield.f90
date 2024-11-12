@@ -801,7 +801,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   end if 
 
   !> Copy the arrays to the GPU memory
-  call async_memcpy(d_id_part, h_id_part_prt, int(n_prt, c_intptr_t),    c_sizeof(int(c_int)),    1, stream, ierr) 
+  call async_memcpy(d_id_part, h_id_part_prt, int(n_prt, c_intptr_t),    c_sizeof(int(c_int)),   1, stream, ierr) 
   call async_memcpy(d_cen,     h_cen_prt,     int(3*n_prt, c_intptr_t), c_sizeof(real(c_float)), 1, stream, ierr) 
   call async_memcpy(d_dir,     h_dir_prt,     int(3*n_prt, c_intptr_t), c_sizeof(real(c_float)), 1, stream, ierr) 
   call async_memcpy(d_mag,     h_mag_prt,     int(n_prt, c_intptr_t),   c_sizeof(real(c_float)), 1, stream, ierr)

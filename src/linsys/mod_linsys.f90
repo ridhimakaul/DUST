@@ -331,11 +331,11 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
   nst = linsys%nstatic
   ntot = linsys%rank
   !> 1) calculate the vortex induced velocity
-!!$omp parallel do private(ie) schedule(dynamic,2)
+!$omp parallel do private(ie) schedule(dynamic,2)
   do ie =1,linsys%rank
     call elems(ie)%p%get_vort_vel(wake%vort_p)
   enddo
-!!$omp end parallel do
+!$omp end parallel do
 
   !> debug
   do ie = 1, ntot
@@ -457,7 +457,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   allocate(rVortex(max_prt));    rVortex = 0.0_wp
   allocate(vel_part(3*n_elems)); vel_part = 0.0_wp
   allocate(elem_cen(3*n_elems)); elem_cen = 0.0_wp 
-  write(*,*) 'n_prt', n_prt, 'max_prt', max_prt, 'n_elems', n_elems
+  write(*,*) 'hello from assemble_linsys_GPU'
   !> 1.2) Arrays definition 
   do ip = 1, n_prt
     id_part(ip)                = wake%part_p(ip)%p%id
@@ -955,3 +955,4 @@ end subroutine dump_linsys
 !----------------------------------------------------------------------
 
 end module mod_linsys
+  

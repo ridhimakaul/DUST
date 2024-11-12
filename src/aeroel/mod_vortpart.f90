@@ -95,9 +95,7 @@ type, extends(c_vort_elem) :: t_vortpart
   real(wp) :: dir_prev(3)
   real(wp) :: mag_prev(3)
   real(wp) :: vel_prev(3) 
-  real(wp) :: vel_old(3)
   real(wp) :: stretch(3)
-  real(wp) :: stretch_old(3)
   real(wp) :: stretch_prev(3) 
   real(wp) :: stretch_alone(3) 
   logical  :: free=.true.
@@ -167,7 +165,7 @@ subroutine compute_vel_vortpart (this, pos, vel)
   call kernel_coeffs(this%r_Vortex, distn, c, d) 
 
   vel = c * cross(dist, this%dir)*this%mag
-  write(*,*) 'vel', vel 
+
 end subroutine compute_vel_vortpart
 
 !----------------------------------------------------------------------
