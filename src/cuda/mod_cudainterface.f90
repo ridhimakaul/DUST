@@ -6,7 +6,7 @@ use iso_c_binding, only: &
 implicit none 
 public :: & !> cuda functions 
           cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, cuda_free, & 
-          allocate_device_pointer, async_memcpy, cuda_memcpy_to_symbol_async, &
+          alloc_dev_ptr, async_memcpy, cuda_memcpy_to_symbol_async, &
           !> kernels 
           cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
           cuda_apply_multipole, cuda_calculate_multipole 
@@ -69,12 +69,10 @@ interface
     type(c_ptr),         value :: id_part
     type(c_ptr),         value :: cen, dir, mag, rVortex, vol
     type(c_ptr),         value :: result_vel, result_rotu, result_stretch, result_diff
-    !type(c_ptr),         value :: use_vs, use_divfilt, use_vd 
-    !type(c_ptr),         value :: two_nu_inf
     integer(c_intptr_t), value :: stream
   end subroutine cuda_direct_sum
 
-  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,  &
+  subroutine cuda_update_vel(n_prt, max_prt, n_elems, id_part,  &   ! TODO Dismiss function 
                             cen, elem_cen,                      &
                             dir, mag, rVortex,                  &
                             result_vel)                         & 
@@ -99,46 +97,28 @@ interface
     integer(c_intptr_t), value :: stream
   end subroutine cuda_update_vel_async 
 
-  !subroutine cuda_build_row(nstatic_sp, nstatic_vl, ndynamic_sp, ndynamic_vl,  &
-  !                          n_ver, id_sp, id_vl,                               &
-  !                          vert,                                              &
-  !                          uvort, ub, wind,                                   &
-  !                          A_mat, b_vec, b_vec_static)                        &
-  !                          bind(C, name = "cuda_build_row")
-  !  use iso_c_binding
-  !  integer(c_int), value,                intent(in) :: nstatic_sp, nstatic_vl
-  !  integer(c_int), value,                intent(in) :: ndynamic_sp, ndynamic_vl
-  !  integer(c_int), dimension(*),         intent(in) :: n_ver, id_sp, id_vl
-  !  real(c_float), dimension(*),          intent(in) :: vert
-  !  real(c_float), dimension(*),          intent(in) :: uvort, ub, wind
-  !  real(c_float), dimension(*),         intent(out) :: A_mat, b_vec_static
-  !  real(c_float), dimension(*),         intent(out) :: b_vec
-  !end subroutine cuda_build_row
-
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                 part_idx_start, part_intlist_npart, part_intlist_idx,                &
                                 octree_leaf_cen,                                                     &
                                 p_mp_b, p_mp_c, p_pexp_pwr,                                          &
                                 cen, dir, rVortex, mag, vol,                                         &
-                                use_vs, use_divfilt, use_vd, two_nu_inf,                             & 
-                                result_vel, result_rotu, result_stretch, result_diff)                & 
+                                result_vel, result_rotu, result_stretch, result_diff,                & 
+                                stream)                                                              &
                                 bind(C, name = "cuda_apply_multipole")
     use iso_c_binding
     !> octree data 
-    integer(c_int),        value, intent(in) :: n_prt, max_prt, n_interaction, size_exp_octree 
-    integer(c_int), dimension(*), intent(in) :: part_idx_start, part_idx_unsorted
-    integer(c_int), dimension(*), intent(in) :: part_intlist_npart, part_intlist_idx
-    real(c_float),  dimension(*), intent(in) :: octree_leaf_cen      
+    integer(c_int), value, intent(in) :: n_prt, max_prt, n_interaction, size_exp_octree 
+    type(c_ptr),    value, intent(in) :: part_idx_start, part_idx_unsorted
+    type(c_ptr),    value, intent(in) :: part_intlist_npart, part_intlist_idx
+    type(c_ptr),    value, intent(in) :: octree_leaf_cen      
     !> multipole expansion data 
-    integer(c_int), dimension(*), intent(in) :: p_pexp_pwr
-    real(c_float),  dimension(*), intent(in) :: p_mp_b, p_mp_c
+    type(c_ptr),    value, intent(in) :: p_pexp_pwr
+    type(c_ptr),    value, intent(in) :: p_mp_b, p_mp_c
     !> particle data 
-    real(c_float),  dimension(*), intent(in) :: cen, dir, rVortex, mag, vol
-    !> boolean flags
-    logical(c_bool),       value, intent(in) :: use_vs, use_divfilt, use_vd
-    real(c_float),         value, intent(in) :: two_nu_inf
+    type(c_ptr),    value, intent(in) :: cen, dir, rVortex, mag, vol
     ! output
-    real(c_float), dimension(*), intent(out) :: result_vel, result_rotu, result_stretch, result_diff
+    type(c_ptr),    value             :: result_vel, result_rotu, result_stretch, result_diff
+    integer(c_intptr_t),        value :: stream  
   end subroutine cuda_apply_multipole
 
   subroutine cuda_calculate_multipole(octree_cell_numb,idx_diff_active, idx_diff_global, a_vel, &
@@ -168,7 +148,7 @@ end interface
 
 contains 
 
-  subroutine allocate_device_pointer(devPtr, num_elements, elem_size, ierr) 
+  subroutine alloc_dev_ptr(devPtr, num_elements, elem_size, ierr) 
     type(c_ptr), intent(out) :: devPtr
     integer(c_size_t), intent(in) :: num_elements   ! Number of elements to allocate
     integer(c_size_t), intent(in) :: elem_size      ! Size of each element
@@ -180,7 +160,7 @@ contains
 
     ! Allocate device memory
     ierr = cuda_malloc(devPtr, total_size)
-  end subroutine allocate_device_pointer
+  end subroutine alloc_dev_ptr
 
   subroutine async_memcpy(dest, src, num_elements, elem_size, kind, stream, ierr)
     type(c_ptr), intent(in) :: dest       ! Device pointer (destination)

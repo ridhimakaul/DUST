@@ -4,11 +4,6 @@
 #include "cuda_math.cuh" 
 #include "cuda_vortpart.cuh"  
 
-__device__ __constant__  bool  use_vs;  
-__device__ __constant__  bool  use_divfilt;  
-__device__ __constant__  bool  use_vd;
-__device__ __constant__  float two_nu_inf; 
-
 __global__ void cuda_update_particle(int n_prt, int *id_part, 
                                     float *cen, float *dir, float *mag, float *rVortex, float *vol, 
                                     float *vels, float *stretch, float *rotu, float *diff)
@@ -64,8 +59,6 @@ __global__ void cuda_update_particle(int n_prt, int *id_part,
                                     alpha_p, alpha_q, 
                                     vol_p, vol_q, 
                                     rVortex_p, rVortex_q, 
-                                    d_use_vs, d_use_divfilt, 
-                                    d_use_vd, d_two_nu_inf, 
                                     v, str, ru, df);
             }
             else // if the particles are the same (compute only the velocity part)

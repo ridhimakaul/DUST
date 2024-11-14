@@ -6,7 +6,7 @@
 __device__ __constant__ float const_one_4pi = 1.0f   / (4.0f * M_PI);
 __device__ __constant__ float const_15_4pi  = 15.0f  / (4.0f * M_PI);
 __device__ __constant__ float const_105_8pi = 105.0f / (8.0f * M_PI);
-__device__ __constant__ int prev_tri[3] = {2, 0, 1}; 
+__device__ __constant__ int prev_tri[3] = {2, 0, 1}; // remove... 
 __device__ __constant__ int next_tri[3] = {1, 2, 0};
 __device__ __constant__ int prev_quad[4] = {3, 0, 1, 2};
 __device__ __constant__ int next_quad[4] = {1, 2, 3, 0};

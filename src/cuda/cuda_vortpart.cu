@@ -6,14 +6,14 @@
 #include "cuda_vortpart.cuh"
 #include "cuda_interface.cuh"
 
+
+
 __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
                                     float *dir_p, float *dir_q,
                                     float *mag_p, float *mag_q,
                                     float *alpha_p, float *alpha_q,
                                     float *vol_p, float *vol_q,
                                     float *rVortex_p, float *rVortex_q,
-                                    bool use_vs, bool use_divfilt, 
-                                    bool use_vd, float two_nu_inf,
                                     float *v, float *str, float *ru, float *df)
 {
 
@@ -54,29 +54,18 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
     v[1] = (c * cross_v[1] * mag_q[0]) * const_one_4pi;
     v[2] = (c * cross_v[2] * mag_q[0]) * const_one_4pi;
     
-    // update stretch
-    if (use_vs)
-    {
-        cross(alpha_p, alpha_q, vecprod);
-        dot_product(dist, vecprod, dot_prod);
-        str[0] = -(c * vecprod[0] + d * dist[0] * dot_prod[0]) * const_one_4pi;
-        str[1] = -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi;
-        str[2] = -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi;
-    }
-
-    // update rotor
-    if (use_divfilt)
-    {
-        cross(dist, alpha_q, vecprod_1);
-        cross(dist, vecprod_1, vecprod_2);
-        ru[0] = (-2.0f * c * alpha_q[0] + d * vecprod_2[0]) * const_one_4pi;
-        ru[1] = (-2.0f * c * alpha_q[1] + d * vecprod_2[1]) * const_one_4pi;
-        ru[2] = (-2.0f * c * alpha_q[2] + d * vecprod_2[2]) * const_one_4pi;
-    }
-
+    cross(alpha_p, alpha_q, vecprod);
+    dot_product(dist, vecprod, dot_prod);
+    str[0] = -(c * vecprod[0] + d * dist[0] * dot_prod[0]) * const_one_4pi;
+    str[1] = -(c * vecprod[1] + d * dist[1] * dot_prod[0]) * const_one_4pi;
+    str[2] = -(c * vecprod[2] + d * dist[2] * dot_prod[0]) * const_one_4pi;
+    cross(dist, alpha_q, vecprod_1);
+    cross(dist, vecprod_1, vecprod_2);
+    ru[0] = (-2.0f * c * alpha_q[0] + d * vecprod_2[0]) * const_one_4pi;
+    ru[1] = (-2.0f * c * alpha_q[1] + d * vecprod_2[1]) * const_one_4pi;
+    ru[2] = (-2.0f * c * alpha_q[2] + d * vecprod_2[2]) * const_one_4pi;
+    
     // update diffusion
-    if (use_vd)
-    {
 #if   DUST_KERNEL==1
         // Low order algebraic 
         eta = const_15_4pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 3.5f)); 
@@ -85,16 +74,14 @@ __device__ void compute_all_vortpart( float *cen_p, float *cen_q,
         eta = const_105_8pi / (powf(powf((distn / rVortex_q[0]), 2) + 1.0f, 4.5f));
 #endif 
         eta = eta / powf(rVortex_q[0], 3);
-        printf("eta: %f\n", two_nu_inf);
-        df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta)*two_nu_inf;
-        df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta)*two_nu_inf;
-        df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[2] - vol_q[0] * alpha_p[2]) * eta)*two_nu_inf;
-    }
+        df[0] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[0] - vol_q[0] * alpha_p[0]) * eta);
+        df[1] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[1] - vol_q[0] * alpha_p[1]) * eta);
+        df[2] = (1.0f / r_vort_squared * (vol_p[0] * alpha_q[2] - vol_q[0] * alpha_p[2]) * eta);
 } // end all_quantities_vortpart
 
 
 __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
-                                     float *dir_q, float *mag_q,
+                                    float *dir_q, float *mag_q,
                                     float *rVortex_q, float *v)
 
 {

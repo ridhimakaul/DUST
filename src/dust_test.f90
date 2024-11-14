@@ -68,7 +68,7 @@ use mod_vortpart, only: &
 
 #if defined(USE_CUDA)
 use mod_wake_test, only: &
-  t_wake, update_wake_CPU, & !update_wake_GPU,  &
+  t_wake, update_wake_CPU, update_wake_GPU,  &
   initialize_wake, prepare_wake, complete_wake
 #else
 use mod_wake_test, only: &
@@ -274,7 +274,7 @@ do while ( ( it .lt. nstep ) )
       if (.not. sim_param%use_gpu) then
         call update_wake_CPU(wake, octree)   
       else
-!        call update_wake_GPU(wake, octree)   
+        call update_wake_GPU(wake, octree)   
       end if 
 #else
   call update_wake_CPU(wake, octree)   

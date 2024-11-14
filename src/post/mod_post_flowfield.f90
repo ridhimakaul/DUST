@@ -110,7 +110,7 @@ use iso_c_binding, only: &
 #if defined (USE_CUDA)
 use mod_cudainterface, only: &
   cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
-  async_memcpy, allocate_device_pointer, cuda_free, cuda_update_vel_async 
+  async_memcpy, alloc_dev_ptr, cuda_free, cuda_update_vel_async 
 #endif
 
 implicit none
@@ -772,15 +772,15 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
 #if defined(USE_CUDA)
 
   !> Allocate the arrays on the device
-  call allocate_device_pointer(d_id_part,  int(n_prt,    c_intptr_t), c_sizeof(int(c_int)),    ierr) 
-  call allocate_device_pointer(d_cen,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_dir,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_mag,      int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_rVortex,  int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
-  call allocate_device_pointer(d_box_pos,  int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_vel_part, int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call alloc_dev_ptr(d_id_part,  int(n_prt,    c_intptr_t), c_sizeof(int(c_int)),    ierr) 
+  call alloc_dev_ptr(d_cen,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_dir,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_mag,      int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_rVortex,  int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call alloc_dev_ptr(d_box_pos,  int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_vel_part, int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr) 
   if (ierr .ne. 0) then
-    call error('compute_velocity_GPU', 'allocate_device_pointer failed')
+    call error('compute_velocity_GPU', 'alloc_dev_ptr failed')
     return
   end if
   

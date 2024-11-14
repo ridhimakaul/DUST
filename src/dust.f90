@@ -729,7 +729,7 @@ it = 1
     sel = size(elems) ! total number of elements
 #if defined(USE_CUDA)
     if (sim_param%use_gpu) then
-      call assemble_linsys_gpu(linsys, geo, elems, elems_expl, wake) 
+      call assemble_linsys_GPU(linsys, geo, elems, elems_expl, wake) 
     else
       call assemble_linsys(linsys, geo, elems, elems_expl, wake)
     endif 

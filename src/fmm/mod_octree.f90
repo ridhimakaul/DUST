@@ -75,10 +75,6 @@ use mod_multipole, only: &
 use mod_wind, only: &
   variable_wind
 
-#if defined(USE_CUDA)
-use mod_cudainterface, only: &
-  cuda_apply_multipole
-#endif 
 use iso_c_binding, only: &
   c_int, c_bool, c_float, c_double
 
@@ -88,7 +84,7 @@ implicit none
 
 public :: initialize_octree, destroy_octree, sort_particles, t_octree, &
           calculate_multipole, apply_multipole, apply_multipole_panels, & 
-          apply_multipole_optimized, apply_multipole_gpu 
+          apply_multipole_optimized, unpack_multipole, unpack_particles
 private
 
 !> Pointer to a cell
@@ -231,6 +227,11 @@ type :: t_octree
   !> Time spent in leaves calculations
   real(t_realtime) :: t_lv
 
+  !> Mult matrix
+  real(wp), allocatable :: mult(:,:) 
+  integer, allocatable :: M2L_idx(:, :)
+  integer, allocatable :: M2L_idx_der(:)
+
 end type
 
 !----------------------------------------------------------------------
@@ -271,10 +272,10 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
   type(t_octree), intent(out), target :: octree
 
   type(t_cell_p) :: inter_list(208) !all the possible interactions
-  integer :: l, i,j,k, ic,jc,kc, ip_list
+  integer :: l, i,j,k, ic,jc,kc, ip_list, m, n
   integer :: imax, jmax, kmax
   integer :: p, child
-  integer :: indx(3)
+  integer :: indx(3), idx(3)
   character(len=*), parameter :: this_sub_name = 'initialize_octree'
 
   octree%xmin = origin
@@ -525,6 +526,30 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       endif
     enddo; enddo; enddo
   enddo
+
+  allocate(octree%mult(octree%pexp%n_mon,octree%pexp%n_mon)); octree%mult = 0.0_wp
+  allocate(octree%M2L_idx(3,octree%pexp%n_mon + octree%pexp%n_mon));   octree%M2L_idx = 0
+  allocate(octree%M2L_idx_der(octree%pexp%n_mon + octree%pexp%n_mon)); octree%M2L_idx_der = 0
+  
+  do m = 1, octree%pexp%n_mon
+    do n = 1, octree%pexp%n_mon
+      
+      idx = octree%pexp%pwr(:,m) + octree%pexp%pwr(:,n)
+
+      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(idx(1), & 
+                                                          idx(2), &
+                                                          idx(3))
+
+      !> (m+n)!/(m!n!) 
+      octree%mult(m,n) = real(octree%pexp_der%nfact(idx(1), & 
+                                                    idx(2), &
+                                                    idx(3)),wp)/real( &
+      octree%pexp%nfact(octree%pexp%pwr(1,m),octree%pexp%pwr(2,m),octree%pexp%pwr(3,m))*&
+      octree%pexp%nfact(octree%pexp%pwr(1,n),octree%pexp%pwr(2,n),octree%pexp%pwr(3,n)),wp)
+    enddo
+      write(*,*) m, octree%mult(m,:) 
+  enddo
+
 
 end subroutine initialize_octree
 
@@ -1059,15 +1084,15 @@ subroutine calculate_multipole(part,octree)
 !$omp parallel do collapse(3) private(i,j,k,child)
     do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active .and. &
-         octree%layers(l)%lcells(i,j,k)%branch) then
-         !if it is active and is a branch perform the M2M from all the
-         !children
+        octree%layers(l)%lcells(i,j,k)%branch) then
+        !if it is active and is a branch perform the M2M from all the
+        !children
         do child = 1,8
           call octree%layers(l)%lcells(i,j,k)%mp%M2M(&
-               octree%layers(l)%lcells(i,j,k)%cen, &
-               octree%layers(l)%lcells(i,j,k)%children(child)%p%mp, &
-               octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
-               octree%pexp )
+              octree%layers(l)%lcells(i,j,k)%cen, &
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%mp, &
+              octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
+              octree%pexp )
         enddo !child
       endif
     enddo; enddo; enddo !layer cells i,j,k
@@ -1086,21 +1111,19 @@ subroutine calculate_multipole(part,octree)
   !PROFILE
   t0 = dust_time()
     !cycle on the elements on the level
-!$omp parallel do collapse(3) private(i,j,k,il,idx_diff) schedule(dynamic,16)
-    do k=1,octree%ncl(3,l); do j=1,octree%ncl(2,l); do i = 1,octree%ncl(1,l)
+!$omp parallel do collapse(3) private(i, j, k, il, idx_diff) schedule(dynamic, 16)
+    do k=1, octree%ncl(3,l); do j=1, octree%ncl(2,l); do i = 1, octree%ncl(1,l)
       if(octree%layers(l)%lcells(i,j,k)%active) then
-         !if it is active perform M2L with all the interaction list
+        !if it is active perform M2L with all the interaction list
         do il = 1,size(octree%layers(l)%lcells(i,j,k)%interaction_list)
           idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index -&
                   (/i,j,k/)
-
-          
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
-          !call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
-          !     octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
-          !     octree%pexp, &
-          !     octree%pexp_der, &
-          !     octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp)
+          call octree%layers(l)%lcells(i,j,k)%mp%M2L(&
+                octree%layers(l)%ker_der(idx_diff(1),idx_diff(2),idx_diff(3)), &
+                octree%pexp, &
+                octree%pexp_der, &
+                octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%mp, octree%mult) 
           endif
         enddo !il
       endif
@@ -1121,15 +1144,16 @@ subroutine calculate_multipole(part,octree)
         do child = 1,8
           if(octree%layers(l)%lcells(i,j,k)%children(child)%p%active) then
             call octree%layers(l)%lcells(i,j,k)%children(child)%p%mp%L2L(&
-                 octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
-                 octree%layers(l)%lcells(i,j,k)%mp, &
-                 octree%layers(l)%lcells(i,j,k)%cen, &
-                 octree%pexp )
+                octree%layers(l)%lcells(i,j,k)%children(child)%p%cen, &
+                octree%layers(l)%lcells(i,j,k)%mp, &
+                octree%layers(l)%lcells(i,j,k)%cen, &
+                octree%pexp )
           endif
         enddo
       endif
     enddo; enddo; enddo !layer cells i,j,k
 !$omp end parallel do
+  
   !PROFILE
   t1 = dust_time()
   write(msg,'(A,I0,A,F9.3,A)') 'Calculated L2L layer ',l,' in: ' , t1 - t0,' s.'
@@ -1137,6 +1161,7 @@ subroutine calculate_multipole(part,octree)
   enddo !l
   tend = dust_time()
   octree%t_mp = tend-tsta
+  
   !PROFILE
   t11 = dust_time()
   write(msg,'(A,F9.3,A)') 'Calculated Multipole in all layers in: ' , t11 - t00,' s.'
@@ -1769,8 +1794,10 @@ subroutine unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_
     endif
     enddo
   enddo
-
-  allocate(part_intlist_idx(n_interaction-1)); part_intlist_idx = 0
+  !> fix n_interaction
+  n_interaction = n_interaction - 1 
+  
+  allocate(part_intlist_idx(n_interaction)); part_intlist_idx = 0 
   idx_q = 1
   !> repeat cycle to fill the part_intlist_idx
   do lv = 1, octree%nleaves
@@ -1865,67 +1892,6 @@ subroutine unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_
 
 end subroutine unpack_multipole
 
-
-subroutine apply_multipole_gpu(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
-                              result_vel, result_rotu, result_stretch, result_diff)
-  type(t_octree),                  intent(inout):: octree
-  integer(c_int),                  intent(in)   :: n_prt, max_prt
-  real(c_float),                   intent(in)   :: cen(:), dir(:)
-  real(c_float),                   intent(in)   :: rVortex(:), mag(:), vol(:)
-  real(c_float),                   intent(out)  :: result_vel(:)
-  real(c_float),                   intent(out)  :: result_rotu(:)
-  real(c_float),                   intent(out)  :: result_stretch(:)
-  real(c_float),                   intent(out)  :: result_diff(:) 
-
-  integer(c_int),   target,        allocatable :: part_idx_unsorted(:), part_idx_start(:)
-  integer(c_int),   target,        allocatable :: part_intlist_npart(:), part_intlist_idx(:) 
-  real(c_float),    target,        allocatable :: octree_leaf_cen(:) 
-  real(c_float),    target,        allocatable :: p_mp_b(:), p_mp_c(:)
-  integer(c_int),   target,        allocatable :: p_pexp_pwr(:) 
-  integer(c_int),    target                    :: size_exp_octree, n_interaction
-
-  integer                :: ip, iq, n_prt_p, m
-  real(t_realtime)       :: tsta , tend, t_unpack
-  logical(c_bool)        :: use_vs, use_divfilt, use_vd
-  real(c_float)          :: two_nu_inf 
-
-  use_vs = sim_param%use_vs
-  use_divfilt = sim_param%use_divfilt
-  use_vd = sim_param%use_vd 
-  two_nu_inf = 2.0_wp*sim_param%nu_inf
-  !> profile 
-  t_unpack = dust_time()
-  call unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_idx_unsorted, &
-                        part_idx_start, part_intlist_idx, part_intlist_npart) 
-  t_unpack = dust_time() - t_unpack
-  write(*,*) 'Unpacked particles in: ' , t_unpack,' s.'
-
-  !> profile
-  t_unpack = dust_time()
-  call unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree) 
-  t_unpack = dust_time() - t_unpack
-  write(*,*) 'Unpacked multipole in: ' , t_unpack,' s.' 
-  
-  !> profile
-  tsta = dust_time()
-#if defined(USE_CUDA)
-  call cuda_apply_multipole(n_prt, max_prt, n_interaction-1, size_exp_octree, part_idx_unsorted, &
-                          part_idx_start, part_intlist_npart, part_intlist_idx,                 &
-                          octree_leaf_cen,                                                      &
-                          p_mp_b, p_mp_c, p_pexp_pwr,                                           &
-                          cen, dir, rVortex, mag, vol,                                          &
-                          use_vs, use_divfilt, use_vd, two_nu_inf,                              & 
-                          result_vel, result_rotu, result_stretch, result_diff)       
-#endif 
-  tend = dust_time()
-  write(*,*) 'Calculated P2P interactions in: ' , tend - tsta,' s.'  
-
-  !> cleanup 
-  deallocate(part_idx_unsorted, part_idx_start, part_intlist_npart, part_intlist_idx)
-  deallocate(octree_leaf_cen, p_mp_b, p_mp_c, p_pexp_pwr) 
-
-
-endsubroutine apply_multipole_GPU 
 
 
 !> Apply multipole to the panels

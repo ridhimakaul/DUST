@@ -105,15 +105,10 @@ use mod_hdf5_io, only: &
   read_hdf5_al, &
   check_dset_hdf5
 
-#if defined (USE_CUDA)  
 use mod_octree, only: &
   t_octree, sort_particles, calculate_multipole, apply_multipole, &
-  apply_multipole_panels, apply_multipole_optimized, apply_multipole_gpu 
-#else 
-use mod_octree, only: &
-  t_octree, sort_particles, calculate_multipole, apply_multipole, &
-  apply_multipole_panels, apply_multipole_optimized 
-#endif 
+  apply_multipole_panels, apply_multipole_optimized,              & 
+  unpack_multipole, unpack_particles  
 
 use mod_wind, only: &
   variable_wind
@@ -121,8 +116,8 @@ use mod_wind, only: &
 #if defined (USE_CUDA) 
 use mod_cudainterface, only: &
   cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, cuda_free, & 
-  allocate_device_pointer, async_memcpy, cuda_memcpy_to_symbol_async, & 
-  cuda_direct_sum 
+  alloc_dev_ptr, async_memcpy, cuda_memcpy_to_symbol_async,                    & 
+  cuda_direct_sum, cuda_apply_multipole
 #endif
 use iso_c_binding, only: &
   c_intptr_t, c_float, c_int, c_ptr, c_sizeof, c_loc, c_bool, c_size_t
@@ -1321,39 +1316,55 @@ subroutine update_particles_cpu(wake, geo, elems, octree)
 
 end subroutine update_particles_cpu
 
-
 subroutine update_particles_gpu(wake, geo, elems, octree)
   type(t_wake), intent(inout), target :: wake
   type(t_geo), intent(in)             :: geo
   type(t_pot_elem_p), intent(in)      :: elems(:)
   type(t_octree), intent(inout)       :: octree
-
+  
   !> host array 
   logical(c_bool)                     :: logical_var
   integer(c_int)                      :: n_prt, max_prt
-  integer(c_size_t)                   :: offset 
-  integer(c_int),allocatable, target  :: id_part(:)
-  real(c_float), allocatable, target  :: cen(:), dir(:), vol(:), rVortex(:), mag(:)        
-  !logical(c_bool)           , target  :: use_vs, use_divfilt, use_vd 
-  real(wp)                            :: two_nu_inf
-  real(c_float), allocatable, target  :: part_vel(:), part_rotu(:), part_stretch(:), part_diff(:) 
-  !> host pointers
+  integer(c_int),allocatable,  target :: id_part(:)
+  real(c_float), allocatable,  target :: cen(:), dir(:), vol(:), rVortex(:), mag(:)        
+  real(c_float), allocatable,  target :: part_vel(:), part_rotu(:), part_stretch(:), part_diff(:) 
+  !> FMM host array 
+  real(c_float),  allocatable, target :: octree_leaf_cen(:) 
+  real(c_float),  allocatable, target :: p_mp_b(:), p_mp_c(:)
+  integer(c_int), allocatable, target :: part_idx_unsorted(:), part_idx_start(:)
+  integer(c_int), allocatable, target :: part_intlist_npart(:), part_intlist_idx(:) 
+  integer(c_int), allocatable, target :: p_pexp_pwr(:) 
+  integer(c_int),              target :: size_exp_octree, n_interaction
+  !> host pointers (Particles)
   type(c_ptr)                         :: h_id_part_ptr
   type(c_ptr)                         :: h_cen_ptr, h_dir_ptr, h_mag_ptr, h_vol_ptr, h_rVortex_ptr
-  type(c_ptr)                         :: h_use_vs_ptr, h_use_divfilt_ptr, h_use_vd_ptr, h_two_nu_inf_ptr 
+  !> host pointers (FMM)
+  type(c_ptr)                         :: h_octree_leaf_cen_ptr
+  type(c_ptr)                         :: h_p_mp_b_ptr, h_p_mp_c_ptr 
+  type(c_ptr)                         :: h_part_idx_unsorted_ptr, h_part_idx_start_ptr 
+  type(c_ptr)                         :: h_part_intlist_npart_ptr, h_part_intlist_idx_ptr
+  type(c_ptr)                         :: h_p_pexp_pwr_ptr
+  !> host pointers (Output)
   type(c_ptr)                         :: h_part_vel_ptr, h_part_rotu_ptr, h_part_stretch_ptr, h_part_diff_ptr  
-  !> device pointers 
+  !> device pointers (Particles) 
   type(c_ptr)                         :: d_id_part
   type(c_ptr)                         :: d_cen, d_dir, d_mag, d_vol, d_rVortex
-  type(c_ptr)                         :: d_use_vs, d_use_divfilt, d_use_vd, d_two_nu_inf 
+  !> device pointers (FMM)
+  type(c_ptr)                         :: d_part_idx_unsorted, d_part_idx_start 
+  type(c_ptr)                         :: d_part_intlist_npart, d_part_intlist_idx
+  type(c_ptr)                         :: d_p_mp_b, d_p_mp_c, d_p_pexp_pwr 
+  type(c_ptr)                         :: d_octree_leaf_cen
+  !> device pointers (Output) 
   type(c_ptr)                         :: d_part_vel, d_part_rotu, d_part_stretch, d_part_diff
+
   !> cuda stream
   integer(c_intptr_t)                 :: stream
   integer(c_int)                      :: ierr
   
+  real(wp)                            :: two_nu_inf 
   integer                             :: ip, id  
   real(wp)                            :: hcas_vel(3), pos_p(3), vel_p(3)
-  character(len=*), parameter         :: this_sub_name='update_particles_GPU' 
+  character(len=*), parameter         :: this_sub_name = 'update_particles_GPU' 
   
   n_prt = wake%n_prt
   max_prt = wake%nmax_prt  
@@ -1366,6 +1377,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   allocate(vol(max_prt));     vol = 0.0_wp
   allocate(rVortex(max_prt)); rVortex = 0.0_wp
   allocate(id_part(n_prt));   id_part = 0
+
   ! Allocate memory for output arrays (can be done only once, since the size is fixed) 
   allocate(part_vel(max_prt*3));     part_vel = 0.0_wp
   allocate(part_rotu(max_prt*3));    part_rotu = 0.0_wp
@@ -1386,33 +1398,64 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
   end do 
 
+  !> FMM P2P 
+  if (sim_param%use_fmm) then 
+    call unpack_particles(octree, n_prt, n_interaction, octree_leaf_cen, part_idx_unsorted, &
+                          part_idx_start, part_intlist_idx, part_intlist_npart) 
+    call unpack_multipole(octree, n_prt, p_mp_b, p_mp_c, p_pexp_pwr, size_exp_octree)
+  endif 
+
 #if defined(USE_CUDA)
-  !> Allocate memory on the device
-  call allocate_device_pointer(d_id_part,  int(n_prt,      c_intptr_t), c_sizeof(int(c_int)),    ierr) 
-  call allocate_device_pointer(d_cen,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_dir,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_mag,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_rVortex,  int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
-  call allocate_device_pointer(d_vol,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  !> Allocate memory on the device (Particles)
+  call alloc_dev_ptr(d_id_part,  int(n_prt,      c_intptr_t), c_sizeof(int(c_int)),    ierr) 
+  call alloc_dev_ptr(d_cen,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_dir,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_mag,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_rVortex,  int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call alloc_dev_ptr(d_vol,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+
+  !> Allocate memory on the device (FMM) 
+  if (sim_param%use_fmm) then 
+    call alloc_dev_ptr(d_part_idx_unsorted,  int(n_prt, c_intptr_t),             c_sizeof(int(c_int)),    ierr) 
+    call alloc_dev_ptr(d_part_idx_start,     int(n_prt, c_intptr_t),             c_sizeof(int(c_int)),    ierr) 
+    call alloc_dev_ptr(d_part_intlist_npart, int(n_prt, c_intptr_t),             c_sizeof(int(c_int)),    ierr) 
+    call alloc_dev_ptr(d_part_intlist_idx,   int(n_interaction, c_intptr_t),     c_sizeof(int(c_int)),    ierr) 
+    call alloc_dev_ptr(d_octree_leaf_cen,    int(3*n_prt, c_intptr_t),           c_sizeof(real(c_float)), ierr)
+    call alloc_dev_ptr(d_p_mp_b,             int(3*size_exp_octree, c_intptr_t), c_sizeof(real(c_float)), ierr)
+    call alloc_dev_ptr(d_p_mp_c,             int(9*size_exp_octree, c_intptr_t), c_sizeof(real(c_float)), ierr)
+    call alloc_dev_ptr(d_p_pexp_pwr,         int(3*size_exp_octree, c_intptr_t), c_sizeof(int(c_int)),    ierr)  
+  endif 
   
-  call allocate_device_pointer(d_part_vel,     int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_part_rotu,    int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_part_stretch, int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
-  call allocate_device_pointer(d_part_diff,    int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)  
+  !> Allocate memory on the device (output: velocity, stretch, rotu, diff) 
+  call alloc_dev_ptr(d_part_vel,     int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_part_rotu,    int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_part_stretch, int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_part_diff,    int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)  
   if (ierr .ne. 0) then
-    call error('update_particles_gpu', 'allocate_device_pointer failed')
+    call error('update_particles_gpu', 'alloc_dev_ptr failed')
     return
   end if 
 
   !> Obtain the host pointers
-  !> input 
+  !> input particles 
   h_id_part_ptr      = c_loc(id_part)
   h_cen_ptr          = c_loc(cen)
   h_dir_ptr          = c_loc(dir)
   h_mag_ptr          = c_loc(mag)
   h_rVortex_ptr      = c_loc(rVortex)
-  h_vol_ptr          = c_loc(vol)
-  !> output  
+  h_vol_ptr          = c_loc(vol) 
+  !> input FMM
+  if (sim_param%use_fmm) then 
+    h_part_idx_unsorted_ptr  = c_loc(part_idx_unsorted)
+    h_part_idx_start_ptr     = c_loc(part_idx_start)
+    h_part_intlist_npart_ptr = c_loc(part_intlist_npart)
+    h_part_intlist_idx_ptr   = c_loc(part_intlist_idx)
+    h_octree_leaf_cen_ptr    = c_loc(octree_leaf_cen)
+    h_p_mp_b_ptr             = c_loc(p_mp_b)
+    h_p_mp_c_ptr             = c_loc(p_mp_c)
+    h_p_pexp_pwr_ptr         = c_loc(p_pexp_pwr)
+  endif
+  !> output particles   
   h_part_vel_ptr     = c_loc(part_vel)  
   h_part_rotu_ptr    = c_loc(part_rotu)
   h_part_stretch_ptr = c_loc(part_stretch)
@@ -1424,36 +1467,58 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     return
   end if 
 
-  !> Copy the arrays to the device 
+  !> Copy the arrays to the device (particles) 
   call async_memcpy(d_id_part,  h_id_part_ptr,  int(n_prt, c_intptr_t),     c_sizeof(int(c_int)),     1, stream, ierr) 
   call async_memcpy(d_cen,      h_cen_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
   call async_memcpy(d_dir,      h_dir_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
   call async_memcpy(d_mag,      h_mag_ptr,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
   call async_memcpy(d_rVortex,  h_rVortex_ptr,  int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
-  call async_memcpy(d_vol,      h_vol_ptr,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_vol,      h_vol_ptr,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
+  !> Copy the arrays to the device (FMM) 
+  if (sim_param%use_fmm) then 
+    call async_memcpy(d_part_idx_unsorted,  h_part_idx_unsorted_ptr,  int(n_prt, c_intptr_t),                       &            
+                                                                            c_sizeof(int(c_int)),    1, stream, ierr) 
+    call async_memcpy(d_part_idx_start,     h_part_idx_start_ptr,     int(n_prt, c_intptr_t),                       &             
+                                                                            c_sizeof(int(c_int)),    1, stream, ierr) 
+    call async_memcpy(d_part_intlist_npart, h_part_intlist_npart_ptr, int(n_prt, c_intptr_t),                       &            
+                                                                            c_sizeof(int(c_int)),    1, stream, ierr) 
+    call async_memcpy(d_part_intlist_idx,   h_part_intlist_idx_ptr,   int(n_interaction, c_intptr_t),               &   
+                                                                            c_sizeof(int(c_int)),    1, stream, ierr) 
+    call async_memcpy(d_octree_leaf_cen,    h_octree_leaf_cen_ptr,    int(3*n_prt, c_intptr_t),                     &   
+                                                                            c_sizeof(real(c_float)), 1, stream, ierr) 
+    call async_memcpy(d_p_mp_b,             h_p_mp_b_ptr,             int(3*size_exp_octree, c_intptr_t),           &
+                                                                            c_sizeof(real(c_float)), 1, stream, ierr) 
+    call async_memcpy(d_p_mp_c,             h_p_mp_c_ptr,             int(9*size_exp_octree, c_intptr_t),           &
+                                                                            c_sizeof(real(c_float)), 1, stream, ierr) 
+    call async_memcpy(d_p_pexp_pwr,         h_p_pexp_pwr_ptr,         int(3*size_exp_octree, c_intptr_t),           &
+                                                                            c_sizeof(int(c_int)),    1, stream, ierr) 
+  end if
+
   if (ierr .ne. 0) then
     call error('update_particles_gpu', 'async_memcpy failed')
     return
   end if
   
-
+  !> Call external function to update the wake (C-CUDA GPU kernel)
   if (.not.sim_param%use_fmm) then 
-    !> Call external function to update the wake (C-CUDA GPU kernel)
-    call cuda_direct_sum(n_prt, max_prt, d_id_part,                              & 
-                        d_cen, d_dir, d_mag, d_rVortex, d_vol,                           & 
+    call cuda_direct_sum(n_prt, max_prt, d_id_part,                                   & 
+                        d_cen, d_dir, d_mag, d_rVortex, d_vol,                        & 
                         d_part_vel, d_part_rotu, d_part_stretch, d_part_diff, stream) 
   else 
-    !> todo 
-    !call apply_multipole_GPU(n_prt, max_prt, cen, dir, rVortex, mag, vol, octree, &
-    !                          part_vel, part_rotu, part_stretch, part_diff)
+    call cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree,              &
+                              d_part_idx_unsorted, d_part_idx_start, d_part_intlist_npart, &
+                              d_part_intlist_idx,  d_octree_leaf_cen,                      &
+                              d_p_mp_b, d_p_mp_c, d_p_pexp_pwr,                            &
+                              d_cen, d_dir, d_mag, d_rVortex, d_vol,                       &
+                              d_part_vel, d_part_rotu, d_part_stretch, d_part_diff, stream) 
   endif 
 
-  !> update velocity considering the panels 
+  !> update velocity considering the panels while GPU is working 
   !$omp parallel do private(pos_p, vel_p, ip) 
     do ip = 1, wake%n_prt
-      pos_p = wake%part_p(ip)%p%cen
       vel_p = 0.0_wp 
       wake%part_p(ip)%p%vel = 0.0_wp 
+      pos_p = wake%part_p(ip)%p%cen
       call wake_movement%get_vel_nopart(elems, wake, pos_p, hcas_vel, vel_p)
       wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p  
     enddo  
@@ -1467,10 +1532,10 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   end if 
 
   !> Copy the results back to the host 
-  call async_memcpy(h_part_vel_ptr,     d_part_vel,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  2, stream, ierr) 
-  call async_memcpy(h_part_rotu_ptr,    d_part_rotu,     int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  2, stream, ierr)
-  call async_memcpy(h_part_stretch_ptr, d_part_stretch,  int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  2, stream, ierr)
-  call async_memcpy(h_part_diff_ptr,    d_part_diff,     int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  2, stream, ierr)
+  call async_memcpy(h_part_vel_ptr,     d_part_vel,     int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr) 
+  call async_memcpy(h_part_rotu_ptr,    d_part_rotu,    int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  call async_memcpy(h_part_stretch_ptr, d_part_stretch, int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  call async_memcpy(h_part_diff_ptr,    d_part_diff,    int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
   if (ierr .ne. 0) then
     call error('update_particles_gpu', 'async_memcpy failed')
     return
@@ -1483,6 +1548,18 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   ierr = cuda_free(d_mag)
   ierr = cuda_free(d_rVortex)
   ierr = cuda_free(d_vol)
+  !> Free the device memory (FMM)
+  if (sim_param%use_fmm) then 
+    ierr = cuda_free(d_part_idx_unsorted)
+    ierr = cuda_free(d_part_idx_start)
+    ierr = cuda_free(d_part_intlist_npart)
+    ierr = cuda_free(d_part_intlist_idx)
+    ierr = cuda_free(d_octree_leaf_cen)
+    ierr = cuda_free(d_p_mp_b)
+    ierr = cuda_free(d_p_mp_c)
+    ierr = cuda_free(d_p_pexp_pwr)
+  end if 
+  !> Free the device memory (output) 
   ierr = cuda_free(d_part_vel)
   ierr = cuda_free(d_part_rotu)
   ierr = cuda_free(d_part_stretch)
@@ -1497,15 +1574,10 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   if (ierr .ne. 0) then
     call error('update_particles_gpu', 'cuda_stream_destroy failed')
     return
-  end if
+  end if 
 
 #endif 
-  !> debug
-  !do ip = 1, wake%n_prt
-  !  id = wake%part_p(ip)%p%id
-  !  write(*,*) 'part_vel            ', part_vel((id-1)*3 + 1), part_vel((id-1)*3 + 2), part_vel((id-1)*3 + 3)
-  !  write(*,*) 'wake%part_p(ip)%pvel_nopart', wake%part_p(ip)%p%vel 
-  !end do
+  
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
     id = wake%part_p(ip)%p%id
@@ -1530,20 +1602,21 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     endif 
       
     if(sim_param%use_vd) then 
-      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + part_diff((id-1)*3 + 1)*2.0_wp*sim_param%nu_inf 
-      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + part_diff((id-1)*3 + 2)*2.0_wp*sim_param%nu_inf 
-      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + part_diff((id-1)*3 + 3)*2.0_wp*sim_param%nu_inf 
+      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + part_diff((id-1)*3 + 1)*two_nu_inf 
+      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + part_diff((id-1)*3 + 2)*two_nu_inf 
+      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + part_diff((id-1)*3 + 3)*two_nu_inf 
     endif 
   end do 
 
-  !> debug 
-  !do ip = 1, wake%n_prt
-  !  id = wake%part_p(ip)%p%id
-  !  write(*,*) 'wake%part_p(ip)%p%vel', part_vel((id-1)*3 + 1), part_vel((id-1)*3 + 2), part_vel((id-1)*3 + 3)
-  !end do
   !> deallocate memory
   deallocate(cen, dir, mag, vol, rVortex, id_part)
   deallocate(part_vel, part_rotu, part_stretch, part_diff) 
+  !> deallocate memory (FMM)
+  if (sim_param%use_fmm) then 
+    deallocate(part_idx_unsorted, part_idx_start, part_intlist_npart, part_intlist_idx)
+    deallocate(octree_leaf_cen, p_mp_b, p_mp_c, p_pexp_pwr)
+  end if 
+
 
 end subroutine update_particles_gpu
 

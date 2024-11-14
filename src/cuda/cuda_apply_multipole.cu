@@ -5,11 +5,6 @@
 #include "cuda_math.cuh"
 #include "cuda_vortpart.cuh" 
 
-__device__ __constant__ float d_two_nu_inf;
-__device__ __constant__ bool d_use_vs;
-__device__ __constant__ bool d_use_divfilt;
-__device__ __constant__ bool d_use_vd;
-
 
 // Kernel function to calculate the velocity, rotation, stretch and diffusion of particles
 __global__ void ker_apply_multipole(
@@ -23,7 +18,6 @@ __global__ void ker_apply_multipole(
     // Output quantities
     float *vel, float *rotu, float *stretch, float *diff)
 {
-
     // get particle index
     int ip = blockIdx.x * blockDim.x + threadIdx.x;
     if (ip < n_prt)
@@ -124,16 +118,14 @@ __global__ void ker_apply_multipole(
             // get particle Rvortex
             float rVortex_q[1] = {rVortex[q_idx]};
             
-            
             compute_all_vortpart(cen_p, cen_q, dir_p, dir_q, mag_p, mag_q, alpha_p, alpha_q,
-                                    vol_p, vol_q, rVortex_p, rVortex_q,
-                                    d_use_vs, d_use_divfilt, d_use_vd, d_two_nu_inf,
-                                    v, str, ru, df);
+                                vol_p, vol_q, rVortex_p, rVortex_q,
+                                v, str, ru, df);
 
             // update velocity
-            vel[p_idx_vec]         += v[0];
-            vel[p_idx_vec + 1]     += v[1];
-            vel[p_idx_vec + 2]     += v[2];
+            vel[p_idx_vec]     += v[0];
+            vel[p_idx_vec + 1] += v[1];
+            vel[p_idx_vec + 2] += v[2];
             // update stretch
             stretch[p_idx_vec]     += str[0];
             stretch[p_idx_vec + 1] += str[1];
@@ -152,111 +144,93 @@ __global__ void ker_apply_multipole(
 
 void cuda_apply_multipole(
     // Octree Matrix
-    int n_prt, int max_prt, int n_interaction, int size_exp_octree, int part_idx_unsorted[], int part_idx_start[],
-    int part_intlist_npart[], int part_intlist_idx[], float octree_leaf_cen[],
+    int n_prt, int max_prt, int n_interaction, int size_exp_octree, 
+    int* part_idx_unsorted, int* part_idx_start, int* part_intlist_npart, int* part_intlist_idx,
+    float* octree_leaf_cen,
     // multipole expansion
-    float p_mp_b[], float p_mp_c[], int p_pexp_pwr[],
+    float* p_mp_b, float* p_mp_c, int* p_pexp_pwr,
     // Particle quantities
-    float cen[], float dir[], float rVortex[], float mag[], float vol[],
-    // Boolean
-    bool use_vs, bool use_divfilt, bool use_vd,
-    // Parameters (viscosity)
-    float two_nu_inf,
+    float* cen, float* dir, float* rVortex, float* mag, float* vol,
     // Output quantities
-    float *result_vel, float *result_rotu, float *result_stretch, float *result_diff)
+    float *result_vel, float *result_rotu, float *result_stretch, float *result_diff, 
+    cudaStream_t stream)
 {
     
-    // Declare device variables
-    // 1) octree vectors
-    int   *d_part_idx_unsorted, *d_part_idx_start, *d_part_intlist_npart, *d_part_intlist_idx;
-    float *d_cen_leaf;
-    // 2) multipole expansion coefficients
-    int   *d_pexp_pwr;
-    float *d_mp_b, *d_mp_c;
-    // 3) particle quantities
-    float *d_cen, *d_dir, *d_mag, *d_rVortex, *d_vol, *d_stretch, *d_rotu, *d_vels, *d_diff;
-    
-    cudaError_t cudaStatus;
-    // Copy data from host to constant memory
-    cudaMemcpyToSymbol(d_use_vs,      &use_vs, sizeof(bool));
-    cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool));
-    cudaMemcpyToSymbol(d_use_vd,      &use_vd, sizeof(bool));
-    cudaMemcpyToSymbol(d_two_nu_inf,  &two_nu_inf, sizeof(float));
     
     // Allocate arrays on the GPU
-    cudaMalloc(&d_part_idx_unsorted,    1 * n_prt * sizeof(int));
-    cudaMalloc(&d_part_idx_start,       1 * n_prt * sizeof(int));
-    cudaMalloc(&d_part_intlist_npart,   1 * n_prt * sizeof(int));
-    cudaMalloc(&d_part_intlist_idx,     1 * n_interaction * sizeof(int));
-    cudaMalloc(&d_mp_b,                 3 * size_exp_octree * n_prt * sizeof(float));
-    cudaMalloc(&d_mp_c,                 9 * size_exp_octree * n_prt * sizeof(float));
-    cudaMalloc(&d_pexp_pwr,             3 * size_exp_octree * sizeof(int));
-    cudaMalloc(&d_cen_leaf,             3 * n_prt * sizeof(float));
-    cudaMalloc(&d_cen,                  3 * max_prt * sizeof(float));
-    cudaMalloc(&d_dir,                  3 * max_prt * sizeof(float));
-    cudaMalloc(&d_mag,                  1 * max_prt * sizeof(float));
-    cudaMalloc(&d_rVortex,              1 * max_prt * sizeof(float));
-    cudaMalloc(&d_vol,                  1 * max_prt * sizeof(float));
-    cudaMalloc(&d_stretch,              3 * max_prt * sizeof(float));
-    cudaMalloc(&d_rotu,                 3 * max_prt * sizeof(float));
-    cudaMalloc(&d_vels,                 3 * max_prt * sizeof(float));
-    cudaMalloc(&d_diff,                 3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_part_idx_unsorted,    1 * n_prt * sizeof(int));
+    //cudaMalloc(&d_part_idx_start,       1 * n_prt * sizeof(int));
+    //cudaMalloc(&d_part_intlist_npart,   1 * n_prt * sizeof(int));
+    //cudaMalloc(&d_part_intlist_idx,     1 * n_interaction * sizeof(int));
+    //cudaMalloc(&d_mp_b,                 3 * size_exp_octree * n_prt * sizeof(float));
+    //cudaMalloc(&d_mp_c,                 9 * size_exp_octree * n_prt * sizeof(float));
+    //cudaMalloc(&d_pexp_pwr,             3 * size_exp_octree * sizeof(int));
+    //cudaMalloc(&d_cen_leaf,             3 * n_prt * sizeof(float));
+    //cudaMalloc(&d_cen,                  3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_dir,                  3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_mag,                  1 * max_prt * sizeof(float));
+    //cudaMalloc(&d_rVortex,              1 * max_prt * sizeof(float));
+    //cudaMalloc(&d_vol,                  1 * max_prt * sizeof(float));
+    //cudaMalloc(&d_stretch,              3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_rotu,                 3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_vels,                 3 * max_prt * sizeof(float));
+    //cudaMalloc(&d_diff,                 3 * max_prt * sizeof(float));
     
     // Copy data from host to device
-    cudaMemcpy(d_part_idx_unsorted,  part_idx_unsorted,  1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
-    cudaMemcpy(d_part_idx_start,     part_idx_start,     1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
-    cudaMemcpy(d_part_intlist_npart, part_intlist_npart, 1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
-    cudaMemcpy(d_part_intlist_idx,   part_intlist_idx,   1 * n_interaction * sizeof(int),             cudaMemcpyHostToDevice);
-    cudaMemcpy(d_mp_b,               p_mp_b,             3 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_mp_c,               p_mp_c,             9 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_pexp_pwr,           p_pexp_pwr,         3 * size_exp_octree * sizeof(int),           cudaMemcpyHostToDevice);
-    cudaMemcpy(d_cen_leaf,           octree_leaf_cen,    3 * n_prt * sizeof(float),                   cudaMemcpyHostToDevice);
-    cudaMemcpy(d_cen,                cen,                3 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
-    cudaMemcpy(d_dir,                dir,                3 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
-    cudaMemcpy(d_mag,                mag,                1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
-    cudaMemcpy(d_rVortex,            rVortex,            1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
-    cudaMemcpy(d_vol,                vol,                1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_part_idx_unsorted,  part_idx_unsorted,  1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_part_idx_start,     part_idx_start,     1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_part_intlist_npart, part_intlist_npart, 1 * n_prt * sizeof(int),                     cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_part_intlist_idx,   part_intlist_idx,   1 * n_interaction * sizeof(int),             cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_mp_b,               p_mp_b,             3 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_mp_c,               p_mp_c,             9 * size_exp_octree * n_prt * sizeof(float), cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_pexp_pwr,           p_pexp_pwr,         3 * size_exp_octree * sizeof(int),           cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_cen_leaf,           octree_leaf_cen,    3 * n_prt * sizeof(float),                   cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_cen,                cen,                3 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_dir,                dir,                3 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_mag,                mag,                1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_rVortex,            rVortex,            1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
+    //cudaMemcpy(d_vol,                vol,                1 * max_prt * sizeof(float),                 cudaMemcpyHostToDevice);
 
 
-    cudaStatus = cudaGetLastError();
-    if (cudaStatus != cudaSuccess)
-    {
-        fprintf(stderr, "1---kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
-    }
+    //cudaStatus = cudaGetLastError();
+    //if (cudaStatus != cudaSuccess)
+    //{
+    //    fprintf(stderr, "1---kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
+    //}
 
     // Launch the kernel
     int threadsPerBlock = 256;
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
 
-    ker_apply_multipole<<<blocksPerGrid, threadsPerBlock>>>(n_prt, size_exp_octree, d_part_idx_unsorted, d_part_idx_start,
-                                                            d_part_intlist_npart, d_part_intlist_idx, d_cen_leaf,
-                                                            d_mp_b, d_mp_c, d_pexp_pwr,
-                                                            d_cen, d_dir, d_mag, d_rVortex, d_vol,
-                                                            d_vels, d_rotu, d_stretch, d_diff);
+    ker_apply_multipole<<<blocksPerGrid, threadsPerBlock, 0, stream>>>(n_prt, size_exp_octree, part_idx_unsorted, part_idx_start,
+                                                                        part_intlist_npart, part_intlist_idx, octree_leaf_cen,
+                                                                        p_mp_b, p_mp_c, p_pexp_pwr,
+                                                                        cen, dir, mag, rVortex, vol,
+                                                                        result_vel, result_rotu, result_stretch, result_diff); 
     
     // Copy data from device to host
-    cudaMemcpy(result_vel,      d_vels,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_rotu,     d_rotu,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_stretch,  d_stretch,  3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(result_diff,     d_diff,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
+    //cudaMemcpy(result_vel,      d_vels,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
+    //cudaMemcpy(result_rotu,     d_rotu,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
+    //cudaMemcpy(result_stretch,  d_stretch,  3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
+    //cudaMemcpy(result_diff,     d_diff,     3 * max_prt * sizeof(float), cudaMemcpyDeviceToHost);
 
     // Free device memory
-    cudaFree(d_part_idx_unsorted);
-    cudaFree(d_part_idx_start);
-    cudaFree(d_part_intlist_npart);
-    cudaFree(d_part_intlist_idx);
-    cudaFree(d_mp_b);  
-    cudaFree(d_mp_c);
-    cudaFree(d_pexp_pwr);
-    cudaFree(d_cen_leaf);
-    cudaFree(d_cen);
-    cudaFree(d_dir);
-    cudaFree(d_mag);
-    cudaFree(d_rVortex);
-    cudaFree(d_vol);
-    cudaFree(d_stretch);
-    cudaFree(d_rotu);
-    cudaFree(d_vels);
-    cudaFree(d_diff);
+    //cudaFree(d_part_idx_unsorted);
+    //cudaFree(d_part_idx_start);
+    //cudaFree(d_part_intlist_npart);
+    //cudaFree(d_part_intlist_idx);
+    //cudaFree(d_mp_b);  
+    //cudaFree(d_mp_c);
+    //cudaFree(d_pexp_pwr);
+    //cudaFree(d_cen_leaf);
+    //cudaFree(d_cen);
+    //cudaFree(d_dir);
+    //cudaFree(d_mag);
+    //cudaFree(d_rVortex);
+    //cudaFree(d_vol);
+    //cudaFree(d_stretch);
+    //cudaFree(d_rotu);
+    //cudaFree(d_vels);
+    //cudaFree(d_diff);
 
 } // end of apply_multipole_gpu

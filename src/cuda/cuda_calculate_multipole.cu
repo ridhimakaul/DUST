@@ -111,7 +111,7 @@ float *d_result_mp_c){
         }
     }
 }
-
+/*
 void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int idx_diff_global[],float a_vel[], 
                         int n_prt,float p_mp_b[],float p_mp_c [],int p_pexp_pwr[],int size_exp_octree,                     
                         int n_mon,int degree, int n_mon_d[], int idx[], int pwr[], int fact[], int nfact[], 
@@ -206,3 +206,4 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
         fprintf(stderr, "Kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
     }
 }
+*/ 
