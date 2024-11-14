@@ -338,10 +338,10 @@ subroutine assemble_linsys(linsys, geo, elems,  expl_elems, wake)
 !$omp end parallel do
 
   !> debug
-  do ie = 1, ntot
-    !rite(*,*) 'ie', ie, 'cen_elem', elems(ie)%p%cen
-    write(*,*) 'ie', ie, 'uvort', elems(ie)%p%uvort  
-  end do 
+  !do ie = 1, ntot
+  !  !rite(*,*) 'ie', ie, 'cen_elem', elems(ie)%p%cen
+  !  write(*,*) 'ie', ie, 'uvort', elems(ie)%p%uvort  
+  !end do 
 
   !> 2) Generate the A matrix without the wake correction
   !>    First all the static ones (passing as start and end only the dynamic part)
@@ -457,7 +457,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   allocate(rVortex(max_prt));    rVortex = 0.0_wp
   allocate(vel_part(3*n_elems)); vel_part = 0.0_wp
   allocate(elem_cen(3*n_elems)); elem_cen = 0.0_wp 
-  write(*,*) 'hello from assemble_linsys_GPU'
+  
   !> 1.2) Arrays definition 
   do ip = 1, n_prt
     id_part(ip)                = wake%part_p(ip)%p%id

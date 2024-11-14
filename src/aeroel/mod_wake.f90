@@ -1123,11 +1123,15 @@ subroutine update_wake(wake, geo, elems, octree)
 
   !==> Particles: Update the position of the particles
   if (sim_param%use_gpu) then
-    call update_particles_cpu(wake, geo, elems, octree)
+    call update_particles_gpu(wake, geo, elems, octree)
   else
     call update_particles_cpu(wake, geo, elems, octree)
   endif 
   
+  !> debug 
+  !do ip = 1, wake%n_prt
+  !  write(*,*) 'wake%part_p(ip)%p%cen', wake%part_p(ip)%p%cen 
+  !enddo
 
   !==> Panels:  Increase the length of the wake, if it is necessary
   if (.not.wake%full_panels) then
@@ -1331,7 +1335,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   integer(c_int),allocatable, target  :: id_part(:)
   real(c_float), allocatable, target  :: cen(:), dir(:), vol(:), rVortex(:), mag(:)        
   !logical(c_bool)           , target  :: use_vs, use_divfilt, use_vd 
-  !real(c_float)             , target  :: two_nu_inf
+  real(wp)                            :: two_nu_inf
   real(c_float), allocatable, target  :: part_vel(:), part_rotu(:), part_stretch(:), part_diff(:) 
   !> host pointers
   type(c_ptr)                         :: h_id_part_ptr
@@ -1353,11 +1357,8 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   
   n_prt = wake%n_prt
   max_prt = wake%nmax_prt  
-  !use_vs = sim_param%use_vs
-  !use_divfilt = sim_param%use_divfilt
-  !use_vd = sim_param%use_vd 
-  !two_nu_inf = real(2.0_wp*sim_param%nu_inf, kind=4) 
-  offset = 0 
+  two_nu_inf = 2.0_wp*sim_param%nu_inf 
+
   ! Allocate memory for input arrays 
   allocate(cen(3*max_prt));   cen = 0.0_wp      
   allocate(dir(3*max_prt));   dir = 0.0_wp
@@ -1393,10 +1394,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   call allocate_device_pointer(d_mag,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
   call allocate_device_pointer(d_rVortex,  int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
   call allocate_device_pointer(d_vol,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
-  !call allocate_device_pointer(d_use_vs,  int(1,          c_intptr_t), c_sizeof(logical_var),    ierr)
-  !call allocate_device_pointer(d_use_divfilt, int(1,     c_intptr_t), c_sizeof(logical_var),    ierr)
-  !call allocate_device_pointer(d_use_vd,  int(1,          c_intptr_t), c_sizeof(logical_var),    ierr)
-  !call allocate_device_pointer(d_two_nu_inf, int(1,       c_intptr_t), c_sizeof(real(c_float)),  ierr) 
+  
   call allocate_device_pointer(d_part_vel,     int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
   call allocate_device_pointer(d_part_rotu,    int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
   call allocate_device_pointer(d_part_stretch, int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
@@ -1414,17 +1412,11 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   h_mag_ptr          = c_loc(mag)
   h_rVortex_ptr      = c_loc(rVortex)
   h_vol_ptr          = c_loc(vol)
-  !> parameters 
-  !h_use_vs_ptr       = c_loc(use_vs)
-  !h_use_divfilt_ptr  = c_loc(use_divfilt)
-  !h_use_vd_ptr       = c_loc(use_vd)
-  !h_two_nu_inf_ptr   = c_loc(two_nu_inf)
   !> output  
   h_part_vel_ptr     = c_loc(part_vel)  
   h_part_rotu_ptr    = c_loc(part_rotu)
   h_part_stretch_ptr = c_loc(part_stretch)
   h_part_diff_ptr    = c_loc(part_diff) 
-  
   !> Create a CUDA stream 
   ierr = cuda_stream_create(stream) 
   if (ierr .ne. 0) then
@@ -1445,14 +1437,6 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   end if
   
 
-  !ierr = cuda_memcpy_to_symbol_async(d_use_vs,      h_use_vs_ptr,      c_sizeof(logical_var),   offset, 1, stream)
-  !ierr = cuda_memcpy_to_symbol_async(d_use_divfilt, h_use_divfilt_ptr, c_sizeof(logical_var),   offset, 1, stream)
-  !ierr = cuda_memcpy_to_symbol_async(d_use_vd,      h_use_vd_ptr,      c_sizeof(logical_var),   offset, 1, stream)
-  !ierr = cuda_memcpy_to_symbol_async(d_two_nu_inf,  h_two_nu_inf_ptr,  c_sizeof(real(c_float)), offset, 1, stream) 
-
-  
-
-
   if (.not.sim_param%use_fmm) then 
     !> Call external function to update the wake (C-CUDA GPU kernel)
     call cuda_direct_sum(n_prt, max_prt, d_id_part,                              & 
@@ -1468,8 +1452,10 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   !$omp parallel do private(pos_p, vel_p, ip) 
     do ip = 1, wake%n_prt
       pos_p = wake%part_p(ip)%p%cen
+      vel_p = 0.0_wp 
+      wake%part_p(ip)%p%vel = 0.0_wp 
       call wake_movement%get_vel_nopart(elems, wake, pos_p, hcas_vel, vel_p)
-      wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p   
+      wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p  
     enddo  
   !$omp end parallel do 
 
@@ -1514,7 +1500,12 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   end if
 
 #endif 
-
+  !> debug
+  !do ip = 1, wake%n_prt
+  !  id = wake%part_p(ip)%p%id
+  !  write(*,*) 'part_vel            ', part_vel((id-1)*3 + 1), part_vel((id-1)*3 + 2), part_vel((id-1)*3 + 3)
+  !  write(*,*) 'wake%part_p(ip)%pvel_nopart', wake%part_p(ip)%p%vel 
+  !end do
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
     id = wake%part_p(ip)%p%id
@@ -1522,8 +1513,8 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     wake%part_p(ip)%p%rotu = 0.0_wp
 
     wake%part_p(ip)%p%vel(1) = wake%part_p(ip)%p%vel(1) + part_vel((id-1)*3 + 1) ! X component
-    wake%part_p(ip)%p%vel(2) = wake%part_p(ip)%p%vel(1) + part_vel((id-1)*3 + 2) ! Y component
-    wake%part_p(ip)%p%vel(3) = wake%part_p(ip)%p%vel(1) + part_vel((id-1)*3 + 3) ! Z component
+    wake%part_p(ip)%p%vel(2) = wake%part_p(ip)%p%vel(2) + part_vel((id-1)*3 + 2) ! Y component
+    wake%part_p(ip)%p%vel(3) = wake%part_p(ip)%p%vel(3) + part_vel((id-1)*3 + 3) ! Z component
 
     if(sim_param%use_vs) then 
       wake%part_p(ip)%p%stretch(1) = part_stretch((id-1)*3 + 1) ! X component
@@ -1539,13 +1530,21 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     endif 
       
     if(sim_param%use_vd) then 
-      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + part_diff((id-1)*3 + 1)
-      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + part_diff((id-1)*3 + 2)
-      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + part_diff((id-1)*3 + 3)
+      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + part_diff((id-1)*3 + 1)*2.0_wp*sim_param%nu_inf 
+      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + part_diff((id-1)*3 + 2)*2.0_wp*sim_param%nu_inf 
+      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + part_diff((id-1)*3 + 3)*2.0_wp*sim_param%nu_inf 
     endif 
   end do 
 
-  
+  !> debug 
+  !do ip = 1, wake%n_prt
+  !  id = wake%part_p(ip)%p%id
+  !  write(*,*) 'wake%part_p(ip)%p%vel', part_vel((id-1)*3 + 1), part_vel((id-1)*3 + 2), part_vel((id-1)*3 + 3)
+  !end do
+  !> deallocate memory
+  deallocate(cen, dir, mag, vol, rVortex, id_part)
+  deallocate(part_vel, part_rotu, part_stretch, part_diff) 
+
 end subroutine update_particles_gpu
 
 
@@ -2707,7 +2706,7 @@ subroutine compute_vel_nopart(elems, wake, pos, vel)
     vel = vel + v
   enddo
   
-  vel = vel*one_4pi  
+  vel = vel*one_4pi   
 
 end subroutine compute_vel_nopart
 
@@ -2723,7 +2722,6 @@ subroutine get_vel_free(this, elems, wake, pos, vel_hcas, vel)
 
   call compute_vel_from_all(elems, wake, pos, vel)
 
-  !vel = vel + sim_param%u_inf
   vel = vel + variable_wind(pos, sim_param%time)
 
   if (sim_param%HCAS) vel = vel + vel_hcas
@@ -2740,9 +2738,8 @@ subroutine get_vel_free_nopart(this, elems, wake, pos, vel_hcas, vel)
 
   call compute_vel_nopart(elems, wake, pos, vel)
 
-  !vel = vel + sim_param%u_inf
-  vel = vel + variable_wind(pos, sim_param%time)
-
+  vel = vel + variable_wind(pos, sim_param%time) 
+  
   if (sim_param%HCAS) vel = vel + vel_hcas
 
 end subroutine get_vel_free_nopart
