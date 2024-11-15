@@ -430,10 +430,10 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   real(c_float),  allocatable, target :: dir(:), mag(:), rVortex(:)
   real(c_float),  allocatable, target :: vel_part(:)
   !> host pointers 
-  type(c_ptr)                         :: h_id_part_prt 
-  type(c_ptr)                         :: h_cen_prt, h_elem_cen_prt 
-  type(c_ptr)                         :: h_dir_prt, h_mag_prt, h_rVortex_prt
-  type(c_ptr)                         :: h_vel_part_prt 
+  type(c_ptr)                         :: h_id_part_ptr 
+  type(c_ptr)                         :: h_cen_ptr, h_elem_cen_ptr 
+  type(c_ptr)                         :: h_dir_ptr, h_mag_ptr, h_rVortex_ptr
+  type(c_ptr)                         :: h_vel_part_ptr 
   !> device pointers 
   type(c_ptr)                         :: d_id_part
   type(c_ptr)                         :: d_cen, d_elem_cen
@@ -471,7 +471,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
   end do
   !> debug dir
-  do ie = 1, ntot ! include also ll?? 
+  do ie = 1, ntot ! (panels + vortex lattice)
     elem_cen((ie-1)*3 + 1) = elems(ie)%p%cen(1)
     elem_cen((ie-1)*3 + 2) = elems(ie)%p%cen(2)
     elem_cen((ie-1)*3 + 3) = elems(ie)%p%cen(3)
@@ -492,13 +492,13 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end if
 
   !> Obtain the host pointers
-  h_id_part_prt = c_loc(id_part)
-  h_cen_prt     = c_loc(cen)
-  h_dir_prt     = c_loc(dir)
-  h_mag_prt     = c_loc(mag)
-  h_rVortex_prt = c_loc(rVortex)
-  h_elem_cen_prt = c_loc(elem_cen)
-  h_vel_part_prt = c_loc(vel_part) 
+  h_id_part_ptr = c_loc(id_part)
+  h_cen_ptr     = c_loc(cen)
+  h_dir_ptr     = c_loc(dir)
+  h_mag_ptr     = c_loc(mag)
+  h_rVortex_ptr = c_loc(rVortex)
+  h_elem_cen_ptr = c_loc(elem_cen)
+  h_vel_part_ptr = c_loc(vel_part) 
 
   !> Create a CUDA stream 
   ierr = cuda_stream_create(stream) 
@@ -508,12 +508,12 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
   end if
 
   !> Copy the arrays to the device 
-  call async_memcpy(d_id_part,  h_id_part_prt,  int(n_prt, c_intptr_t),     c_sizeof(int(c_int)),     1, stream, ierr) 
-  call async_memcpy(d_cen,      h_cen_prt,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
-  call async_memcpy(d_dir,      h_dir_prt,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
-  call async_memcpy(d_mag,      h_mag_prt,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
-  call async_memcpy(d_rVortex,  h_rVortex_prt,  int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
-  call async_memcpy(d_elem_cen, h_elem_cen_prt, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr)  
+  call async_memcpy(d_id_part,  h_id_part_ptr,  int(n_prt, c_intptr_t),     c_sizeof(int(c_int)),     1, stream, ierr) 
+  call async_memcpy(d_cen,      h_cen_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_dir,      h_dir_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_mag,      h_mag_ptr,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
+  call async_memcpy(d_rVortex,  h_rVortex_ptr,  int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_elem_cen, h_elem_cen_ptr, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr)  
 
   if (ierr .ne. 0) then
     call error('compute_velocity_GPU', 'async_memcpy failed')
@@ -548,7 +548,7 @@ subroutine assemble_linsys_GPU(linsys, geo, elems, expl_elems, wake)
     return
   end if
   !> Copy the results back to the host
-  call async_memcpy(h_vel_part_prt, d_vel_part, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  call async_memcpy(h_vel_part_ptr, d_vel_part, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
   if (ierr .ne. 0) then
     call error('compute_velocity_GPU', 'async_memcpy failed')
     return

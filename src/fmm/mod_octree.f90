@@ -536,10 +536,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       
       idx = octree%pexp%pwr(:,m) + octree%pexp%pwr(:,n)
 
-      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(idx(1), & 
-                                                          idx(2), &
-                                                          idx(3))
-
+      octree%M2L_idx_der(m + n - 1) = octree%pexp_der%idx(idx(1), idx(2), idx(3))
       !> (m+n)!/(m!n!) 
       octree%mult(m,n) = real(octree%pexp_der%nfact(idx(1), & 
                                                     idx(2), &
@@ -547,7 +544,7 @@ subroutine initialize_octree(box_length, nbox, origin, nlevels, min_part, &
       octree%pexp%nfact(octree%pexp%pwr(1,m),octree%pexp%pwr(2,m),octree%pexp%pwr(3,m))*&
       octree%pexp%nfact(octree%pexp%pwr(1,n),octree%pexp%pwr(2,n),octree%pexp%pwr(3,n)),wp)
     enddo
-      write(*,*) m, octree%mult(m,:) 
+!      write(*,*) m, octree%mult(m,:) 
   enddo
 
 
@@ -1116,7 +1113,7 @@ subroutine calculate_multipole(part,octree)
       if(octree%layers(l)%lcells(i,j,k)%active) then
         !if it is active perform M2L with all the interaction list
         do il = 1,size(octree%layers(l)%lcells(i,j,k)%interaction_list)
-          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index -&
+          idx_diff = octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%cart_index - &
                   (/i,j,k/)
           if(octree%layers(l)%lcells(i,j,k)%interaction_list(il)%p%active) then
           call octree%layers(l)%lcells(i,j,k)%mp%M2L(&

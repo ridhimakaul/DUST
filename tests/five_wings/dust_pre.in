@@ -12,7 +12,11 @@ ref_tag = Dynamic_sp
 
 comp_name = right_wing4
 geo_file = wing_v.in
-ref_tag = Dynamic_vl 
+ref_tag = Dynamic_vl  
+
+comp_name = rigth_wing5 
+geo_file = wing_l.in
+ref_tag = Dynamic_l 
 
 file_name = geo_input.h5 
 

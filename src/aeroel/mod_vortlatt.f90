@@ -570,8 +570,6 @@ subroutine compute_dforce_jukowski_vortlatt(this, correction)
 end subroutine compute_dforce_jukowski_vortlatt
 
 
-
-
 !----------------------------------------------------------------------
 !> Compute an approximate value of the induced velocity at 1/4 of chord
 ! of an element. This routine re-computes the contributions of the
@@ -604,7 +602,7 @@ subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, vort_elems)
     this%vel_ctr_pt = this%vel_ctr_pt + v
   enddo
 
-  do j = 1,size(vort_elems) ! wake vorticity elements 
+  do j = 1,size(vort_elems) ! wake vorticity elements (particles and end_vort)
     call vort_elems(j)%p%compute_vel(x0, v)
     this%vel_ctr_pt = this%vel_ctr_pt + v
   enddo

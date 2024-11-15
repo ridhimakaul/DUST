@@ -1117,17 +1117,16 @@ subroutine update_wake(wake, geo, elems, octree)
   deallocate(points)
 
   !==> Particles: Update the position of the particles
+#if defined(USE_CUDE)
   if (sim_param%use_gpu) then
     call update_particles_gpu(wake, geo, elems, octree)
   else
     call update_particles_cpu(wake, geo, elems, octree)
   endif 
+#else
+  call update_particles_cpu(wake, geo, elems, octree)
+#endif 
   
-  !> debug 
-  !do ip = 1, wake%n_prt
-  !  write(*,*) 'wake%part_p(ip)%p%cen', wake%part_p(ip)%p%cen 
-  !enddo
-
   !==> Panels:  Increase the length of the wake, if it is necessary
   if (.not.wake%full_panels) then
       wake%pan_wake_len = wake%pan_wake_len + 1

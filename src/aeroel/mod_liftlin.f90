@@ -87,13 +87,15 @@ use mod_vortline, only: &
 use mod_wind, only: &
   variable_wind
 
+  use iso_c_binding, only:  &
+  c_intptr_t, c_float, c_int, c_ptr, c_sizeof, c_loc
+
 #if defined(USE_CUDA)
-use mod_cudainterface, only: & 
-  cuda_update_vel
+use mod_cudainterface, only: &
+  cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
+  async_memcpy, alloc_dev_ptr, cuda_free, cuda_update_vel_async 
 #endif 
 
-use iso_c_binding, only: &  
-  c_double, c_int, c_float, c_bool
 
 !----------------------------------------------------------------------
 
@@ -849,19 +851,26 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   type(t_aero_tab),    intent(in)    :: airfoil_data(:)
   integer, intent(in)                :: it
 
-  real(c_float), allocatable :: cen(:)                      ! Declare cen as allocatable array for particles position
-  real(c_float), allocatable :: elem_cen(:)                 ! Declare cen as allocatable array for ctrl points positions
-  real(c_float), allocatable :: dir(:)                      ! Declare dir as allocatable array
-  real(c_float), allocatable :: rVortex(:)                  ! Declare rVortex as allocatable
-  real(c_float), allocatable :: mag(:)                      ! Declare mag as allocatable
-  real(c_float), allocatable :: result_vel(:)               ! Declare the induced velocity result array
-  integer(c_int)  , allocatable :: id_part(:)                  ! Declare id_part as allocatable array
+  !> host array for the GPU 
+  integer(c_int), allocatable, target :: id_part(:)               
+  real(c_float), allocatable, target  :: cen(:), elem_cen(:), dir(:), rVortex(:), mag(:)                      
+  real(c_float), allocatable, target  :: vel_part(:)               
+  !> host pointers 
+  type(c_ptr)                         :: h_id_part_ptr
+  type(c_ptr)                         :: h_cen_ptr, h_elem_cen_ptr, h_dir_ptr, h_rVortex_ptr, h_mag_ptr 
+  type(c_ptr)                         :: h_vel_part_ptr 
+  !> device pointers
+  type(c_ptr)                         :: d_id_part
+  type(c_ptr)                         :: d_cen, d_elem_cen, d_dir, d_rVortex, d_mag
+  type(c_ptr)                         :: d_vel_part 
+  !> cuda streams
+  integer(c_intptr_t)                 :: stream
+  integer(c_int)                      :: ierr 
 
   real(wp)                           :: wind(3)
   integer                            :: i_l, j, ic, ie, ie_i, ip
-  real(wp)                           :: vel(3), v(3), up(3), pos(3)
-
-  real(wp), allocatable              :: vel_w(:,:) , vel_w_vort(:,:)
+  real(wp)                           :: vel(3), v(3), up(3), pos(3) 
+  real(wp), allocatable              :: vel_w(:,:) , vel_w_vort(:,:) 
   real(wp)                           :: unorm, alpha, alpha_2d
   real(wp)                           :: cl
   real(wp), allocatable              :: aero_coeff(:)
@@ -906,26 +915,28 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   stall_regularisation = sim_param%llStallRegularisation
   n_stall    = sim_param%llStallRegularisationNelems
   n_iter_reg = sim_param%llStallRegularisationNiters
-  al_stall   = sim_param%llStallRegularisationAlphaStall * pi / 180.0_wp
+  al_stall   = sim_param%llStallRegularisationAlphaStall * pi / 180.0_wp 
+
   ! param for load computation
   load_avl   = sim_param%llLoadsAVL
-  ! params for GPU acceleration
+  ! params for GPU acceleration 
   n_elems = size(elems_ll) ! center control points on explicit elements panels
 
   !> 1.1) Allocate memory for the arrays needed to CUDA
-  allocate(id_part(n_prt));              id_part = 0
-  allocate(cen(3*max_prt));              cen = 0.0_wp      
-  allocate(dir(3*max_prt));              dir = 0.0_wp
-  allocate(mag(max_prt));                mag = 0.0_wp
-  allocate(rVortex(max_prt));            rVortex = 0.0_wp
-  allocate(result_vel(n_elems*3));     result_vel = 0.0_wp
-  allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp 
-
+  allocate(id_part(n_prt));            id_part = 0
+  allocate(cen(3*max_prt));            cen = 0.0_wp
+  allocate(dir(3*max_prt));            dir = 0.0_wp
+  allocate(mag(max_prt));              mag = 0.0_wp
+  allocate(rVortex(max_prt));          rVortex = 0.0_wp
+  allocate(elem_cen(3*n_elems));       elem_cen = 0.0_wp         
+  !> allocate result_vel array  
+  allocate(vel_part(3*n_elems));       vel_part = 0.0_wp
+  
   !> allocate temporary arrays
   allocate(dou_temp(size(elems_ll))) ; dou_temp = 0.0_wp
-  allocate(alpha_temp(size(elems_ll))) ; alpha_temp = 0.0_wp
-
-  !print* , size_wake !elems_vort(1)%p%cen
+  allocate(alpha_temp(size(elems_ll))) ; alpha_temp = 0.0_wp 
+  allocate(vel_w     (3,size(elems_ll))) ; vel_w      = 0.0_wp
+  allocate(vel_w_vort(3,size(elems_ll))) ; vel_w_vort = 0.0_wp
 
   ! Arrays definition
   do ip = 1, n_prt
@@ -941,26 +952,67 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
   end do
 
   ! Lifting line control points definition
-  do ie = 1, n_elems
+  do ie = 1, n_elems 
     elem_cen((ie-1)*3 + 1) = elems_ll(ie)%p%cen(1)
     elem_cen((ie-1)*3 + 2) = elems_ll(ie)%p%cen(2)
     elem_cen((ie-1)*3 + 3) = elems_ll(ie)%p%cen(3)
   end do
 
 #if defined(USE_CUDA)
-  ! Compute the vortex particles induced velocity with GPU
-  call cuda_update_vel(n_prt, max_prt, n_elems, id_part, &
-                      cen, elem_cen,                     &
-                      dir, mag, rVortex,                 &
-                      result_vel) 
-#endif 
+
+  !> 1.2) Allocate memory on the device
+  call alloc_dev_ptr(d_id_part,  int(n_prt,      c_intptr_t), c_sizeof(int(c_int)),    ierr) 
+  call alloc_dev_ptr(d_cen,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_dir,      int(3*max_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_mag,      int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_rVortex,  int(max_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call alloc_dev_ptr(d_elem_cen, int(3*n_elems,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_vel_part, int(3*n_elems,  c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  if (ierr .ne. 0) then
+    call error('assemble_linsys_GPU', 'alloc_dev_ptr failed')
+    return
+  end if 
+
+  !> Obtain the host pointers
+  h_id_part_ptr = c_loc(id_part)
+  h_cen_ptr     = c_loc(cen)
+  h_dir_ptr     = c_loc(dir)
+  h_mag_ptr     = c_loc(mag)
+  h_rVortex_ptr = c_loc(rVortex)
+  h_elem_cen_ptr = c_loc(elem_cen)
+  h_vel_part_ptr = c_loc(vel_part) 
+
+  !> Create a CUDA stream 
+  ierr = cuda_stream_create(stream) 
+  if (ierr .ne. 0) then
+    call error('assemble_linsys_GPU', 'cuda_stream_create failed')
+    return
+  end if
+
+  !> Copy the arrays to the device 
+  call async_memcpy(d_id_part,  h_id_part_ptr,  int(n_prt, c_intptr_t),     c_sizeof(int(c_int)),     1, stream, ierr) 
+  call async_memcpy(d_cen,      h_cen_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_dir,      h_dir_ptr,      int(3*max_prt, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_mag,      h_mag_ptr,      int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr)
+  call async_memcpy(d_rVortex,  h_rVortex_ptr,  int(max_prt, c_intptr_t),   c_sizeof(real(c_float)),  1, stream, ierr) 
+  call async_memcpy(d_elem_cen, h_elem_cen_ptr, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)),  1, stream, ierr)  
+
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if
+
+  !> Call the GPU function to obtain the velocity induced by particles 
+  call cuda_update_vel_async(n_prt, max_prt, n_elems, d_id_part,           &
+                            d_cen, d_elem_cen, d_dir, d_mag, d_rVortex,    &  
+                            d_vel_part, stream)     
 
   !=== Compute the velocity from all the elements except for liftling elems ===
   ! and store it outside the loop, since it is constant
-  allocate(vel_w     (3,size(elems_ll))) ; vel_w      = 0.0_wp
-  allocate(vel_w_vort(3,size(elems_ll))) ; vel_w_vort = 0.0_wp
+
   !$omp parallel do private(i_l, j, v) schedule(dynamic)
   do i_l = 1,size(elems_ll)
+
     do j = 1,size(elems_impl) ! body panels: liftlin, 
       call elems_impl(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
@@ -972,7 +1024,7 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
     do j = 1,size(elems_wake) ! wake panels
       call elems_wake(j)%p%compute_vel(elems_ll(i_l)%p%cen,v)
       vel_w(:,i_l) = vel_w(:,i_l) + v
-    enddo
+    enddo 
 
     ! Add end-vortex contributions
     do ie_i=1,size(end_vorts)
@@ -981,40 +1033,60 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
       vel_w_vort(:,i_l) = vel_w_vort(:,i_l) + v
     enddo
 
-    ! Update induced velocity by vortex elements
-    vel_w_vort(1,i_l) = vel_w_vort(1,i_l) + result_vel((i_l-1)*3 + 1)/one_4pi !+ vel(1)
-    vel_w_vort(2,i_l) = vel_w_vort(2,i_l) + result_vel((i_l-1)*3 + 2)/one_4pi !+ vel(2)
-    vel_w_vort(3,i_l) = vel_w_vort(3,i_l) + result_vel((i_l-1)*3 + 3)/one_4pi !+ vel(3)
-    vel_w(1,i_l) = vel_w(1,i_l) + result_vel((i_l-1)*3 + 1)/one_4pi
-    vel_w(2,i_l) = vel_w(2,i_l) + result_vel((i_l-1)*3 + 2)/one_4pi
-    vel_w(3,i_l) = vel_w(3,i_l) + result_vel((i_l-1)*3 + 3)/one_4pi
-
-    if(sim_param%use_fmm_pan) then
-
-      ! === FMM from particles to panels ===
-      !> Update %uvort field
-      ! so far,     %uvort contains the induced velocity of fmm (particle elems)
-      !         vel_w_vort contains 4*pi*induced velocity of other vortical elems
-      elems_ll(i_l)%p%uvort = elems_ll(i_l)%p%uvort + &
-                              vel_w_vort(:,i_l) / (4.0_wp*pi)
-      !> Update the induced velocity from particles
-      vel_w(:,i_l) = vel_w(:,i_l) + elems_ll(i_l)%p%uvort * 4.0_wp*pi
-
-    else
-
-      ! === no FMM from particles to panels ===
-      !> Assign %uvort field only (never computed before for LL)
-      elems_ll(i_l)%p%uvort = vel_w_vort(:,i_l) / ( 4.0_wp * pi )
-
-    end if
-
   enddo
-!$omp end parallel do
+!$omp end parallel do 
 
-  vel_w = vel_w*one_4pi
+
+  !> 3) close gpu stream  
+  ierr = cuda_stream_synchronize(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamSynchronize failed')
+    return
+  end if
+  !> Copy the results back to the host
+  call async_memcpy(h_vel_part_ptr, d_vel_part, int(3*n_elems, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if 
+
+  !> clean up
+  ierr = cuda_free(d_id_part)
+  ierr = cuda_free(d_cen)
+  ierr = cuda_free(d_dir)
+  ierr = cuda_free(d_mag)
+  ierr = cuda_free(d_rVortex)
+  ierr = cuda_free(d_elem_cen)
+  ierr = cuda_free(d_vel_part) 
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaFree failed')
+    return
+  end if 
+
+  ! Destroy the CUDA stream
+  ierr = cuda_stream_destroy(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamDestroy failed')
+    return
+  end if 
+
+  ! Update induced velocity by vortex elements 
+!$omp parallel do private(i_l) schedule(dynamic)
+  do i_l = 1,size(elems_ll) 
+    !> total velocity = particles + end-vortices + wake panels + body panels + actuator disks  
+    vel_w(1,i_l) = vel_part((i_l-1)*3 + 1) + vel_w(1,i_l)*one_4pi  
+    vel_w(2,i_l) = vel_part((i_l-1)*3 + 2) + vel_w(2,i_l)*one_4pi  
+    vel_w(3,i_l) = vel_part((i_l-1)*3 + 3) + vel_w(3,i_l)*one_4pi  
+    ! particles + end-vortices 
+    elems_ll(i_l)%p%uvort(1) =  vel_part((i_l-1)*3 + 1) + vel_w_vort(1,i_l) * one_4pi 
+    elems_ll(i_l)%p%uvort(2) =  vel_part((i_l-1)*3 + 2) + vel_w_vort(2,i_l) * one_4pi
+    elems_ll(i_l)%p%uvort(3) =  vel_part((i_l-1)*3 + 3) + vel_w_vort(3,i_l) * one_4pi 
+  enddo 
+!$omp end parallel do 
+#endif 
 
   !> deallocate temporary arrays
-  deallocate(cen, elem_cen, dir, rVortex, mag, result_vel, id_part)
+  deallocate(cen, elem_cen, dir, rVortex, mag, vel_part, id_part)
 
   ! allocate array containing aoa, aero coeffs and relative velocity
   allocate(a_v(size(elems_ll)));    a_v  = 0.0_wp
@@ -1050,7 +1122,7 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
       ! overall relative velocity computed in the centre of the ll elem
       wind = variable_wind(el%cen,sim_param%time)
       vel = vel*one_4pi + wind - el%ub + vel_w(:,i_l)
-        
+
       ! "effective" velocity = proj. of vel in the n-t plane
       up =  el%nor*sum(el%nor*vel) + el%tang_cen*sum(el%tang_cen*vel)
       u_v(i_l) = norm2(up)
@@ -1277,7 +1349,7 @@ subroutine solve_liftlin_GPU(elems_ll, elems_tot, &
     el%vel_2d = u_v(i_l)
     el%up_x = up_x(i_l)
     el%up_y = up_y(i_l)    
-    el%up_z = up_z(i_l)
+    el%up_z = up_z(i_l) !?? this is not the inflow.. consider removing it 
     el%aero_coeff = c_m(i_l,:)
 
   end do
@@ -1337,7 +1409,7 @@ subroutine get_vel_ctr_pt_liftlin(this, elems, wake_elems)
   ! Control point at 1/4-fraction of the chord
   x0 = 0.5_wp*( this%ver(:,1) + this%ver(:,2) )
 
-  !=== Compute the velocity from all the elements ===
+  !=== Compute the velocity from all the elements === !> make in gpu 
   do j = 1,size(wake_elems)  ! wake panels
 
     call wake_elems(j)%p%compute_vel(x0,v)
@@ -1354,7 +1426,7 @@ subroutine get_vel_ctr_pt_liftlin(this, elems, wake_elems)
 
   wind = variable_wind(this%ctr_pt, sim_param%time)
   this%vel_ctr_pt = this%vel_ctr_pt*one_4pi &
-                + wind + this%uvort - this%ub
+                + wind + this%uvort - this%ub !> uvort include the particles contribution
 
   this%al_ctr_pt = atan2(sum(this%vel_ctr_pt * this%nor    ) , &
                          sum(this%vel_ctr_pt * this%tang_cen) )

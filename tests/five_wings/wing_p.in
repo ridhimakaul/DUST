@@ -15,7 +15,7 @@ airfoil = NACA0012
 span = 5.0
 sweep = 0.0
 dihed = 0.0
-nelem_span = 3
+nelem_span = 1
 type_span = uniform
 
 ! Second section
