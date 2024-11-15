@@ -1117,7 +1117,7 @@ subroutine update_wake(wake, geo, elems, octree)
   deallocate(points)
 
   !==> Particles: Update the position of the particles
-#if defined(USE_CUDE)
+#if defined(USE_CUDA)
   if (sim_param%use_gpu) then
     call update_particles_gpu(wake, geo, elems, octree)
   else
