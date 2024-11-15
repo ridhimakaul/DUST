@@ -1046,7 +1046,7 @@ subroutine update_wake(wake, geo, elems, octree)
   allocate(points(3,wake%np_row,wake%rin_wake_len))
 
   !Store at the beginning the disk points
-  ip=1
+  ip = 1
   do id = 1,wake%ndisks
     np = wake%rin_gen_elems(id)%p%n_ver
     points(:,ip:ip+np-1,1) = wake%rin_gen_elems(id)%p%ver
@@ -1129,25 +1129,25 @@ subroutine update_wake(wake, geo, elems, octree)
   
   !==> Panels:  Increase the length of the wake, if it is necessary
   if (.not.wake%full_panels) then
-      wake%pan_wake_len = wake%pan_wake_len + 1
-      allocate(pan_p_temp(wake%n_pan_stripes*wake%pan_wake_len))
+    wake%pan_wake_len = wake%pan_wake_len + 1
+    allocate(pan_p_temp(wake%n_pan_stripes*wake%pan_wake_len))
 
-      do ip = 1,size(wake%pan_p)
-        pan_p_temp(ip) = wake%pan_p(ip)
-      enddo
-      do iw = 1,wake%n_pan_stripes
-        pan_p_temp(wake%n_pan_stripes*(wake%pan_wake_len-1)+iw)%p &
-                                        => wake%wake_panels(iw,wake%pan_wake_len)
-      enddo
+    do ip = 1,size(wake%pan_p)
+      pan_p_temp(ip) = wake%pan_p(ip)
+    enddo
+    do iw = 1,wake%n_pan_stripes
+      pan_p_temp(wake%n_pan_stripes*(wake%pan_wake_len-1)+iw)%p &
+                                      => wake%wake_panels(iw,wake%pan_wake_len)
+    enddo
 
-      if(allocated(wake%pan_p)) deallocate(wake%pan_p)
-      allocate(wake%pan_p(size(pan_p_temp)))
+    if(allocated(wake%pan_p)) deallocate(wake%pan_p)
+    allocate(wake%pan_p(size(pan_p_temp)))
 
-      do ip = 1,size(wake%pan_p)
-        wake%pan_p(ip) = pan_p_temp(ip)
-      enddo
+    do ip = 1,size(wake%pan_p)
+      wake%pan_p(ip) = pan_p_temp(ip)
+    enddo
 
-      deallocate(pan_p_temp)
+    deallocate(pan_p_temp)
 
   endif
 
@@ -1363,6 +1363,9 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   real(wp)                            :: two_nu_inf 
   integer                             :: ip, id  
   real(wp)                            :: hcas_vel(3), pos_p(3), vel_p(3)
+  !> stretch from elems 
+  real(wp)                            :: alpha(3), stretch_elem(3), grad_elem(3,3) 
+  integer                             :: ie
   character(len=*), parameter         :: this_sub_name = 'update_particles_GPU' 
   
   n_prt = wake%n_prt
@@ -1395,6 +1398,10 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
     rVortex(id_part(ip))       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
     mag(id_part(ip))           = real(wake%part_p(ip)%p%mag,      kind=4)  
     vol(id_part(ip))           = real(wake%part_p(ip)%p%vol,      kind=4)  
+    !> reset vel, stretch and rotu
+    wake%part_p(ip)%p%vel     = 0.0_wp
+    wake%part_p(ip)%p%stretch = 0.0_wp
+    wake%part_p(ip)%p%rotu    = 0.0_wp
   end do 
 
   !> FMM P2P 
@@ -1516,12 +1523,40 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   !$omp parallel do private(pos_p, vel_p, ip) 
     do ip = 1, wake%n_prt
       vel_p = 0.0_wp 
-      wake%part_p(ip)%p%vel = 0.0_wp 
       pos_p = wake%part_p(ip)%p%cen
       call wake_movement%get_vel_nopart(elems, wake, pos_p, hcas_vel, vel_p)
       wake%part_p(ip)%p%vel =  wake%part_p(ip)%p%vel + vel_p  
     enddo  
   !$omp end parallel do 
+  
+  !> add stretch from elements 
+  if(sim_param%use_vs .and. sim_param%vs_elems) then
+  !$omp parallel do private(stretch_elem, pos_p, alpha, ip, ie, grad_elem)  
+    do ip = 1, wake%n_prt 
+      stretch_elem = 0.0_wp
+      pos_p = wake%part_p(ip)%p%cen 
+      alpha = wake%part_p(ip)%p%dir*wake%part_p(ip)%p%mag 
+      do ie=1,size(elems)
+        call elems(ie)%p%compute_grad(pos_p, grad_elem)
+        stretch_elem = stretch_elem + &
+            matmul(transpose(grad_elem), alpha)
+      enddo
+      ! Influence of the wake panels
+      do ie=1,size(wake%pan_p)
+        call wake%pan_p(ie)%p%compute_grad(pos_p, grad_elem)
+        stretch_elem = stretch_elem + &
+            matmul(transpose(grad_elem), alpha)
+      enddo
+      ! Influence of the end vortex
+      do ie=1,size(wake%end_vorts)
+        call wake%end_vorts(ie)%compute_grad(pos_p, grad_elem)
+        stretch_elem = stretch_elem + &
+            matmul(transpose(grad_elem), alpha)
+      enddo 
+      wake%part_p(ip)%p%stretch = wake%part_p(ip)%p%stretch + stretch_elem*one_4pi 
+    enddo 
+  !$omp end parallel do 
+  endif 
 
   !> 3) close gpu stream  
   ierr = cuda_stream_synchronize(stream)
@@ -1580,18 +1615,19 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
     id = wake%part_p(ip)%p%id
-    wake%part_p(ip)%p%stretch = 0.0_wp
-    wake%part_p(ip)%p%rotu = 0.0_wp
-
+    
     wake%part_p(ip)%p%vel(1) = wake%part_p(ip)%p%vel(1) + part_vel((id-1)*3 + 1) ! X component
     wake%part_p(ip)%p%vel(2) = wake%part_p(ip)%p%vel(2) + part_vel((id-1)*3 + 2) ! Y component
     wake%part_p(ip)%p%vel(3) = wake%part_p(ip)%p%vel(3) + part_vel((id-1)*3 + 3) ! Z component
 
     if(sim_param%use_vs) then 
-      wake%part_p(ip)%p%stretch(1) = part_stretch((id-1)*3 + 1) ! X component
-      wake%part_p(ip)%p%stretch(2) = part_stretch((id-1)*3 + 2) ! Y component
-      wake%part_p(ip)%p%stretch(3) = part_stretch((id-1)*3 + 3) ! Z component
-      wake%part_p(ip)%p%stretch_alone = wake%part_p(ip)%p%stretch ! Used in reformulated 
+      wake%part_p(ip)%p%stretch(1) = wake%part_p(ip)%p%stretch(1) + part_stretch((id-1)*3 + 1) ! X component
+      wake%part_p(ip)%p%stretch(2) = wake%part_p(ip)%p%stretch(2) + part_stretch((id-1)*3 + 2) ! Y component
+      wake%part_p(ip)%p%stretch(3) = wake%part_p(ip)%p%stretch(3) + part_stretch((id-1)*3 + 3) ! Z component
+      !> stretch due to particle only 
+      wake%part_p(ip)%p%stretch_alone(1) = part_stretch((id-1)*3 + 1) 
+      wake%part_p(ip)%p%stretch_alone(2) = part_stretch((id-1)*3 + 2)  
+      wake%part_p(ip)%p%stretch_alone(3) = part_stretch((id-1)*3 + 3)  
     endif 
       
     if (sim_param%use_divfilt) then 
