@@ -9,7 +9,7 @@ public :: & !> cuda functions
           alloc_dev_ptr, async_memcpy, cuda_memcpy_to_symbol_async, &
           !> kernels 
           cuda_direct_sum, cuda_update_vel, cuda_update_vel_async,        &  
-          cuda_apply_multipole, cuda_calculate_multipole 
+          cuda_apply_multipole, cuda_calculate_multipole, cuda_calculate_diagnostics
 private 
 
 interface 
@@ -97,6 +97,19 @@ interface
     integer(c_intptr_t), value :: stream
   end subroutine cuda_update_vel_async 
 
+  subroutine cuda_calculate_diagnostics(n_prt, id_part,                                 &
+                                        cen, dir, mag, rVortex,                         &
+                                        result_impulse, result_energy, result_enstropy, &
+                                        stream)                        &              
+                                        bind(C, name = "cuda_calculate_diagnostics") 
+    use iso_c_binding
+    integer(c_int),      value :: n_prt
+    type(c_ptr),         value :: id_part
+    type(c_ptr),         value :: cen, dir, mag, rVortex
+    type(c_ptr),         value :: result_impulse, result_energy, result_enstropy 
+    integer(c_intptr_t), value :: stream 
+  end subroutine cuda_calculate_diagnostics
+
   subroutine cuda_apply_multipole(n_prt, max_prt, n_interaction, size_exp_octree, part_idx_unsorted, &
                                 part_idx_start, part_intlist_npart, part_intlist_idx,                &
                                 octree_leaf_cen,                                                     &
@@ -144,6 +157,8 @@ interface
     ! output
     real(c_float), dimension(*), intent(out) :: result_mp_b, result_mp_c
     end subroutine cuda_calculate_multipole
+
+
 end interface 
 
 contains 

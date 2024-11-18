@@ -1614,8 +1614,7 @@ subroutine update_particles_gpu(wake, geo, elems, octree)
   
   !> Update the wake data with the results from the GPU kernel
   do ip = 1, n_prt 
-    id = wake%part_p(ip)%p%id
-    
+    id = wake%part_p(ip)%p%id     
     wake%part_p(ip)%p%vel(1) = wake%part_p(ip)%p%vel(1) + part_vel((id-1)*3 + 1) ! X component
     wake%part_p(ip)%p%vel(2) = wake%part_p(ip)%p%vel(2) + part_vel((id-1)*3 + 2) ! Y component
     wake%part_p(ip)%p%vel(3) = wake%part_p(ip)%p%vel(3) + part_vel((id-1)*3 + 3) ! Z component

@@ -92,32 +92,6 @@ void cuda_direct_sum(int n_prt, int max_prt, int* id_part,
                     float* vels, float* rotu, float* stretch, float* diff,
                     cudaStream_t stream)
 {
-    // Copy data from host to constantArray
-    //cudaMemcpyToSymbol(d_use_vs,      &use_vs, sizeof(bool));    
-    //cudaMemcpyToSymbol(d_use_divfilt, &use_divfilt, sizeof(bool)); 
-    //cudaMemcpyToSymbol(d_use_vd,      &use_vd, sizeof(bool)); 
-    //cudaMemcpyToSymbol(d_two_nu_inf,  &two_nu_inf, sizeof(float));
-
-    //allocate memory on the device (GPU)
-    //cudaMalloc(&d_id_part, sizeof(int)   * 1 * n_prt);
-    //cudaMalloc(&d_cen,     sizeof(float) * 3 * max_prt);
-    //cudaMalloc(&d_dir,     sizeof(float) * 3 * max_prt); 
-    //cudaMalloc(&d_mag,     sizeof(float) * 1 * max_prt);
-    //cudaMalloc(&d_rVortex, sizeof(float) * 1 * max_prt);
-    //cudaMalloc(&d_vol,     sizeof(float) * 1 * max_prt);
-    //cudaMalloc(&d_stretch, sizeof(float) * 3 * max_prt);
-    //cudaMalloc(&d_rotu,    sizeof(float) * 3 * max_prt);
-    //cudaMalloc(&d_vels,    sizeof(float) * 3 * max_prt);
-    //cudaMalloc(&d_diff,    sizeof(float) * 3 * max_prt);
-
-    // copy the data from the host to the device (input)
-    //cudaMemcpy(d_id_part, id_part, sizeof(int)   * 1 * n_prt,   cudaMemcpyHostToDevice);
-    //cudaMemcpy(    d_cen,     cen, sizeof(float) * 3 * max_prt, cudaMemcpyHostToDevice);
-    //cudaMemcpy(    d_dir,     dir, sizeof(float) * 3 * max_prt, cudaMemcpyHostToDevice);
-    //cudaMemcpy(    d_mag,     mag, sizeof(float) * 1 * max_prt, cudaMemcpyHostToDevice);
-    //cudaMemcpy(d_rVortex, rVortex, sizeof(float) * 1 * max_prt, cudaMemcpyHostToDevice);
-    //cudaMemcpy(    d_vol,     vol, sizeof(float) * 1 * max_prt, cudaMemcpyHostToDevice);
-    
     // define the number of threads and blocks
     int threadsPerBlock = 256;
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
@@ -125,28 +99,5 @@ void cuda_direct_sum(int n_prt, int max_prt, int* id_part,
     // call the kernel
     cuda_update_particle<<<blocksPerGrid, threadsPerBlock>>>(n_prt, id_part, cen, dir, mag, rVortex, vol,
                                                             vels, stretch, rotu, diff);
-
-    // copy the result back to the host (CPU)
-    //cudaMemcpy(result_vel, d_vels,        sizeof(float) * 3 * max_prt, cudaMemcpyDeviceToHost);
-    //cudaMemcpy(result_stretch, d_stretch, sizeof(float) * 3 * max_prt, cudaMemcpyDeviceToHost);
-    //cudaMemcpy(result_rotu, d_rotu,       sizeof(float) * 3 * max_prt, cudaMemcpyDeviceToHost);
-    //cudaMemcpy(result_diff, d_diff,       sizeof(float) * 3 * max_prt, cudaMemcpyDeviceToHost);
-
-    // cleanup memory
-    //cudaFree(d_id_part);
-    //cudaFree(d_cen);
-    //cudaFree(d_dir);
-    //cudaFree(d_mag);
-    //cudaFree(d_rVortex);
-    //cudaFree(d_stretch);
-    //cudaFree(d_rotu);
-    //cudaFree(d_vels);
-    //cudaFree(d_diff);
-    //cudaFree(d_vol);
-
-    //cudaStatus = cudaGetLastError();
-    //if (cudaStatus != cudaSuccess) {
-    //    fprintf(stderr, " --- kernel launch failed --- : %s\n", cudaGetErrorString(cudaStatus));
-    //}
 
 }

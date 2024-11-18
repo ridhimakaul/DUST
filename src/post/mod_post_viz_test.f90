@@ -77,7 +77,6 @@ use mod_tecplot_out, only: &
 use mod_vtk_out_test, only: &
   vtk_out_viz
 
-
 use mod_vtk_utils, only: &
   t_output_var, add_output_var, copy_output_vars, clear_output_vars
 
@@ -184,7 +183,7 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   ires = 0
   do it = an_start, an_end, an_step
 
-    ires = ires+1
+    ires = ires + 1
 
     ! Open the file
     write(filename_in,'(A,I4.4,A)') trim(data_basename)//'_res_',it,'.h5'

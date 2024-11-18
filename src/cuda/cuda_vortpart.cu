@@ -118,84 +118,87 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
 
 } // end compute_vel_vortpart
 
-/*
-// Assume that n_elm >> n_prt (for flowfield) 
-__global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
-                                float *cen_part, float *cen_elem, 
-                                float *dir, float *mag, float *rVortex, 
-                                float *vels)
 
+// diagnostics
+// impulse I = 1/2 sum_{p=1}^N_p x_p cross alpha_p  
+__device__ void compute_impulse_vortpart(float *cen, float *alpha, float *impulse)
 {
-    int iel = blockIdx.x * blockDim.x + threadIdx.x;
-    vels[iel * 3] = 0.0f;
-    vels[iel * 3 + 1] = 0.0f;
-    vels[iel * 3 + 2] = 0.0f; 
-
-    if (iel < n_elem)
-    {
-        float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; // point of interest
-        for (int ip = 0; ip < n_prt; ip++)
-        {
-            // velocity of the particle
-            float v[3] = {0.0f, 0.0f, 0.0f};
-            // particle_idx
-            int p_idx = id_part[ip] - 1; 
-            int p_idx_vec = p_idx * 3;
-            // get particle position
-            float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]};
-            // get particle direction
-            float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]};
-
-            // get particle magnitude
-            float mag_p[1] = {mag[ip]};
-            // get particle Rvortex
-            float rVortex_p[1] = {rVortex[ip]}; 
-
-            // Compute the velocity of the particle
-            compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
-            // Update the velocity of the panel 
-            vels[iel * 3    ] += v[0];
-            vels[iel * 3 + 1] += v[1];
-            vels[iel * 3 + 2] += v[2];
-        }
-    }
+    impulse[0] = 0.5f * cen[1] * alpha[2] - cen[2] * alpha[1];
+    impulse[1] = 0.5f * cen[2] * alpha[0] - cen[0] * alpha[2];
+    impulse[2] = 0.5f * cen[0] * alpha[1] - cen[1] * alpha[0];
 }
-*/
 
-// Assume that n_prt >> n_elem (for elements)
-__global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
-                                float *cen_part, float *cen_elem, 
-                                float *dir, float *mag, float *rVortex, 
-                                float *vels)
-
+// Regularized Kinetic Energy for HOA Kernel 
+// E = 1/16pi sum_{p=1}^N_p sum_{q=1}^N_q  1/|r_p - r_q| (2*rho/sqrt(rho^2 + 1) alpha_p dot alpha_q + 
+//     rho^3/sqrt((rho^2 + 1)^3) ((dot(r_p - r_q, alpha_p) dot(r_p - r_q, alpha_q))/|r_p - r_q| -  alpha_p dot alpha_q)
+__device__ void compute_energy_vortpart(float *cen_p, float *cen_q, 
+                                        float *rVortex_p, float *rVortex_q, 
+                                        float *alpha_p, float *alpha_q,
+                                        float *energy) 
 {
-    int ip = blockIdx.x * blockDim.x + threadIdx.x; // particle index 
+    float dist[3] = {0.0f, 0.0f, 0.0f};
 
-    if (ip < n_prt)
-    {
-        // retrive particle properties
-        int p_idx = id_part[ip] - 1; 
-        int p_idx_vec = p_idx * 3; 
-        float cen_p[3] = {cen_part[p_idx_vec], cen_part[p_idx_vec + 1], cen_part[p_idx_vec + 2]}; 
-        float dir_p[3] = {dir[p_idx_vec], dir[p_idx_vec + 1], dir[p_idx_vec + 2]}; 
-        float mag_p[1] = {mag[ip]}; 
-        float rVortex_p[1] = {rVortex[ip]}; 
+    dist[0] = cen_p[0] - cen_q[0];
+    dist[1] = cen_p[1] - cen_q[1];
+    dist[2] = cen_p[2] - cen_q[2];
 
-        // Loop over the elements and accumulate the velocity contribution 
-        for (int iel = 0; iel < n_elem; iel++)
-        {   
-            // velocity of the particle
-            float v[3] = {0.0f, 0.0f, 0.0f};
-            // point of interest
-            float cen_iel[3] = {cen_elem[iel * 3], cen_elem[iel * 3 + 1], cen_elem[iel * 3 + 2]}; 
-            // Compute the velocity of the particle
-            compute_vel_vortpart(cen_iel, cen_p, dir_p, mag_p, rVortex_p, v);
+    // Norm of the distance vector
+    float distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]); 
+    float rho = distn / rVortex_q[0]; 
 
-            // Update the velocity of the panel using atomicAdd -> thread safe  
-            atomicAdd(&vels[iel * 3    ], v[0]);
-            atomicAdd(&vels[iel * 3 + 1], v[1]);
-            atomicAdd(&vels[iel * 3 + 2], v[2]);
-        }
-    }
+    float dot_alpha = alpha_p[0] * alpha_q[0] + alpha_p[1] * alpha_q[1] + alpha_p[2] * alpha_q[2];
+    float dot_alpha_p = dist[0] * alpha_p[0] + dist[1] * alpha_p[1] + dist[2] * alpha_p[2];
+    float dot_alpha_q = dist[0] * alpha_q[0] + dist[1] * alpha_q[1] + dist[2] * alpha_q[2];
+    
+    *energy = 1.0f/distn * (2.0f * rho / sqrtf(powf(rho, 2.0f) + 1.0f) * dot_alpha + 
+                           powf(rho, 3.0f) / powf(powf(rho, 2.0f) + 1.0f, 1.5f) *       //  rho^3/sqrt((rho^2 + 1)^3) 
+                           (dot_alpha_p/ distn * 
+                            dot_alpha_q/ distn - dot_alpha));
 }
+
+// Self Kinetic Energy for HOA Kernel 
+// E = 1/16pi dot(alpha_p, alpha_p) / vRad 
+__device__ void compute_self_energy_vortpart(float* alpha_p, float* rVortex_p, float* energy)
+{
+    float alpha_dot_alpha = alpha_p[0] * alpha_p[0] + alpha_p[1] * alpha_p[1] + alpha_p[2] * alpha_p[2]; 
+    *energy = alpha_dot_alpha / rVortex_p[0];  
+} 
+
+// Regularized Enstropy 
+// denominator = (vrad^2 + |r_p-r_q|^2)
+// first_ratio = (10*vrad^4 + 7/2*vrad^2*|r_p-r_q|^2 + |r_p-r_q|^4) / denominator^7/2 
+// second_ratio = (7*vrad^4 + 9*vrad^2*|r_p-r_q|^2 + 2*|r_p-r_q|^4) / denominator^9/2
+// S = 1/4pi sum_{p=1}^N_p sum_{q=1}^N_q ((first_ratio * dot(alpha_p, alpha_q) +
+//                                        - 3/2*second_ratio*dot(r_p-r_q, alpha_p)*dot(r_p-r_q, alpha_q))
+__device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q, 
+                                        float *rVortex_p, float *rVortex_q, 
+                                        float *alpha_p, float *alpha_q,
+                                        float *enstropy)
+{
+    float dist[3] = {0.0f, 0.0f, 0.0f};
+    float alpha_p[3] = {0.0f, 0.0f, 0.0f};
+    float alpha_q[3] = {0.0f, 0.0f, 0.0f};
+
+    dist[0] = cen_p[0] - cen_q[0];
+    dist[1] = cen_p[1] - cen_q[1];
+    dist[2] = cen_p[2] - cen_q[2];
+
+    // distance vector squared
+    float distn_squared = dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]; 
+    // rho = distn / rVortex_p[0]
+
+    float dot_alpha = alpha_p[0] * alpha_q[0] + alpha_p[1] * alpha_q[1] + alpha_p[2] * alpha_q[2]; 
+    float dot_alpha_p = dist[0] * alpha_p[0] + dist[1] * alpha_p[1] + dist[2] * alpha_p[2];
+    float dot_alpha_q = dist[0] * alpha_q[0] + dist[1] * alpha_q[1] + dist[2] * alpha_q[2];
+
+    float denominator = powf(rVortex_q[0], 2) + distn_squared; 
+    
+    float first_ratio = (10.0f * powf(rVortex_q[0], 4) + 3.5f * powf(rVortex_q[0], 2) * distn_squared + powf(distn_squared, 2)) 
+                        / powf(denominator, 3.5f); 
+    float second_ratio = (7.0f * powf(rVortex_q[0], 4) + 9.0f * powf(rVortex_q[0], 2) * distn_squared + 2.0f * powf(distn_squared, 2)) 
+                        / powf(denominator, 4.5f);
+    // update enstropy: remember to divide by 4pi
+    *enstropy = (first_ratio * dot_alpha - 1.5f * second_ratio *dot_alpha_p * dot_alpha_q);
+}
+
 

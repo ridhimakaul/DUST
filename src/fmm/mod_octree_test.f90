@@ -65,7 +65,7 @@ use mod_aeroel, only: &
   t_elem_p, t_pot_elem_p, c_pot_elem, c_elem
 
 use mod_vortpart, only: &
-  t_vortpart, t_vortpart_p, compute_quantities_vortpart_test
+  t_vortpart, t_vortpart_p, compute_quantities_vortpart
 
 use mod_multipole, only: &
   t_multipole, t_polyexp, t_ker_der, set_multipole_param

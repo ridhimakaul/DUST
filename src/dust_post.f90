@@ -156,6 +156,9 @@ use mod_post_chordwise, only: &
 use mod_post_aa, only: &
   post_aeroacoustics
 
+use mod_post_diagnostics, only: & 
+  post_diagnostics 
+
 implicit none
 
 !Input
@@ -315,7 +318,7 @@ do ia = 1, n_analyses
 
     !> Sectional Loads
     case('sectional_loads')
-      call post_sectional( sbprms , bxprms , basename , data_basename , an_name , ia , &
+      call post_sectional(sbprms , bxprms , basename , data_basename , an_name , ia , &
                           out_frmt , components_names , all_comp , &
                           an_start , an_end , an_step, average )
 
@@ -327,9 +330,14 @@ do ia = 1, n_analyses
 
     !> Aeroacoustics
     case('aeroacoustics')
-      call post_aeroacoustics( sbprms, basename, data_basename, &
-                                an_name, ia, out_frmt, components_names, &
-                                all_comp, an_start, an_end, an_step, average )
+      call post_aeroacoustics(sbprms, basename, data_basename, &
+                              an_name, ia, out_frmt, components_names, &
+                              all_comp, an_start, an_end, an_step, average )
+    
+    !> Diagnostics
+    case('diagnostics') !particles only 
+      call post_diagnostics( sbprms , basename , data_basename , an_name , ia , &
+                            out_frmt , an_start , an_end , an_step, average)
 
     case default
 

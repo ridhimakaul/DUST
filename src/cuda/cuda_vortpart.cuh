@@ -23,4 +23,21 @@ extern __global__ void ker_vortpart_vel(int n_prt, int n_elem, int *id_part,
                                         float *dir, float *mag, float *rVortex, 
                                         float *vels); 
 
+// diagnostic functions
+extern __device__ void compute_impulse_vortpart(float *cen_p, float *alpha_p, 
+                                                float *imp);
+
+extern __device__ void compute_energy_vortpart(float *cen_p, float *cen_q, 
+                                        float *rVortex_p, float *rVortex_q, 
+                                        float *alpha_p, float *alpha_q,
+                                        float *ener);
+
+extern __device__ void compute_self_energy_vortpart(float *alpha_p, float *rVortex_p, 
+                                        float *ener);   
+
+extern __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q, 
+                                        float *rVortex_p, float *rVortex_q, 
+                                        float *alpha_p, float *alpha_q, 
+                                        float *enstr);
+
 #endif /* CUDA_VORTPART_CUH */ 

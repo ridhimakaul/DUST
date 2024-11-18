@@ -58,7 +58,7 @@ implicit none
 
 public :: dat_out_probes_header, dat_out_loads_header, dat_out_hinge_header, dat_out_aa_header, &
           dat_out_sectional, dat_out_sectional_ll, dat_out_sectional_vl, dat_out_aa, &
-          dat_out_chordwise 
+          dat_out_chordwise, dat_out_diagnostic_header 
 
 private
 
@@ -599,5 +599,13 @@ subroutine dat_out_chordwise (basename, compname, time, &
 
 
 end subroutine dat_out_chordwise 
+
+subroutine dat_out_diagnostic_header(fid)
+  integer , intent(in)          :: fid
+  
+  write(fid,*) '# Diagnostic for HOA kernel'
+  write(fid,*) '#  t, Impulse_x, Impulse_y, Impulse_z, |Impulse|, Energy, Enstopy' 
+end subroutine dat_out_diagnostic_header 
+
 
 end module mod_dat_out

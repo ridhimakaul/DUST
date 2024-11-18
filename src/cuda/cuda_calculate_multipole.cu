@@ -206,4 +206,4 @@ void cuda_calculate_multipole(int octree_cell_numb,bool idx_diff_active[],int id
         fprintf(stderr, "Kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
     }
 }
-*/ 
+*/
