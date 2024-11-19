@@ -112,6 +112,9 @@ use mod_post_probes_test, only: &
 use mod_post_flowfield_test, only: &
   post_flowfield
 
+use mod_post_diagnostics, only: &
+  post_diagnostics 
+
 implicit none
 
 !Input
@@ -200,7 +203,11 @@ do ia = 1, n_analyses
     case('flow_field')
       call post_flowfield( sbprms , basename , data_basename , an_name , ia , &
                           out_frmt , an_start , an_end , an_step, average)
+    case('diagnostics')
+      call post_diagnostics( sbprms , basename , data_basename , an_name , ia , &
+                          out_frmt , an_start , an_end , an_step, average)
     case default
+
 
       call error('dust_post','','Unknown type of analysis: '//trim(an_type))
   end select

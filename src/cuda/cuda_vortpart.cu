@@ -123,9 +123,13 @@ __device__ void compute_vel_vortpart(float *cen_p, float *cen_q,
 // impulse I = 1/2 sum_{p=1}^N_p x_p cross alpha_p  
 __device__ void compute_impulse_vortpart(float *cen, float *alpha, float *impulse)
 {
-    impulse[0] = 0.5f * cen[1] * alpha[2] - cen[2] * alpha[1];
-    impulse[1] = 0.5f * cen[2] * alpha[0] - cen[0] * alpha[2];
-    impulse[2] = 0.5f * cen[0] * alpha[1] - cen[1] * alpha[0];
+    float imp[3] = {0.0f, 0.0f, 0.0f}; 
+    cross(cen, alpha, imp);
+
+    impulse[0] = 0.5f * imp[0];
+    impulse[1] = 0.5f * imp[1];
+    impulse[2] = 0.5f * imp[2]; 
+    
 }
 
 // Regularized Kinetic Energy for HOA Kernel 
@@ -152,10 +156,11 @@ __device__ void compute_energy_vortpart(float *cen_p, float *cen_q,
     // dot(r_p - r_q, alpha_q)
     float dot_alpha_q = dist[0] * alpha_q[0] + dist[1] * alpha_q[1] + dist[2] * alpha_q[2];
     
-    *energy = (1.0f/distn * (2.0f * rho / sqrtf(powf(rho, 2.0f) + 1.0f) * dot_alpha + 
-                           powf(rho, 3.0f) / powf(powf(rho, 2.0f) + 1.0f, 1.5f) * 
-                           (dot_alpha_p/ distn * 
-                            dot_alpha_q/ distn - dot_alpha)))*const_one_16pi;
+    *energy = const_one_16pi*(1.0f/distn) * (
+                2.0f * rho / sqrtf(powf(rho, 2.0f) + 1.0f) * dot_alpha + 
+                powf(rho, 3.0f) / powf( (powf(rho, 2.0f) + 1.0f), 1.5f) * 
+                ((dot_alpha_p*dot_alpha_q)/powf(distn, 2.0f)  - dot_alpha));
+    
 }
 
 // Self Kinetic Energy for HOA Kernel 
@@ -163,7 +168,7 @@ __device__ void compute_energy_vortpart(float *cen_p, float *cen_q,
 __device__ void compute_self_energy_vortpart(float* alpha_p, float* rVortex_p, float* energy)
 {
     float alpha_dot_alpha = alpha_p[0] * alpha_p[0] + alpha_p[1] * alpha_p[1] + alpha_p[2] * alpha_p[2]; 
-    *energy = (alpha_dot_alpha / rVortex_p[0])*const_one_16pi;  
+    *energy = const_one_16pi * (alpha_dot_alpha / rVortex_p[0]) ;  
 } 
 
 // Regularized Enstropy 
@@ -175,7 +180,7 @@ __device__ void compute_self_energy_vortpart(float* alpha_p, float* rVortex_p, f
 __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q, 
                                         float *rVortex_p, float *rVortex_q, 
                                         float *alpha_p, float *alpha_q,
-                                        float *enstropy)
+                                        float* enstropy)
 {
     float dist[3] = {0.0f, 0.0f, 0.0f};
 
@@ -199,5 +204,5 @@ __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q,
     float second_ratio = (7.0f * powf(rVortex_q[0], 4) + 9.0f * powf(rVortex_q[0], 2) * distn_squared + 2.0f * powf(distn_squared, 2)) 
                         / powf(denominator, 4.5f);
     // update enstropy
-    *enstropy =  (first_ratio * dot_alpha - 1.5f * second_ratio *dot_alpha_p * dot_alpha_q)*const_one_4pi;
+    *enstropy =  const_one_4pi * (first_ratio * dot_alpha - 1.5f * second_ratio * dot_alpha_p * dot_alpha_q);
 }

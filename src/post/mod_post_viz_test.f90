@@ -214,22 +214,22 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
       if(out_vort) then
         call add_output_var(out_vars_vp(i_var), vpvort, &
                 'Singularity_Intensity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_turbvisc) then
         call add_output_var(out_vars_vp(i_var), vpturbvisc, &
                 'Turbulent_Viscosity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_vort_vec) then
         call add_output_var(out_vars_vp(i_var), vpvort_v, &
                 'Vorticity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_vrad) then
         call add_output_var(out_vars_vp(i_var), v_rad, &
                 'VortexRad',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif 
       
       !Output the results (with wake)

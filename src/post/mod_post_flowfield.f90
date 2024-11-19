@@ -746,7 +746,7 @@ subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wa
   
   !> Fill the arrays (particle)
   do ip = 1, n_prt
-    id_part(ip)   = ip 
+    id_part(ip)       = ip 
     cen((ip-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
     cen((ip-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
     cen((ip-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   

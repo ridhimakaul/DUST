@@ -4,26 +4,21 @@
 #include "cuda_math.cuh" 
 #include "cuda_vortpart.cuh"  
 
-__global__ void ker_diagnostic(int n_prt, int *id_part, 
-                                float *cen, float *dir, float *mag, float *rVortex, 
+__global__ void ker_diagnostic(int n_prt, int* id_part, 
+                                float* cen, float* dir, float* mag, float *rVortex, 
                                 float *impulse, float *energy, float *enstropy)
 {
 
     int ip = blockIdx.x * blockDim.x + threadIdx.x;
     
-    float imp[3] = {0.0f, 0.0f, 0.0f};
-    float ener = 0.0f;
-    float enst = 0.0f;  
-
+    
+    
     if (ip < n_prt) {
         
-        // set quantities to zero 
-        imp[0] = 0.0f;
-        imp[1] = 0.0f;
-        imp[2] = 0.0f;
-        ener = 0.0f;
-        enst = 0.0f;
-        // particle_idx
+        float imp[3] = {0.0f, 0.0f, 0.0f};
+        float ener = 0.0f;
+        float enst = 0.0f; 
+        
         int p_idx = id_part[ip] - 1;
         int p_idx_vec = p_idx * 3;
         // get particle position
@@ -37,11 +32,17 @@ __global__ void ker_diagnostic(int n_prt, int *id_part,
         // get particle Rvortex
         float rVortex_p[1] = {rVortex[p_idx]}; 
         
+        //printf("cen_p: %f %f %f\n", cen_p[0], cen_p[1], cen_p[2]); 
+        //printf("dir_p: %f %f %f\n", dir_p[0], dir_p[1], dir_p[2]); 
+        //printf("mag_p: %f\n", mag_p[0]);
+
         compute_impulse_vortpart(cen_p, alpha_p, imp); 
+        
         // update impulse 
-        impulse[p_idx_vec]     += imp[0];
-        impulse[p_idx_vec + 1] += imp[1];
-        impulse[p_idx_vec + 2] += imp[2]; 
+        atomicAdd(&impulse[p_idx_vec], imp[0]);
+        atomicAdd(&impulse[p_idx_vec + 1], imp[1]);
+        atomicAdd(&impulse[p_idx_vec + 2], imp[2]);
+
         for (int iq = 0; iq < n_prt; iq++) {
             int q_idx = id_part[iq] - 1; 
             int q_idx_vec = 3 * q_idx; 
@@ -61,20 +62,20 @@ __global__ void ker_diagnostic(int n_prt, int *id_part,
                                         rVortex_p, rVortex_q, 
                                         alpha_p, alpha_q,
                                         &ener);
-                compute_enstropy_vortpart(cen_p, cen_q, 
+                atomicAdd(&energy[p_idx], ener);
+                
+            }
+            // update enstropy
+            compute_enstropy_vortpart(cen_p, cen_q, 
                                         rVortex_p, rVortex_q, 
                                         alpha_p, alpha_q,
                                         &enst);
-                // update energy
-                energy[p_idx_vec]      += ener;
-                // update enstropy
-                enstropy[p_idx_vec]    += enst;
-            }
-            
+            atomicAdd(&enstropy[p_idx], enst);
         }
         // update with self energy 
         compute_self_energy_vortpart(alpha_p, rVortex_p, &ener); 
-        energy[p_idx_vec]      += ener;
+        atomicAdd(&energy[p_idx], ener);
+        
     }
 } 
 
@@ -86,7 +87,7 @@ void cuda_calculate_diagnostics(int n_prt, int* id_part,
     // define the number of threads and blocks
     int threadsPerBlock = 256;
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
-    
+
     // call the kernel
     ker_diagnostic<<<blocksPerGrid, threadsPerBlock, 0, stream>>>(n_prt, id_part, cen, dir, mag, rVortex,
                                                                 impulse, energy, enstropy);  

@@ -171,7 +171,7 @@ subroutine post_diagnostics(sbprms, basename, data_basename, an_name, ia, &
 
   write(*,'(A,I0,A,I0,A,I0)') nl//' it_start, it_end, an_step : ' , &
     an_start , ' , ' , an_end , ' , ' , an_step 
-  
+  itave = 0 
   do it = an_start, an_end, an_step ! Time history
     itave = itave + 1
 
@@ -182,24 +182,25 @@ subroutine post_diagnostics(sbprms, basename, data_basename, an_name, ia, &
     ! Open the result file ----------------------
     write(filename,'(A,I4.4,A)') trim(data_basename)//'_res_',it,'.h5'
     call open_hdf5_file(trim(filename),floc) 
-
     ! Load particle wake 
     call load_wake_post(floc, wake) 
     call read_hdf5(t, 'time', floc)
-    call close_hdf5_file(floc) 
+    call close_hdf5_file(floc)  
     time(itave) = t   
     !> Compute diagnostics 
     t0 = dust_time()
 
 # if defined(USE_CUDA)
     if (use_gpu) then 
-      !call calculate_diagnostics_gpu(wake, vars, total_vars(:, it))
+      call calculate_diagnostics_gpu(wake, vars, total_vars(:, it))
+
     else
       call calculate_diagnostics_cpu(wake, vars, total_vars(:, it))
     endif 
 # else 
     call calculate_diagnostics_cpu(wake, vars, total_vars(:, it))
 #endif
+    write(*,*) 'total_vars', total_vars(:, it) 
     t1 = dust_time()
     write(*,'(A,F6.2,A)') ' Time for diagnostics : ', t1 - t0, ' s'
 
@@ -225,7 +226,7 @@ subroutine post_diagnostics(sbprms, basename, data_basename, an_name, ia, &
     select case (trim(out_frmt)) 
     case('vtk') 
       write(filename,'(A,I4.4,A)') trim(basename)//'_'//&
-                                    trim(an_name)//'_diagnostic_',it,'.vtr'
+                                    trim(an_name)//'_diagnostics_',it,'.vtu'
       call vtk_out_viz(filename,      &  
                     vp_rr=part_pos, vp_vars=out_vars_diagnostic) 
     case default
@@ -234,7 +235,9 @@ subroutine post_diagnostics(sbprms, basename, data_basename, an_name, ia, &
     end select
 
     call clear_output_vars(out_vars_diagnostic)
-    deallocate(vars, part_pos)  
+    deallocate(vars, part_pos) 
+    
+  
   enddo
 
   !> write dat file for total vars 
@@ -252,6 +255,11 @@ subroutine post_diagnostics(sbprms, basename, data_basename, an_name, ia, &
     write(fid_out, '(A)', advance='no') nl
   enddo 
   close(fid_out)
+
+  !> Deallocate
+  deallocate(var_names, out_vars_diagnostic, total_vars, time) 
+  write(msg,'(A,I0,A)') nl//'++++++++++ Diagnostics done'//nl
+  call printout(trim(msg))
 
 end subroutine post_diagnostics
 
@@ -277,29 +285,36 @@ subroutine calculate_diagnostics_cpu(wake, vars, total_vars)
     dir_p = wake%wake_parts(ip)%dir  
     call wake%wake_parts(ip)%compute_impulse(imp)
     do iq = 1, size(wake%wake_parts)
+      
       if (ip .ne. iq) then
         call wake%wake_parts(iq)%compute_energy(pos, mag_p, dir_p, ener)
-        call wake%wake_parts(iq)%compute_enstropy(pos, mag_p, dir_p, enstr)
+        energy = energy + ener
       endif
-      energy = energy + ener
+      
+      call wake%wake_parts(iq)%compute_enstropy(pos, mag_p, dir_p, enstr)
       enstropy = enstropy + enstr 
     end do
     !> add self energy 
     call wake%wake_parts(ip)%compute_energy_self(ener) 
     energy = energy + ener 
     impulse(1:3) = imp 
-    !              1:3   4:6       7                   8
-    vars(:,ip) = (/pos, impulse, energy/(16.0_wp*pi), enstropy/(4.0*pi)/)  
+    !              1:3   4:6     7       8
+    vars(:,ip) = (/pos, impulse, energy, enstropy/)  
   end do
 !$omp end parallel do 
   
   !> calculate total vars as sum along the particles  
   total_vars = 0.0_wp
-!$omp parallel do private(ip) 
+  write(*,*) 'cen', vars(1:3,1), vars(4:6,1), vars(7,1), vars(8,1) 
+!!$omp parallel do private(ip) 
   do ip = 1, size(wake%wake_parts)
-    total_vars = total_vars + vars(4:8,ip)
-  end do
-!$omp end parallel do 
+    total_vars(1) = total_vars(1) + vars(4,ip)
+    total_vars(2) = total_vars(2) + vars(5,ip)
+    total_vars(3) = total_vars(3) + vars(6,ip)
+    total_vars(4) = total_vars(4) + vars(7,ip)
+    total_vars(5) = total_vars(5) + vars(8,ip)
+  end do 
+!!$omp end parallel do 
 
 end subroutine calculate_diagnostics_cpu  
 
@@ -325,9 +340,11 @@ subroutine calculate_diagnostics_gpu(wake, vars, total_vars)
   !> cuda stream
   integer(c_intptr_t)  :: stream 
   integer(c_int)  :: ierr 
+
   character(len=*), parameter :: this_sub_name = 'calculate_diagnostics_gpu'
 
   n_prt = size(wake%wake_parts) 
+  allocate(vars(8, n_prt));        vars = 0.0_wp 
   ! Allocate the arrays 
   allocate(id_part(n_prt));    id_part  = 0
   allocate(cen(3*n_prt));      cen      = 0.0_wp
@@ -340,6 +357,7 @@ subroutine calculate_diagnostics_gpu(wake, vars, total_vars)
   
   !> Fill the arrays 
   do ip = 1, n_prt
+    id_part(ip) = ip
     cen(3*(ip-1)+1:3*ip) = wake%wake_parts(ip)%cen
     dir(3*(ip-1)+1:3*ip) = wake%wake_parts(ip)%dir
     rVortex(ip) = wake%wake_parts(ip)%r_Vortex
@@ -428,17 +446,20 @@ subroutine calculate_diagnostics_gpu(wake, vars, total_vars)
 #endif 
 
   !> write vars 
-!$omp parallel do private(ip)
+  total_vars = 0.0_wp
+!!$omp parallel do private(ip)
   do ip = 1, n_prt
     vars(:,ip) = (/cen(3*(ip-1)+1:3*ip),    &
                   impulse(3*(ip-1)+1:3*ip), &
                   energy(ip), enstropy(ip)/) 
-    total_vars = total_vars + (/impulse(3*(ip-1)+1:3*ip), &  
-                                energy(ip),               & 
-                                enstropy(ip)/) 
+    total_vars(1) = total_vars(1) + impulse(3*(ip-1)+1)
+    total_vars(2) = total_vars(2) + impulse(3*(ip-1)+2)
+    total_vars(3) = total_vars(3) + impulse(3*(ip-1)+3)
+    total_vars(4) = total_vars(4) + energy(ip)
+    total_vars(5) = total_vars(5) + enstropy(ip)
   end do 
-!$omp end parallel do
-
+!!$omp end parallel do
+  write(*,*) 'cen', vars(1:3,1), vars(4:6,1), vars(7,1), vars(8,1) 
   !> Free the arrays 
   deallocate(id_part, cen, dir, mag, rVortex, impulse, energy, enstropy) 
 

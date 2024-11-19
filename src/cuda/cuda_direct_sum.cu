@@ -88,7 +88,6 @@ __global__ void cuda_update_particle(int n_prt, int *id_part,
 
 void cuda_direct_sum(int n_prt, int max_prt, int* id_part,
                     float* cen, float* dir, float* mag, float* rVortex, float* vol,
-                    //bool* use_vs, bool* use_divfilt, bool* use_vd, float* two_nu_inf,
                     float* vels, float* rotu, float* stretch, float* diff,
                     cudaStream_t stream)
 {
@@ -97,7 +96,7 @@ void cuda_direct_sum(int n_prt, int max_prt, int* id_part,
     int blocksPerGrid = (n_prt + threadsPerBlock - 1) / threadsPerBlock;
     
     // call the kernel
-    cuda_update_particle<<<blocksPerGrid, threadsPerBlock>>>(n_prt, id_part, cen, dir, mag, rVortex, vol,
+    cuda_update_particle<<<blocksPerGrid, threadsPerBlock, 0, stream>>>(n_prt, id_part, cen, dir, mag, rVortex, vol,
                                                             vels, stretch, rotu, diff);
 
 }

@@ -397,12 +397,15 @@ subroutine compute_energy(this, pos, mag_p, dir_p, energy)
   alpha_q = this%dir*this%mag 
 
   dot_alpha =   dot_product(alpha_p, alpha_q)
-  dot_alpha_p = dot_product(dist, alpha_p)/distn
-  dot_alpha_q = dot_product(dist, alpha_q)/distn 
+  dot_alpha_p = dot_product(dist, alpha_p)
+  dot_alpha_q = dot_product(dist, alpha_q) 
   
-  energy = 1.0_wp/distn*(2*rho/sqrt(rho**2.0_wp+1.0_wp)*dot_alpha  + &
-            rho**3.0_wp/(rho**2.0_wp+1.0_wp)**(1.5_wp)*(dot_alpha_p*dot_alpha_q - dot_alpha)) 
-
+  energy = (1.0_wp/(16.0_wp*pi))*(1.0_wp/distn)*(                   &
+            2*rho/(rho**2.0_wp + 1.0_wp)**(0.5_wp) * dot_alpha  + &
+            rho**3.0_wp/(rho**2.0_wp + 1.0_wp)**(1.5_wp)*         &
+            ((dot_alpha_p*dot_alpha_q)/distn**2.0_wp - dot_alpha) &
+            )
+  
 end subroutine compute_energy 
 
 subroutine compute_energy_self(this, energy) 
@@ -414,7 +417,7 @@ subroutine compute_energy_self(this, energy)
   alpha = this%dir*this%mag 
   dot_alpha = dot_product(alpha, alpha) 
 
-  energy = dot_alpha/this%r_Vortex 
+  energy = (1.0_wp/(16.0_wp*pi))*dot_alpha/this%r_Vortex  
 
 end subroutine compute_energy_self 
 
@@ -427,7 +430,7 @@ subroutine compute_enstropy(this, pos, mag_p, dir_p, enstropy)
 
   real(wp) :: dist(3), distn, rho, alpha_p(3), alpha_q(3) 
   real(wp) :: dot_alpha, dot_alpha_p, dot_alpha_q 
-  real(wp) :: denominator, numerator_1, numerator_2 
+  real(wp) :: denominator_1, numerator_1, denominator_2, numerator_2 
 
   dist = pos-this%cen 
   distn = norm2(dist) 
@@ -438,12 +441,14 @@ subroutine compute_enstropy(this, pos, mag_p, dir_p, enstropy)
   dot_alpha_p = dot_product(dist, alpha_p) 
   dot_alpha_q = dot_product(dist, alpha_q) 
 
-  denominator = distn**2.0_wp + this%r_Vortex**2.0_wp 
-  numerator_1 = 10.0_wp*this%r_Vortex**4.0_wp + 3.5_wp*this%r_Vortex**2.0_wp*distn**2.0_wp + distn**4.0_wp
-  numerator_2 = 7.0_wp*this%r_Vortex**4.0_wp + 9.0_wp*this%r_Vortex**2.0_wp*distn**2.0_wp + 2.0_wp*distn**4.0_wp
+  denominator_1 = (distn**2.0_wp + this%r_Vortex**2.0_wp)**3.5_wp 
+  denominator_2 = (distn**2.0_wp + this%r_Vortex**2.0_wp)**4.5_wp 
 
-  enstropy = (numerator_1/(denominator)**3.5_wp)*dot_alpha -  &
-              1.5_wp*(numerator_2/(denominator)**4.5_wp)*dot_alpha_p*dot_alpha_q 
+  numerator_1 = 10.0_wp*this%r_Vortex**4.0_wp + 3.5_wp*(this%r_Vortex*distn)**2.0_wp + distn**4.0_wp
+  numerator_2 = 7.0_wp*this%r_Vortex**4.0_wp + 9.0_wp*(this%r_Vortex*distn)**2.0_wp + 2.0_wp*distn**4.0_wp
+
+  enstropy =  (1.0_wp/(4.0_wp*pi)) * ((numerator_1/denominator_1)*dot_alpha          -  &
+                            1.5_wp*(numerator_2/denominator_2)*dot_alpha_p*dot_alpha_q)  
 
 end subroutine compute_enstropy
 
