@@ -73,8 +73,7 @@ __global__ void ker_diagnostic(int n_prt, int *id_part,
             
         }
         // update with self energy 
-        compute_self_energy_vortpart(dir_p, mag_p, rVortex_p, 
-                                        &ener); 
+        compute_self_energy_vortpart(alpha_p, rVortex_p, &ener); 
         energy[p_idx_vec]      += ener;
     }
 } 

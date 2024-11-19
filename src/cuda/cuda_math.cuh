@@ -3,6 +3,7 @@
 
 // Constant declaration
 extern __device__ __constant__ float const_one_4pi;
+extern __device__ __constant__ float const_one_16pi;
 extern __device__ __constant__ float const_15_4pi;
 extern __device__ __constant__ float const_105_8pi;
 extern __device__ __constant__ int prev_tri[3];

@@ -430,13 +430,12 @@ subroutine calculate_diagnostics_gpu(wake, vars, total_vars)
   !> write vars 
 !$omp parallel do private(ip)
   do ip = 1, n_prt
-    vars(:,ip) = (/cen(3*(ip-1)+1:3*ip),     &
-                  impulse(3*(ip-1)+1:3*ip),  &
-                  energy(ip)/(16.0_wp*pi),   &
-                  enstropy(ip)/(4.0_wp*pi)/) 
-    total_vars = total_vars + (/impulse(3*(ip-1)+1:3*ip), & 
-                                energy(ip)/(16.0_wp*pi),  &
-                                enstropy(ip)/(4.0_wp*pi)/) 
+    vars(:,ip) = (/cen(3*(ip-1)+1:3*ip),    &
+                  impulse(3*(ip-1)+1:3*ip), &
+                  energy(ip), enstropy(ip)/) 
+    total_vars = total_vars + (/impulse(3*(ip-1)+1:3*ip), &  
+                                energy(ip),               & 
+                                enstropy(ip)/) 
   end do 
 !$omp end parallel do
 

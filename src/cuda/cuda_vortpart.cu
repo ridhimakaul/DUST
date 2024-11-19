@@ -130,7 +130,7 @@ __device__ void compute_impulse_vortpart(float *cen, float *alpha, float *impuls
 
 // Regularized Kinetic Energy for HOA Kernel 
 // E = 1/16pi sum_{p=1}^N_p sum_{q=1}^N_q  1/|r_p - r_q| (2*rho/sqrt(rho^2 + 1) alpha_p dot alpha_q + 
-//     rho^3/sqrt((rho^2 + 1)^3) ((dot(r_p - r_q, alpha_p) dot(r_p - r_q, alpha_q))/|r_p - r_q| -  alpha_p dot alpha_q)
+//     rho^3/sqrt((rho^2 + 1)^3) ((dot(r_p - r_q, alpha_p) dot(r_p - r_q, alpha_q))/|r_p - r_q|^2 -  dot(alpha_p, alpha_q))
 __device__ void compute_energy_vortpart(float *cen_p, float *cen_q, 
                                         float *rVortex_p, float *rVortex_q, 
                                         float *alpha_p, float *alpha_q,
@@ -145,15 +145,17 @@ __device__ void compute_energy_vortpart(float *cen_p, float *cen_q,
     // Norm of the distance vector
     float distn = sqrtf(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]); 
     float rho = distn / rVortex_q[0]; 
-
+    // alpha_p dot alpha_q
     float dot_alpha = alpha_p[0] * alpha_q[0] + alpha_p[1] * alpha_q[1] + alpha_p[2] * alpha_q[2];
+    // dot(r_p - r_q, alpha_p)
     float dot_alpha_p = dist[0] * alpha_p[0] + dist[1] * alpha_p[1] + dist[2] * alpha_p[2];
+    // dot(r_p - r_q, alpha_q)
     float dot_alpha_q = dist[0] * alpha_q[0] + dist[1] * alpha_q[1] + dist[2] * alpha_q[2];
     
-    *energy = 1.0f/distn * (2.0f * rho / sqrtf(powf(rho, 2.0f) + 1.0f) * dot_alpha + 
-                           powf(rho, 3.0f) / powf(powf(rho, 2.0f) + 1.0f, 1.5f) *       //  rho^3/sqrt((rho^2 + 1)^3) 
+    *energy = (1.0f/distn * (2.0f * rho / sqrtf(powf(rho, 2.0f) + 1.0f) * dot_alpha + 
+                           powf(rho, 3.0f) / powf(powf(rho, 2.0f) + 1.0f, 1.5f) * 
                            (dot_alpha_p/ distn * 
-                            dot_alpha_q/ distn - dot_alpha));
+                            dot_alpha_q/ distn - dot_alpha)))*const_one_16pi;
 }
 
 // Self Kinetic Energy for HOA Kernel 
@@ -161,7 +163,7 @@ __device__ void compute_energy_vortpart(float *cen_p, float *cen_q,
 __device__ void compute_self_energy_vortpart(float* alpha_p, float* rVortex_p, float* energy)
 {
     float alpha_dot_alpha = alpha_p[0] * alpha_p[0] + alpha_p[1] * alpha_p[1] + alpha_p[2] * alpha_p[2]; 
-    *energy = alpha_dot_alpha / rVortex_p[0];  
+    *energy = (alpha_dot_alpha / rVortex_p[0])*const_one_16pi;  
 } 
 
 // Regularized Enstropy 
@@ -176,8 +178,6 @@ __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q,
                                         float *enstropy)
 {
     float dist[3] = {0.0f, 0.0f, 0.0f};
-    float alpha_p[3] = {0.0f, 0.0f, 0.0f};
-    float alpha_q[3] = {0.0f, 0.0f, 0.0f};
 
     dist[0] = cen_p[0] - cen_q[0];
     dist[1] = cen_p[1] - cen_q[1];
@@ -185,10 +185,11 @@ __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q,
 
     // distance vector squared
     float distn_squared = dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]; 
-    // rho = distn / rVortex_p[0]
-
+    // alpha_p dot alpha_q
     float dot_alpha = alpha_p[0] * alpha_q[0] + alpha_p[1] * alpha_q[1] + alpha_p[2] * alpha_q[2]; 
+    // dot(r_p - r_q, alpha_p)
     float dot_alpha_p = dist[0] * alpha_p[0] + dist[1] * alpha_p[1] + dist[2] * alpha_p[2];
+    // dot(r_p - r_q, alpha_q)
     float dot_alpha_q = dist[0] * alpha_q[0] + dist[1] * alpha_q[1] + dist[2] * alpha_q[2];
 
     float denominator = powf(rVortex_q[0], 2) + distn_squared; 
@@ -197,8 +198,6 @@ __device__ void compute_enstropy_vortpart(float *cen_p, float *cen_q,
                         / powf(denominator, 3.5f); 
     float second_ratio = (7.0f * powf(rVortex_q[0], 4) + 9.0f * powf(rVortex_q[0], 2) * distn_squared + 2.0f * powf(distn_squared, 2)) 
                         / powf(denominator, 4.5f);
-    // update enstropy: remember to divide by 4pi
-    *enstropy = (first_ratio * dot_alpha - 1.5f * second_ratio *dot_alpha_p * dot_alpha_q);
+    // update enstropy
+    *enstropy =  (first_ratio * dot_alpha - 1.5f * second_ratio *dot_alpha_p * dot_alpha_q)*const_one_4pi;
 }
-
-

@@ -4,6 +4,7 @@
 #include "cuda_math.cuh"
 
 __device__ __constant__ float const_one_4pi = 1.0f   / (4.0f * M_PI);
+__device__ __constant__ float const_one_16pi = 1.0f  / (16.0f * M_PI);
 __device__ __constant__ float const_15_4pi  = 15.0f  / (4.0f * M_PI);
 __device__ __constant__ float const_105_8pi = 105.0f / (8.0f * M_PI);
 __device__ __constant__ int prev_tri[3] = {2, 0, 1}; // remove... 
