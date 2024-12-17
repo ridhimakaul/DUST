@@ -65,7 +65,7 @@ use mod_math, only: &
 
 implicit none
 
-public :: read_mesh_ll, read_xac_offset
+public :: read_mesh_ll
 
 private
 
@@ -101,7 +101,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   integer                                                 :: nelem_chord, nelem_chord_tot 
   integer                                                 :: npoint_chord_tot, npoint_span_tot
   integer                                                 :: nRegions, nSections, nAirfoils 
-  integer                                                 :: rr_size , ee_size , ispace
+  integer                                                 :: rr_size, ee_size , ispace
   integer                                                 :: iRegion, iSection, iAirfoil, iChord, iElement, iPoint
   real(wp)                                                :: ref_chord_fraction
   real(wp), allocatable                                   :: ref_point(:)
@@ -114,8 +114,9 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   character(len=max_char_len), allocatable                :: type_span_list(:)
   integer                                                 :: n_type_span
   character                                               :: ElType
-  logical                                                 :: symmetry, mesh_flat
+  logical                                                 :: symmetry
   !> Sections 1. 2.
+  real(wp), allocatable                                   :: ac_line(:,:) 
   real(wp), allocatable                                   :: rrSection1(:,:) , rrSection2(:,:)
   real(wp)                                                :: dx_ref , dy_ref , dz_ref
   integer                                                 :: ista , iend , ich
@@ -134,15 +135,13 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
                 'element type (temporary) p panel v vortex ring')
   call pmesh_prs%CreateLogicalOption('mesh_symmetry', &
                 'symmetry yes/no','F' )
-  call pmesh_prs%CreateLogicalOption('mesh_flat', &
-                'flat mesh yes/no','F' )
   call pmesh_prs%CreateRealArrayOption('starting_point',&
                 'Starting point (inboard TE), (x, y, z)', &
                 '(/0.0, 0.0, 0.0/)',&
                 multiple=.false.);
   call pmesh_prs%CreateRealOption('reference_chord_fraction',&
                 'Reference chord fraction', &
-                '0.0',&
+                '0.25',&
                 multiple=.false.);
   call pmesh_prs%CreateLogicalOption('twist_linear_interpolation',&
                 'Linear interpolation of the twist angle, for the whole component',&
@@ -193,13 +192,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   nelem_chord_tot = 1          
   ElType  = getstr(pmesh_prs,'el_type')
   symmetry= getlogical(pmesh_prs,'mesh_symmetry')
-  mesh_flat= getlogical(pmesh_prs,'mesh_flat')
   y_fountain = getreal(pmesh_prs,'y_fountain') 
-
-  if ( mesh_flat .and. trim(ElType) .ne. 'l' ) then
-    call error(this_sub_name, this_mod_name, 'Inconsistent input: &
-          &flat mesh option is available only for lifting line elements.')
-  end if
 
   nSections = countoption(pmesh_prs,'chord')
   nRegions  = countoption(pmesh_prs,'span')
@@ -319,76 +312,76 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   allocate(normalised_coord_e(2,nelem_span_tot)) ; normalised_coord_e = 0.0_wp
   allocate(theta_e           (  nelem_span_tot)) ; theta_e            = 0.0_wp
 
-! ! Initialize the span division to the maximum dimension
+  ! Initialize the span division to the maximum dimension
   allocate(rrSection1(3,npoint_chord_tot)) ; rrSection1 = 0.0_wp
   allocate(rrSection2(3,npoint_chord_tot)) ; rrSection2 = 0.0_wp
 
   ! Initialise dr_ref for the definition of the actual reference_point
-  !  of each bay (by updating)
+  !  of each bay (by updating) 
   dx_ref = 0.0_wp
   dy_ref = 0.0_wp
   dz_ref = 0.0_wp
 
-
-  twist_list = twist_list * pi / 180
-  ista = 1 ; iend = npoint_chord_tot
+  !> Convert angles from degrees to radians 
+  twist_list = twist_list*pi / 180
+  sweep_list = sweep_list*pi / 180
+  dihed_list = dihed_list*pi / 180 
+  ista = 1;  iend = npoint_chord_tot
   ich = 1
 
-  do iRegion = 1,nRegions
+  !> build the AC line first, then the sections following the ref_chord_fraction 
+  allocate(ac_line(3,nSections)); ac_line = 0.0_wp 
+
+  do iSection = 1, nSections
+    if (iSection .eq. 1) then 
+      ac_line(:, iSection) = ref_point ! starting point 
+    else 
+      ac_line(1, iSection) = ac_line(1, iSection - 1) + span_list(iSection - 1) * tan(sweep_list(iSection - 1)) 
+      ac_line(2, iSection) = ac_line(2, iSection - 1) + span_list(iSection - 1)                                            
+      ac_line(3, iSection) = ac_line(3, iSection - 1) + span_list(iSection - 1) * tan(dihed_list(iSection - 1))
+    endif 
+  enddo  
+
+  do iRegion = 1, nRegions
 
     if ( iRegion .gt. 1 ) then  ! first section = last section of the previous region
       rrSection1 = rrSection2
-    else                        ! build points
-      rrSection1(:,1) = ref_point
+    else                        ! build points 
+      !> Rotate the section around the reference line with the twist angle
+      !> leading edge 
+      rrSection1(1,1) = ac_line(1,iRegion) - ref_chord_fraction * chord_list(iRegion) * cos(twist_list(iRegion))
+      rrSection1(2,1) = ac_line(2,iRegion)
+      rrSection1(3,1) = ac_line(3,iRegion) + ref_chord_fraction * chord_list(iRegion) * sin(twist_list(iRegion))      
 
-      ! Rotate the section around the reference line with the twist angle
-      !
-      ! For flat meshes the section is not rotated, but the
-      ! normal/tangent vector are
-
-      if ( mesh_flat ) then
-        rrSection1(1,2) = rrSection1(1,1) + chord_list(iRegion)
-        rrSection1(2,2) = rrSection1(2,1)
-        rrSection1(3,2) = rrSection1(3,1)
-      else
-        rrSection1(1,2) = rrSection1(1,1) + chord_list(iRegion) * cos(twist_list(iRegion))
-        rrSection1(2,2) = rrSection1(2,1)
-        rrSection1(3,2) = rrSection1(3,1) - chord_list(iRegion) * sin(twist_list(iRegion))
-      endif
+      !> trailing edge 
+      rrSection1(1,2) = ac_line(1, iRegion) + (1 - ref_chord_fraction) * chord_list(iRegion) * cos(twist_list(iRegion))
+      rrSection1(2,2) = ac_line(2, iRegion)
+      rrSection1(3,2) = ac_line(3, iRegion) - (1 - ref_chord_fraction) * chord_list(iRegion) * sin(twist_list(iRegion))
 
       chord_p(ich) = chord_list(1)
       theta_p(ich) = twist_list(1)
 
       ! Update rr
       rr(:,ista:iend) = rrSection1
-
-    end if
+    end if 
 
     ! Define the spacing type based on the input string
     if ( trim(type_span_list(iRegion)) .eq. 'uniform' ) then
       ispace = 0
-
     else if ( trim(type_span_list(iRegion)) .eq. 'cosine' ) then
       ispace = 1
-
     else if ( trim(type_span_list(iRegion)) .eq. 'cosineOB' ) then
       ispace = 2
-
     else if ( trim(type_span_list(iRegion)) .eq. 'cosineIB' ) then
       ispace = 3
-
     else if ( trim(type_span_list(iRegion)) .eq. 'equalarea' ) then
       ispace = 4
-
     else if ( trim(type_span_list(iRegion)) .eq. 'geoseries' ) then
       ispace = 5 
-
     else if ( trim(type_span_list(iRegion)) .eq. 'geoseries_ob' ) then
       ispace = 6 
-
     else if ( trim(type_span_list(iRegion)) .eq. 'geoseries_ib' ) then
       ispace = 7
-
     else
       write(*,*) ' mesh_file   : ' , trim(mesh_file)
       write(*,*) ' type_span_list(',iRegion,') : ' , &
@@ -398,29 +391,20 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
             & cosineOB, equalarea, geoseries, geoseries_ob, geoseries_ib.')
     end if
 
-    !> save before update
-    dx_ref =  span_list(iRegion) * tan( sweep_list(iRegion)* pi / 180.0_wp ) ! + dx_ref
-    dy_ref =  span_list(iRegion)                                             ! + dy_ref
-    dz_ref =  span_list(iRegion) * tan( dihed_list(iRegion)* pi / 180.0_wp ) ! + dz_ref
+    dx_ref =  span_list(iRegion) * tan(sweep_list(iRegion)) 
+    dy_ref =  span_list(iRegion)                            
+    dz_ref =  span_list(iRegion) * tan(dihed_list(iRegion)) 
 
-    ! Rotate the section around the reference line with the twist angle
-    !
-    ! For flat meshes the section is not rotated, but the
-    ! normal/tangent vector are
+    ! last section of the region 
+    !> leading edge 
+    rrSection2(1,1) = ac_line(1,iRegion + 1) - ref_chord_fraction * chord_list(iRegion + 1) * cos(twist_list(iRegion + 1))
+    rrSection2(2,1) = ac_line(2,iRegion + 1)
+    rrSection2(3,1) = ac_line(3,iRegion + 1) + ref_chord_fraction * chord_list(iRegion + 1) * sin(twist_list(iRegion + 1))
 
-    rrSection2(1,1) = rrSection1(1,1) + dx_ref
-    rrSection2(2,1) = rrSection1(2,1) + dy_ref
-    rrSection2(3,1) = rrSection1(3,1) + dz_ref
-
-    if ( mesh_flat ) then
-      rrSection2(1,2) = rrSection2(1,1) + chord_list(iRegion+1)
-      rrSection2(2,2) = rrSection2(2,1)
-      rrSection2(3,2) = rrSection2(3,1)
-    else
-      rrSection2(1,2) = rrSection2(1,1) + chord_list(iRegion+1) * cos(twist_list(iRegion+1))
-      rrSection2(2,2) = rrSection2(2,1)
-      rrSection2(3,2) = rrSection2(3,1) - chord_list(iRegion+1) * sin(twist_list(iRegion+1))
-    endif
+    !> trailing edge  
+    rrSection2(1,2) = ac_line(1, iRegion + 1) + (1 - ref_chord_fraction) * chord_list(iRegion + 1) * cos(twist_list(iRegion + 1))
+    rrSection2(2,2) = ac_line(2, iRegion + 1)
+    rrSection2(3,2) = ac_line(3, iRegion + 1) - (1 - ref_chord_fraction) * chord_list(iRegion + 1) * sin(twist_list(iRegion + 1)) 
 
     ! Interpolation of the nodes of the region i (between sections i and i+1)
     do iSpan = 1 , nelem_span_list(iRegion)
@@ -433,44 +417,35 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
                             r_in_list(iRegion), r_ob_list(iRegion), y_ref_list(iRegion))
       w1 = 1.0_wp - w2
 
+      !> Interpolate the chord and twist angle
       chord_p(ich) = w1*chord_list(iRegion) + w2*chord_list(iRegion+1)
       theta_p(ich) = w1*twist_list(iRegion) + w2*twist_list(iRegion+1)
 
-
       ! if linear twist -> interpolate twist
       !        othrwise -> interpolate coordinates
-      if ( twist_linear_interp .and. .not. mesh_flat ) then
+      if (twist_linear_interp) then
 
-        rr(1,ista) = rrSection1(1,1) + w2*dx_ref
-        rr(2,ista) = rrSection1(2,1) + w2*dy_ref
-        rr(3,ista) = rrSection1(3,1) + w2*dz_ref
+        rr(1,ista) = ac_line(1,iRegion) + w2*dx_ref - ref_chord_fraction * chord_p(ich) * cos(theta_p(ich))
+        rr(2,ista) = ac_line(2,iRegion) + w2*dy_ref 
+        rr(3,ista) = ac_line(3,iRegion) + w2*dz_ref + ref_chord_fraction * chord_p(ich) * sin(theta_p(ich)) 
 
         rr(1,iend) = rr(1,ista) + cos(theta_p(ich)) * chord_p(ich)
         rr(2,iend) = rr(2,ista)
         rr(3,iend) = rr(3,ista) - sin(theta_p(ich)) * chord_p(ich)
 
-      else
+      else 
 
         rr(:,ista:iend) = w1*rrSection1 + w2*rrSection2
-
-      end if
+      
+      endif 
 
       w2 = spacing_weights ( ispace, iSpan-1, nelem_span_list(iRegion), & 
                             r_in_list(iRegion), r_ob_list(iRegion), y_ref_list(iRegion) )
       w1 = 1.0_wp - w2
 
-      ! For flat meshes the section is not rotated, but the
-      ! normal/tangent vector are
-
-      if ( mesh_flat ) then
-        theta_e(ich-1) = 0.5_wp*(w1*twist_list(iRegion) + w2*twist_list(iRegion+1)) &
-                        + 0.5_wp*theta_p(ich)
-      endif
-
     end do
 
   end do
-
 
 ! Save the fields related to the definition of actual airfoils
 ! airfoil_list(i) may be equal to 'interp' --> no def. of airfoil on the i-th section
@@ -519,7 +494,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
       i_airfoil_e(2, iSpan) = iAirfoil+1
 
       normalised_coord_e(2,iSpan) = ( rr(2,(iSpan+1)*2) - rr(2,ista*2) ) / &
-                                    ( rr(2,iend *2+1) - rr(2,ista*2) )
+                                    ( rr(2,iend*2+1) - rr(2,ista*2) )
 
       if ( iSpan .ne. ista ) then ! else = 0.0_wp
         normalised_coord_e(1,iSpan) = normalised_coord_e(2,iSpan-1)
@@ -528,16 +503,13 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
 
     ista = iend + 1
 
-  end do
-
-! === new-2019-02-06 ===
-
-
+  end do 
 
   ! optional output ----
   npoints_chord_tot = npoint_chord_tot
   ! optional output ----
-
+  ! clean up
+  deallocate(ac_line)
 
 end subroutine read_mesh_ll
 
@@ -608,66 +580,6 @@ function spacing_weights ( itype, i, n, r_ib, r_ob, y_refinement ) result(w)
   end select
 
 end function spacing_weights
-
-!----------------------------------------------------------------------
-!> Set offset between xac and the structural coupling node (useless)
-subroutine read_xac_offset( filen, rr, xac )
-  character(len=*)     , intent(in)  :: filen
-  real(wp)             , intent(in)  :: rr(:,:)
-  real(wp), allocatable, intent(out) :: xac(:)
-
-  real(wp), allocatable :: y_coord(:), yin(:), xacin(:)
-
-  integer :: np, i, io, ny, j
-  integer :: fid = 21
-
-  !> Set y_coord array
-  np = size(rr,2) / 2
-  allocate(y_coord(np))
-  do i = 1, np
-    y_coord(i) = rr(2,2*i-1)
-  end do
-  !> Non-dimensionalization of y_coord
-  y_coord = ( y_coord - y_coord(1) ) / ( y_coord(np) - y_coord(1) )
-
-  !> Read offset_xac_file
-  open(unit=fid, file=trim(filen))
-  ny = 0
-  do
-    read(fid,*,iostat=io)
-    if ( io .lt. 0 ) then; exit
-    else                 ; ny = ny + 1
-    end if
-  end do
-  close(fid)
-
-  allocate(yin(ny), xacin(ny))
-  open(unit=fid, file=trim(filen))
-  do i = 1, ny
-    read(fid,*) yin(i), xacin(i)
-  end do
-  close(fid)
-
-  !> Non-dimensionalization of yin array
-  yin = ( yin - yin(1) ) / ( yin(ny) - yin(1) )
-
-  !> Interpolation of xacin in xac
-  allocate(xac(np))
-  xac(1)  = xacin(1)
-  xac(np) = xacin(ny)
-  do i = 2, np-1
-    do j = 1, ny-1
-      if ( ( y_coord(i)-yin(j)   .gt. 0.0_wp ) .and. &
-            ( y_coord(i)-yin(j+1) .le. 0.0_wp ) ) then
-        xac(i) = (xacin(j+1) - xacin(j)) / &
-                  (yin(j+1) - yin(j)) * &
-                  (y_coord(i) - yin(j)) + xacin(j)
-      end if
-    end do
-  end do
-
-
-end subroutine read_xac_offset
 
 !----------------------------------------------------------------------
 

@@ -168,6 +168,7 @@ type t_sim_param
 
   !Method parameters:  
   !> Multiplier for far field threshold computation on doublet
+  character(len=max_char_len) :: DoubletRegularisation
   real(wp) :: FarFieldRatioDoublet
   !> Multiplier for far field threshold computation on sources
   real(wp) :: FarFieldRatioSource
@@ -453,6 +454,7 @@ subroutine create_param_main(prms)
                                 norm2(Vinf-vte)','F') 
 
   !> Regularisation 
+  call prms%CreateStringOption('doublet_regularisation', 'Doublet regularisation method')  
   call prms%CreateStringOption('particles_file', 'file with particles initial condition', 'particles.dat') 
   call prms%CreateRealOption('far_field_ratio_doublet', &
         "Multiplier for far field threshold computation on doublet", '10.0')
@@ -751,6 +753,7 @@ subroutine create_param_test_particle(prms)
   call prms%CreateRealOption('mag_threshold', "Minimum particle magnitude allowed", '1.0e-9')
 
   !> Regularisation 
+  
   call prms%CreateRealOption('rankine_rad', &
         "Radius of Rankine correction for vortex induction near core", '0.1')
   call prms%CreateRealOption('octree_vortex_rad', &
@@ -778,7 +781,7 @@ subroutine create_param_test_particle(prms)
   call prms%CreateRealOption('leaves_time_ratio','Ratio that triggers the &
                                             &increase of the number of levels')
 
-    !> Models options
+  !> Models options
   call prms%CreateLogicalOption('vortstretch','Employ vortex stretching','T')
   call prms%CreateLogicalOption('vortstretch_from_elems','Employ vortex stretching&
                                 & from geometry elements','F')
@@ -904,6 +907,8 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
   sim_param%ReferenceFile         = getstr(prms, 'reference_file')
 
   !> Method parameters
+  sim_param%DoubletRegularisation = getstr(prms,     'doublet_regularisation')
+  write(*,*) 'DoubletRegularisation : ', sim_param%DoubletRegularisation 
   sim_param%FarFieldRatioDoublet  = getreal(prms,    'far_field_ratio_doublet')
   sim_param%FarFieldRatioSource   = getreal(prms,    'far_field_ratio_source')
   sim_param%DoubletThreshold      = getreal(prms,    'doublet_threshold')
@@ -1299,6 +1304,7 @@ subroutine init_sim_param_particle(sim_param, prms, nout, output_start)
   endif
 
   !> Method parameters
+  
   sim_param%RankineRad            = getreal(prms,    'rankine_rad')
   sim_param%octree_vortex_rad     = getreal(prms,    'octree_vortex_rad')
   sim_param%VortexRad             = getreal(prms,    'vortex_rad')

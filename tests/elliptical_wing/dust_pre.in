@@ -1,0 +1,6 @@
+comp_name = elliptical_wing
+geo_file = elliptical_wing_40.in
+!geo_file = wing_rectangular.in 
+ref_tag = Elliptical
+
+file_name = geo_input.h5 

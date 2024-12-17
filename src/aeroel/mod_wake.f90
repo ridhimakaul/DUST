@@ -470,12 +470,12 @@ subroutine initialize_wake(wake, geo, te,  npan, nrings, nparts)
   !> to get the value  
   !> where dx is the distance between the chordwise lenght of
   !> the first panel of the trailing edge and the next one 
+  
   allocate(te%id_lifting_line(size(te%scaling))); te%id_lifting_line = 0 
-
   if (sim_param%autoscale_te) then !> automatic scaling
     i1 = 0 !> global index on the trailing edge 
     iw = 0 !> local index on the trailing edge elements (components) 
-
+    
     do ic = 1, size(geo%components) 
       do ie = 1, geo%components(ic)%n_s
         i1 = i1 + 1 
@@ -989,7 +989,7 @@ subroutine update_wake(wake, geo, elems, octree)
   endif
 
 !$omp parallel do collapse(2) private(pos_p, vel_p, ie, ipan, iw) schedule(dynamic)
-  do ipan = 3,np
+  do ipan = 3, np
     do iw = 1,wake%n_pan_points
       pos_p = point_old(:,iw,ipan-1)
       vel_p = 0.0_wp
@@ -1026,7 +1026,6 @@ subroutine update_wake(wake, geo, elems, octree)
 
         !update the position in time
         points_end(:,iw) = pos_p + vel_p*sim_param%dt
-
       enddo
 !$omp end parallel do
   endif
@@ -2749,7 +2748,7 @@ subroutine compute_vel_from_all(elems, wake, pos, vel)
     call elems(ie)%p%compute_vel(pos, v)
     vel = vel + v
   enddo
-
+  !write(*,*) 'vel', vel*one_4pi, 'pos', pos 
   ! calculate the influence of the wake panels
   do ie=1,size(wake%pan_p)
     call wake%pan_p(ie)%p%compute_vel(pos, v)

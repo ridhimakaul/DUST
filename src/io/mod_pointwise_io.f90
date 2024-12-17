@@ -561,7 +561,7 @@ subroutine read_mesh_pointwise_ll(mesh_file, ee, rr, y_fountain, ElType, &
   call set_parser_pointwise( 'l' , pmesh_prs , point_prs , line_prs )
 
   !> Enable option reading
-  call pmesh_prs%read_options(mesh_file,printout_val=.true.)
+  call pmesh_prs%read_options(mesh_file, printout_val= .true.)
 
   nelem_chord     = 1 ! nelem_chord = 1 and no type_chord for liftlin
   nelem_chord_tot = 1
@@ -575,12 +575,6 @@ subroutine read_mesh_pointwise_ll(mesh_file, ee, rr, y_fountain, ElType, &
 
   !> Option for flat meshes: panels are not rotated, but normals and
   !! tangent vectors are rotated with the twist
-  mesh_flat = getlogical(pmesh_prs,'mesh_flat')
-
-  if ( mesh_flat .and. trim(ElType) .ne. 'l' ) then
-    call error(this_sub_name, this_mod_name, 'Inconsistent input: &
-        &flat mesh option is available only for lifting line elements.')
-  end if 
 
   !> Read points and lines
   call read_points ( 'l' , pmesh_prs , point_prs , points , aero_table)
@@ -686,7 +680,7 @@ subroutine read_mesh_pointwise_ll(mesh_file, ee, rr, y_fountain, ElType, &
 
   end do
 
-
+  ! (TODO Check consistency with parametric) 
   ! === fields on the output points ===
   allocate(rr_s(2,2)) ; rr_s = 0.0_wp
   do i = 1 , npoint_span_tot

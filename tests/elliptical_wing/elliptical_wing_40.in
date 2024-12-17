@@ -1,0 +1,528 @@
+! Mesh file settings
+mesh_file_type = parametric
+el_type = v
+
+! Chord-wise settings
+nelem_chord = 5
+type_chord = uniform
+starting_point = (/ 0.0, 0.0, 0.0 /)
+reference_chord_fraction = 0.25
+
+! Symmetry settings
+mesh_symmetry = T
+symmetry_point = (/ 0.0, 0.0, 0.0 /)
+symmetry_normal = (/ 0.0, 1.0, 0.0 /)
+
+! Section 1
+chord = 0.34
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 1
+span = 0.04589851746220964
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 2
+chord = 0.33943995349084655
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 2
+span = 0.04360359158909916
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 3
+chord = 0.3378654767853077
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 3
+span = 0.04142341200964418
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 4
+chord = 0.33541588810869494
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 4
+span = 0.03935224140916199
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 5
+chord = 0.3322090689260694
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 5
+span = 0.03738462933870387
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 6
+chord = 0.32834553033652825
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 6
+span = 0.03551539787176869
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 7
+chord = 0.3239115027607391
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 7
+span = 0.03373962797818028
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 8
+chord = 0.3189813268020076
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 8
+span = 0.03205264657927126
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 9
+chord = 0.31361933267893666
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 9
+span = 0.03045001425030769
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 10
+chord = 0.3078813377161126
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 10
+span = 0.02892751353779227
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 11
+chord = 0.30181585328291394
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 11
+span = 0.02748113786090267
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 12
+chord = 0.2954650668821182
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 12
+span = 0.026107080967857466
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 13
+chord = 0.2888656473699811
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 13
+span = 0.024801726919464695
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 14
+chord = 0.28204940880013973
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 14
+span = 0.02356164057349147
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 15
+chord = 0.2750438593914398
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 15
+span = 0.02238355854481683
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 16
+chord = 0.2678726554982988
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 16
+span = 0.021264380617575962
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 17
+chord = 0.2605559754597371
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 17
+span = 0.02020116158669727
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 18
+chord = 0.25311082430184617
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 18
+span = 0.019191103507362306
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 19
+chord = 0.24555127709588886
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 19
+span = 0.01823154833199425
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 20
+chord = 0.23788866604541617
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 20
+span = 0.0173199709153945
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 21
+chord = 0.230131713851016
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 21
+span = 0.01645397236962476
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 22
+chord = 0.2222866133514316
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 22
+span = 0.015631273751143593
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 23
+chord = 0.21435705061101
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 23
+span = 0.014849710063586374
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 24
+chord = 0.2063441651934879
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 24
+span = 0.014107224560407139
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 25
+chord = 0.19824643687590313
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 25
+span = 0.013401863332386688
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 26
+chord = 0.1900594818212636
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 26
+span = 0.012731770165767431
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 27
+chord = 0.1817757321320604
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 27
+span = 0.012095181657478915
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 28
+chord = 0.1733839588841904
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 28
+span = 0.011490422574605086
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 29
+chord = 0.1648685769430548
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 29
+span = 0.010915901445874843
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 30
+chord = 0.15620863420001221
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 30
+span = 0.010370106373581045
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 31
+chord = 0.14737632719046395
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 31
+span = 0.009851601054902015
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 32
+chord = 0.13833477721711454
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 32
+span = 0.009359021002156909
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 33
+chord = 0.12903459954427282
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 33
+span = 0.008891069952049024
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 34
+chord = 0.119408398289961
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 34
+span = 0.008446516454446606
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 35
+chord = 0.10936146613725524
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 35
+span = 0.008024190631724215
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 36
+chord = 0.09875497250843673
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 36
+span = 0.007622981100138038
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 37
+chord = 0.08737267074333768
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 37
+span = 0.00724183204513118
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 38
+chord = 0.07484588588485444
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 38
+span = 0.006879740442874538
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 39
+chord = 0.06044737634359511
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 39
+span = 0.006535753420730872
+sweep = 0.0
+dihed = 0.0
+nelem_span = 1
+type_span = uniform
+
+! Section 40
+chord = 0.04227798222602762
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+

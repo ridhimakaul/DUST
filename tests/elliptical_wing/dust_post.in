@@ -1,0 +1,111 @@
+basename = ./Postpro/test_vl
+data_basename = ./Output/test_vl
+
+analysis = {
+  name = v1
+  type = Viz
+
+  format = vtk !tecplot
+
+  start_res = 1
+  end_res = 120
+  step_res = 1
+  wake = T
+  separate_wake = T 
+  variable = Vorticity
+  variable = vorticity_vector 
+  variable = vortex_rad 
+  variable = Pressure
+  variable = sectional
+}
+
+analysis = {
+
+type = integral_loads
+name = loads
+start_res = 1 
+end_res   = 120
+step_res  = 1
+format   = dat
+
+component = elliptical_wing 
+reference_tag = 0
+
+}
+
+analysis = {
+  type = sectional_loads
+  name = sectional 
+  start_res = 1
+  end_res   = 120
+  step_res  = 1
+  format = dat
+  average = F
+  component = elliptical_wing 
+  axis_nod = (/ 0.0, 0.0, 0.0 /)
+  axis_dir = (/ 0.0, 1.0, 0.0 /)
+  lifting_line_data = T
+  vortex_lattice_data = F
+}
+
+!analysis = {
+  type = probes
+  name = prb01
+  start_res = 1
+  end_res   = 120
+  step_res  = 1
+  format = dat
+  variable = Velocity
+  input_type = point_list
+  point = (/0.0, 1.0, 2.0/)
+  point = (/1.0, 0.0, -2.0/)
+  input_type = from_file
+  file = point_list.dat
+    
+}
+
+! x/b = 0.35 
+!analysis = {
+  type = flow_field
+  name = ff_035
+  start_res = 120
+  end_res   = 120
+  step_res  = 1
+  format = vtk
+  average = F
+  variable = Velocity
+  n_xyz = (/ 1, 400,  100/)
+  min_xyz = (/ 0.56, -2.0, -0.5 /)
+  max_xyz = (/ 0.56,  2.0,  0.5 /)
+}
+
+! x/b = 1
+!analysis = {
+  type = flow_field
+  name = ff_1
+  start_res = 120
+  end_res   = 120
+  step_res  = 1
+  format = vtk
+  average = F
+  variable = Velocity
+  n_xyz = (/ 1, 400,  100/)
+  min_xyz = (/ 1.6, -2.0, -0.5 /)
+  max_xyz = (/ 1.6,  2.0,  0.5 /)
+}
+
+! x/b = 5
+!analysis = {
+  type = flow_field
+  name = ff_5
+  start_res = 120
+  end_res   = 120
+  step_res  = 1
+  format = vtk
+  average = F
+  variable = Velocity
+  n_xyz = (/ 1, 400,  100/)
+  min_xyz = (/ 8.0, -2.0, -0.5 /)
+  max_xyz = (/ 8.0,  2.0,  0.5 /)
+}
+

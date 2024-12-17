@@ -1,0 +1,36 @@
+! Mesh file settings
+mesh_file_type = parametric
+el_type = l
+
+! Chord-wise settings
+nelem_chord = 5
+type_chord = uniform
+starting_point = (/ 0.0, 0.0, 0.0 /)
+reference_chord_fraction = 0.25
+
+! Symmetry settings
+mesh_symmetry = F
+symmetry_point = (/ 0.0, 0.0, 0.0 /)
+symmetry_normal = (/ 0.0, 1.0, 0.0 /)
+
+! Section 1
+chord = 1.0
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+! Region 1
+span = 3
+sweep = 0.0
+dihed = 0.0
+nelem_span = 3
+type_span = uniform
+
+! Section 2
+chord = 1.0
+twist = 0
+airfoil = NACA0012
+airfoil_table = ./airfoil_table/naca0012.c81
+
+
+

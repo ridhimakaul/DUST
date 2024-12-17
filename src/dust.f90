@@ -459,13 +459,6 @@ if(sim_param%debug_level .ge. 1) then
   call printout(message)
 endif
 
-!> Build kernel for regularisation (averaging) process for LL 
-if (( size(elems_ll) .gt. 0 )) then
-  allocate(al_v(size(elems_ll))) 
-  al_v = 0.0_wp  
-  call build_ll_kernel(elems_ll, al_v, al_kernel)
-  deallocate(al_v)
-end if
 
 !> Initialize coupling 
 #if USE_PRECICE

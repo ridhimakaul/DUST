@@ -85,6 +85,7 @@ real(wp) :: ff_ratio
 real(wp) :: eps_dou
 real(wp) :: r_Rankine
 real(wp) :: r_cutoff
+character(len=max_char_len) :: doublet_reg 
 
 character(len=*), parameter :: this_mod_name = 'mod_doublet' 
 contains
@@ -99,6 +100,7 @@ subroutine initialize_doublet()
   eps_dou   = sim_param%DoubletThreshold
   r_Rankine = sim_param%RankineRad
   r_cutoff  = sim_param%CutoffRad
+  doublet_reg = sim_param%DoubletRegularisation 
 
 end subroutine initialize_doublet
 
@@ -196,11 +198,16 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
   integer                       :: indp1 
   real(wp)                      :: av(3) , hv(3)
   real(wp)                      :: ai    , hi
-  real(wp)                      :: R1 , R2
+  !real(wp)                      :: R1 , R2
   real(wp)                      :: radius_v(3)
   real(wp)                      :: radius , rati
-  real(wp)                      :: r_Ran, denominator, sigma, n
+  real(wp)                      :: r_Ran, denominator
+  real(wp)                      :: r1(3), r2(3), r0(3), r0_norm, r1_norm, r2_norm
+  real(wp)                      :: cross_prod(3), cross_norm, cross_norm_2 
+  real(wp)                      :: r_bar2, Kv, dot_prod, numerator(3) 
+  real(wp)                      :: exp_value 
   integer                       :: i1
+
   ! WARNING:
   ! to introduce the FLAT-PANEL APPROXIMATION, the projection of the nodes
   ! on the mean palen should be used ...
@@ -209,8 +216,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
   v_dou = 0.0_wp
   radius_v = pos - this%cen
   radius   = norm2(radius_v)
-  sigma = 0.01_wp ! TODO: put in sim_param 
-  n = 2.0_wp  
+
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
 
     rati = 3.0_wp * this%area * dot_product(radius_v, this%nor) / radius**5.0_wp
@@ -235,39 +241,90 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
       else if ( this%n_ver .eq. 4 ) then
         indp1 = next_qua(i1)
       end if
-      
-      !> use this%ver instead of its projection this%verp
-      av = pos-this%ver(:,i1)
-      ai = dot_product(av, this%edge_uni(:,i1))
-      R1 = norm2(av)
-      R2 = norm2(pos - this%ver(:,indp1))
-      hv = av - ai*this%edge_uni(:,i1)
-      hi = norm2(hv)
-      
-      ! === TEST THRESHOLDS ===
-      !> Relative threshold --- (normal doublet)
-      if ( hi .gt. this%edge_len(i1)*r_Rankine ) then
-        v_dou = v_dou + ( (this%edge_len(i1)-ai)/R2 + ai/R1 )/(hi**2.0_wp) * &
-                        cross(this%edge_uni(:,i1),hv)
-      else
-      !  ! === TEST THRESHOLDS ===
-      !  !> Relative threshold ---
-        if ( ( R1 .gt. this%edge_len(i1)*r_cutoff ) .and. &! avoid singularity
-            ( R2 .gt. this%edge_len(i1)*r_cutoff )   ) then
-          !r_Ran = r_Rankine * this%edge_len(i1)
-          !v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
-          !    cross(this%edge_uni(:,i1),hv)
-          denominator = (hi**(2.0_wp*n) + sigma*this%edge_len(i1)**(2.0_wp*n))**(1.0_wp/n) 
-          v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(denominator)* &
-                          cross(this%edge_uni(:,i1),hv)
-        end if
-      end if
-      
-    end do
-  end if
+
+      r1 = pos - this%ver(:,i1)
+      r2 = pos - this%ver(:,indp1) 
+      r1_norm = norm2(r1) 
+      r2_norm = norm2(r2) 
+      cross_prod = cross(r1, r2)
+      cross_norm = norm2(cross_prod)
+      dot_prod = dot_product(r1, r2) 
+      ! |r1|*|r2|*(|r1|*|r2| + r1.r2) 
+      denominator = r1_norm*r2_norm*(r1_norm*r2_norm + dot_prod)  
+      numerator = (r1_norm + r2_norm)*cross_prod
+      if (denominator .gt. eps) then 
+        cross_prod = cross(r1, r2)
+        cross_norm = norm2(cross_prod) 
+        if (cross_norm**2.0_wp .gt. eps) then 
+          r0 = this%ver(:,indp1) - this%ver(:,i1) 
+          r0_norm = norm2(r0)  
+          if (r0_norm**2.0_wp .gt. eps) then 
+            cross_norm_2 = cross_norm**2.0_wp/(r0_norm**2.0_wp)  !d = (r1xr2)/r0 
+            !> switch between different regularisation methods    
+            !> from openfast
+            select case (doublet_reg) 
+            case default  
+              Kv = 1.0_wp !> no regularisation  
+            case ('rankine')
+              r_bar2 = cross_norm_2/(r_Rankine**2.0_wp) 
+              if (r_bar2 .le. 1.0_wp) then 
+                Kv = r_bar2 
+              else
+                Kv = 1.0_wp   
+              end if
+              !write(*,*) 'Kv', Kv 
+              !write(*,*) 'Denominator', denominator
+              !write(*,*) 'numerator', numerator
+            case ('lamb-oseen')
+              ! regularization terms 
+              r_bar2 = cross_norm_2/(r_Rankine**2.0_wp) 
+              exp_value = -1.25643_wp * r_bar2  
+              if (r_bar2 .le. -10.0_wp) then 
+                Kv = 1.0_wp
+              else
+                Kv = 1.0_wp - exp(exp_value)   
+              end if
+            case ('vasistas') !n=2
+              r_bar2 = cross_norm_2/(r_Rankine**2.0_wp) 
+              Kv = r_bar2/sqrt(1.0_wp + r_bar2**2.0_wp) 
+            case ('van-garrel') 
+              Kv = 1.0_wp 
+              denominator = denominator + (r_Rankine*r0_norm)**2.0_wp
+            end select
+            v_dou = v_dou + Kv * numerator / denominator  
+          endif !> r0_norm**2.0_wp .gt. eps
+        endif  !> cross_norm**2.0_wp .gt. eps 
+      endif !> denominator > eps
+    end do !> loop over vertices  
+  end if ! far-field approximation (1)
 
 end subroutine velocity_calc_doublet
 
+!! Original DUST implementation of the velocity calculation 
+!!> use this%ver instead of its projection this%verp
+!av = pos-this%ver(:,i1)
+!ai = dot_product(av, this%edge_uni(:,i1))
+!R1 = norm2(av)
+!R2 = norm2(pos - this%ver(:,indp1))
+!hv = av - ai*this%edge_uni(:,i1)
+!hi = norm2(hv)
+!
+!! === TEST THRESHOLDS ===
+!!> Relative threshold --- (normal doublet)
+!if ( hi .gt. this%edge_len(i1)*r_Rankine ) then
+!  v_dou = v_dou + ( (this%edge_len(i1)-ai)/R2 + ai/R1 )/(hi**2.0_wp) * &
+!                  cross(this%edge_uni(:,i1),hv)
+!else
+!!  ! === TEST THRESHOLDS ===
+!!  !> Relative threshold ---
+!  if ( (R1 .gt. this%edge_len(i1)*r_cutoff) .and. &! avoid singularity
+!    ( R2 .gt. this%edge_len(i1)*r_cutoff) ) then
+!    r_Ran = r_Rankine * this%edge_len(i1)
+!    v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+!        cross(this%edge_uni(:,i1),hv)
+!  end if
+!end if
+        
 !----------------------------------------------------------------------
 
 !> Compute gradient of the velcoity field using the Rosenhead kernel

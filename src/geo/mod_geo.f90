@@ -1764,10 +1764,6 @@ subroutine load_components(geo, in_file, out_file, te)
       if (.not.allocated(te%e)) then ! it should be enough
         allocate(te%e         (2,ne_te))
         allocate(te%e_fountain(2,ne_te))
-        !do i1 = 1, ne_te
-        !  write(*,*) 'e_te(1,i1) = ', e_te(1,i1) 
-        !  write(*,*) 'e_te_fountain(1,i1) = ', e_te_fountain(1,i1) 
-        !enddo 
         !> number of panels in the trailing edge
         te%nte_surfpan = n_e_te_panel   
         do i1 = 1, ne_te
@@ -2031,7 +2027,7 @@ subroutine prepare_geometry(geo)
 
   do i_comp = 1,size(geo%components)
 
-    do ie = 1,size(geo%components(i_comp)%el)
+    do ie = 1, size(geo%components(i_comp)%el)
       
       elem => geo%components(i_comp)%el(ie)
 
@@ -2184,8 +2180,8 @@ end subroutine calc_geo_data_pan
 !> Calculate the geometrical quantities of a lifting line element
 !!
 !! The subroutine calculates all the relevant geometrical quantities of a
-!! lifting line element
-subroutine calc_geo_data_ll(elem,vert)
+!! lifting line element (is this function used?) 
+subroutine calc_geo_data_ll(elem, vert)
   class(c_pot_elem), intent(inout) :: elem
   real(wp), intent(in) :: vert(:,:)
   integer :: is, nsides
@@ -2199,7 +2195,7 @@ subroutine calc_geo_data_ll(elem,vert)
   elem%ver = vert
 
   !> Center, for the lifting line is the mid-point
-  elem%cen =  sum ( vert(:,1:2),2 ) / 2.0_wp
+  elem%cen =  sum ( vert(:,1:2), 2 ) / 2.0_wp
   !> Unit normal and area
   if ( nsides .eq. 4 ) then
     nor = cross(vert(:,3) - vert(:,1) , &
@@ -2213,7 +2209,7 @@ subroutine calc_geo_data_ll(elem,vert)
   elem%nor = nor / norm2(nor)
 
   ! local tangent unit vector as in PANAIR
-  tanl = 0.5_wp * ( vert(:,nsides) + vert(:,1) ) - elem%cen
+  tanl = 0.5_wp * ( vert(:, nsides) + vert(:,1) ) - elem%cen
 
   elem%tang(:,1) = tanl / norm2(tanl)
   elem%tang(:,2) = cross( elem%nor, elem%tang(:,1)  )

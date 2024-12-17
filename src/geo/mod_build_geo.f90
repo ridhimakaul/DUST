@@ -81,7 +81,7 @@ use mod_stringtools, only : &
   isempty
 
 use mod_ll_io, only: &
-  read_mesh_ll, read_xac_offset
+  read_mesh_ll
 
 use mod_hinges, only: &
   t_hinge, t_hinge_input, build_hinges, hinge_input_parser
@@ -765,17 +765,6 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       
       ! nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot = nelems_span
-
-      !> x_AC Offset
-      xac_offset_io = getlogical(geo_prs,'Offset_xac')
-      if ( xac_offset_io ) then
-        xac_offset_filen = getstr(geo_prs,'Offset_xac_file')
-        call read_xac_offset( xac_offset_filen, rr, &
-                              xac_p )
-      else
-        allocate(xac_p(size(normalised_coord_e,2)+1)); xac_p = 0.0_wp
-      end if
-      call write_hdf5(xac_p,'x_ac_p',geo_loc)
 
       ! correction of the following list, if symmetry is required ---------
       if ( mesh_symmetry ) then
