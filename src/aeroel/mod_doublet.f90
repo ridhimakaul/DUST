@@ -272,9 +272,6 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
               else
                 Kv = 1.0_wp   
               end if
-              !write(*,*) 'Kv', Kv 
-              !write(*,*) 'Denominator', denominator
-              !write(*,*) 'numerator', numerator
             case ('lamb-oseen')
               ! regularization terms 
               r_bar2 = cross_norm_2/(r_Rankine**2.0_wp) 

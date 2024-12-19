@@ -121,6 +121,7 @@ type, extends(c_expl_elem) :: t_liftlin
   real(wp)              :: d_2pi_coslambda
   real(wp)              :: nor_zeroLift(3)
   real(wp)              :: twist
+  real(wp)              :: eta 
   real(wp)              :: alpha
   real(wp)              :: alpha_ll
   real(wp)              :: vel_2d
@@ -254,74 +255,15 @@ subroutine compute_vel_liftlin (this, pos, vel)
   real(wp), intent(in) :: pos(:)
   real(wp), intent(out) :: vel(3)
 
-  real(wp) :: r1(3), r2(3), r1_norm, r2_norm, l0, numerator(3), denominator
-  real(wp) :: vdou(3), cross_prod(3)
-  real(wp) :: delta = 0.05_wp 
-  
+  real(wp) :: vdou(3)
+
   ! 1 - 2
   ! 4 - 3 
 
-  vel = 0.0_wp 
-  l0 = norm2(this%ac_points(:,2) - this%ac_points(:,1)) 
+  call velocity_calc_doublet(this, vdou, pos) 
 
-  !> leading edge 
-  r1 = pos - this%ac_points(:,1) 
-  r2 = pos - this%ac_points(:,2)
-  cross_prod = cross(r1,r2) 
-  if (norm2(cross_prod) .le. 1e-6_wp) then 
-    vel = vel + 0.0_wp 
-  else 
-    r1_norm = norm2(r1)
-    r2_norm = norm2(r2) 
-    numerator = (r1_norm + r2_norm)*cross_prod  
-    denominator = r1_norm*r2_norm*(r1_norm*r2_norm + dot_product(r1,r2)) + (delta*l0)**2.0_wp 
-    vel = vel + numerator/denominator 
-  end if
+  vel = vdou*this%mag 
   
-  !> right side 
-  r1 = pos - this%ac_points(:,2) 
-  r2 = pos - this%ver(:,4) 
-  cross_prod = cross(r1,r2) 
-  if (norm2(cross_prod) .le. 1e-6_wp) then 
-    vel = vel + 0.0_wp  
-  else 
-    r1_norm = norm2(r1)
-    r2_norm = norm2(r2)    
-    numerator = (r1_norm + r2_norm)*cross_prod  
-    denominator = r1_norm*r2_norm*(r1_norm*r2_norm + dot_product(r1,r2)) + (delta*l0)**2.0_wp 
-    vel = vel + numerator/denominator 
-  end if
-
-  !> trailing edge 
-  r1 = pos - this%ver(:,4)
-  r2 = pos - this%ver(:,3)
-  cross_prod = cross(r1,r2)
-  if (norm2(cross_prod) .le. 1e-6_wp) then 
-    vel = vel + 0.0_wp  
-  else 
-    r1_norm = norm2(r1)
-    r2_norm = norm2(r2) 
-    numerator = (r1_norm + r2_norm)*cross_prod  
-    denominator = r1_norm*r2_norm*(r1_norm*r2_norm + dot_product(r1,r2)) + (delta*l0)**2.0_wp 
-    vel = vel + numerator/denominator 
-  end if
-  
-
-  r1 = pos - this%ver(:,3)
-  r2 = pos - this%ac_points(:,1)
-  cross_prod = cross(r1,r2)
-  if (norm2(cross_prod) .le. 1e-6_wp) then 
-    vel = vel + 0.0_wp  
-  else 
-    r1_norm = norm2(r1)
-    r2_norm = norm2(r2) 
-    numerator = (r1_norm + r2_norm)*cross_prod  
-    denominator = r1_norm*r2_norm*(r1_norm*r2_norm + dot_product(r1,r2)) + (delta*l0)**2.0_wp 
-    vel = vel + numerator/denominator 
-  end if
-
-  vel = vel*this%mag 
-
   !write(*,*) 'Lifting line velocity: ', vel 
 
 end subroutine compute_vel_liftlin
@@ -486,22 +428,27 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   real(wp), allocatable              :: vel_w(:,:) , vel_w_vort(:,:) 
   real(wp)                           :: unorm, alpha, alpha_2d
   real(wp), allocatable              :: aero_coeff(:)
-  real(wp), allocatable              :: dou_temp(:)
-  real(wp), allocatable              :: alpha_temp(:)
+  real(wp), allocatable              :: gamma_ll(:), gamma_ll_prev(:), dgamma(:) 
+  real(wp), allocatable              :: vel_total(:,:) 
+  real(wp)                           :: mean_gamma 
+  logical                            :: convergence 
+  real(wp), allocatable              :: vel_constant(:,:)
 
-  ! kernel for the lifting line 
-  real(wp), allocatable              :: kernel(:,:) 
+  real(wp) :: nor(3), tang(3)
 
   ! mach and reynolds number for each el
   real(wp)                           :: mach , reynolds
   ! arrays used for force projection
-  real(wp), allocatable              :: a_v(:)   
+  real(wp), allocatable              :: a_v(:) 
   real(wp), allocatable              :: c_m(:,:), cl(:) 
   real(wp), allocatable              :: u_v(:), up_x(:), up_y(:), up_z(:)   
 
-  real(wp)                           :: numerator, denominator 
-  real(wp)                           :: vel_norm 
-  real(wp), allocatable              :: vel_self(:,:)
+  real(wp)                           :: numerator, denominator, dl(3) 
+  real(wp)                           :: vel_norm, ver_1(3), ver_2(3)  
+  real(wp), allocatable              :: vel_self(:,:) 
+  real(wp)                           :: vel_nt(3), vel_nt_norm
+  real(wp)                           :: vel_joukowski(3), vel_joukowski_nt(3), vel_joukowski_nt_norm
+
 
   !> sim_param
   ! fixed point algorithm for ll
@@ -540,10 +487,7 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   load_avl   = sim_param%llLoadsAVL
 
 
-  !> allocate temporary arrays
-  allocate(dou_temp(size(elems_ll))) ; dou_temp = 0.0_wp
-  allocate(alpha_temp(size(elems_ll))) ; alpha_temp = 0.0_wp
-
+  
   !=== Compute the velocity from all the elements except for liftling elems ===
   ! and store it outside the loop, since it is constant
   allocate(vel_w     (3,size(elems_ll))) ; vel_w      = 0.0_wp
@@ -571,7 +515,13 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   enddo
 !$omp end parallel do
 
-  vel_w = vel_w*one_4pi
+
+  allocate(vel_constant(3, size(elems_ll))) ; vel_constant = 0.0_wp 
+  !> store the constant part of the velocity 
+  do i_l = 1, size(elems_ll)
+    wind = variable_wind(elems_ll(i_l)%p%cen, sim_param%time) 
+    vel_constant(:,i_l) = vel_w(:,i_l)*one_4pi + wind - elems_ll(i_l)%p%ub 
+  enddo  
 
 
   ! allocate array containing aoa, aero coeffs and relative velocity
@@ -583,77 +533,112 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   allocate(up_y(size(elems_ll)));   up_y = 0.0_wp
   allocate(up_z(size(elems_ll)));   up_z = 0.0_wp
   allocate(vel_self(3, size(elems_ll))) ; vel_self = 0.0_wp 
+  allocate(vel_total(3, size(elems_ll))) ; vel_total = 0.0_wp 
+  allocate(aero_coeff(3)) ; aero_coeff = 0.0_wp 
+  allocate(gamma_ll(size(elems_ll))) ; gamma_ll = 0.0_wp
+  allocate(gamma_ll_prev(size(elems_ll))) ; gamma_ll_prev = 0.0_wp 
+  
+  do i_l = 1, size(elems_ll)
+    gamma_ll_prev(i_l) = elems_ll(i_l)%p%mag
+    !write(*,*) 'Initial gamma: ', i_l, gamma_ll_prev(i_l) 
+  enddo
 
   !> start fixed point iterations 
   do ic = 1, fp_maxIter 
-    diff = 0.0_wp             ! max diff ("norm \infty")
-    max_mag_ll = 0.0_wp
-!!$omp parallel do private(i_l, el, j, up, unorm, alpha, mach, reynolds, aero_coeff, wind) schedule(dynamic,4)
-    do i_l = 1, size(elems_ll)
-      
-      vel_self = 0.0_wp 
-      !> compute the velocity of the lifting line 
-      do j = 1, size(elems_ll)
-        call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%ctr_pt, v) 
-        vel_self(:, i_l) = vel_self(:, i_l) + v
-      enddo 
-      write(*,*) 'Lifting line velocity: ', i_l, vel_self(:,i_l)  
-    !enddo 
     
-    !do i_l = 1,size(elems_ll)
-      
-      ! compute wind velocity
-      wind = variable_wind(elems_ll(i_l)%p%ctr_pt, sim_param%time)
-      ! compute velocity 
-      vel = vel_self(:, i_l)*one_4pi + wind - elems_ll(i_l)%p%ub + vel_w(:,i_l) 
-      vel_norm =  sqrt(dot_product(vel, elems_ll(i_l)%p%tang_cen)**2.0_wp + &
-                      dot_product(vel, elems_ll(i_l)%p%nor)**2.0_wp)
-      
-      u_v(i_l) = vel_norm 
-      !write(*,*) 'Velocity: ', i_l, vel, vel_norm, elems_ll(i_l)%p%tang_cen, elems_ll(i_l)%p%nor 
+    !> compute the velocity induced by the lifting line on itself
+    vel_self = 0.0_wp ! Reset the velocity induced by the lifting line on itself  
+    do i_l = 1, size(elems_ll) 
+      do j = 1, size(elems_ll)
+        !if (i_l .ne. j) then 
+          ver_1 = elems_ll(j)%p%ver(:,1) ! store the original values
+          ver_2 = elems_ll(j)%p%ver(:,2) 
+          ! replace the LE with the ac points  
+          elems_ll(j)%p%ver(:,2) = elems_ll(j)%p%ac_points(:,1) 
+          elems_ll(j)%p%ver(:,1) = elems_ll(j)%p%ac_points(:,2) 
+          call elems_ll(j)%p%compute_vel(elems_ll(i_l)%p%cen, v) 
+          vel_self(:, i_l) = vel_self(:, i_l) + v 
+          elems_ll(j)%p%ver(:,1) = ver_1 
+          elems_ll(j)%p%ver(:,2) = ver_2
+        !endif  
+      enddo  
+      ! update the velocity with the constant part 
+      vel_total(:, i_l) = vel_self(:, i_l)*one_4pi + vel_constant(:, i_l) 
+    enddo 
 
-      alpha = atan2(dot_product(vel, elems_ll(i_l)%p%nor), dot_product(vel, elems_ll(i_l)%p%tang_cen))
-      alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
+    
+    do i_l = 1,size(elems_ll)
+      !> store relevant data for the lifting line i_l 
+      vel = vel_total(:,i_l) 
+      nor = elems_ll(i_l)%p%nor
+      tang  = elems_ll(i_l)%p%tang_cen 
+      dl = elems_ll(i_l)%p%ac_points(:,2) - elems_ll(i_l)%p%ac_points(:,1) 
       
+      vel_norm = norm2(vel)
+      
+      ! compute velocity in the plane of the lifting line (n-t) 
+      vel_nt =  dot_product(vel, tang)*tang + dot_product(vel, nor)*nor  
+      vel_nt_norm = norm2(vel_nt) 
+
+      ! compute joukowski velocity vel x dl 
+      vel_joukowski = cross(vel, dl) 
+      vel_joukowski_nt = dot_product(vel_joukowski, tang)*tang + dot_product(vel_joukowski, nor)*nor 
+      vel_joukowski_nt_norm = norm2(vel_joukowski_nt) 
+      
+      u_v(i_l) = vel_nt_norm 
+
+      !> compute the angle of attack  
+      alpha = atan2(dot_product(vel, nor), dot_product(vel, tang)) ! [rad]
+      alpha = alpha * 180.0_wp / pi ! [deg] 
+      !alpha = (alpha - &  ! .c81 tables defined with angles in [deg]
+      !        elems_ll(i_l)%p%chord / ( pi * elems_ll(i_l)%p%chord * vel_nt_norm )) * 180.0_wp/pi
+      !> mach and reynolds number 
       mach     = vel_norm / sim_param%a_inf
       reynolds = sim_param%rho_inf * vel_norm * &
                   elems_ll(i_l)%p%chord / sim_param%mu_inf
 
       ! Read the aero coeff from .c81 tables
-      call interp_aero_coeff ( airfoil_data,  elems_ll(i_l)%p%csi_cen, elems_ll(i_l)%p%i_airfoil , &
-                                (/alpha, mach, reynolds/), aero_coeff ) 
-      ! dL = 1/2 * rho * v^2 * A * cl 
-      numerator = 0.5_wp * vel_norm**2.0_wp * elems_ll(i_l)%p%area 
-      ! dL = rho * Gamma * (v x dl) 
-      denominator = sqrt((dot_product(cross(vel, elems_ll(i_l)%p%edge_vec), elems_ll(i_l)%p%tang_cen))**2.0_wp + &
-                          (dot_product(cross(vel, elems_ll(i_l)%p%edge_vec), elems_ll(i_l)%p%nor))**2.0_wp ) 
-      dou_temp(i_l) = numerator / denominator * aero_coeff(1) ! aero_coeff(1) = cl 
-      diff = dou_temp(i_l) - elems_ll(i_l)%p%mag 
-      elems_ll(i_l)%p%mag = elems_ll(i_l)%p%mag + 0.3_wp*diff 
+      !call interp_aero_coeff ( airfoil_data,  elems_ll(i_l)%p%csi_cen, elems_ll(i_l)%p%i_airfoil , &
+      !                          (/alpha, mach, reynolds/), aero_coeff ) 
+      ! Just to test  
       
-      max_mag_ll = max(max_mag_ll, abs(elems_ll(i_l)%p%mag)) + 1.0_wp
-    
-      !write(*,*) 'Lifting line intensity: ', i_l, dou_temp(i_l)
-!!$omp atomic
-      diff = max(diff, abs(elems_ll(i_l)%p%mag - dou_temp(i_l)))
-!!$omp end atomic
+      aero_coeff(1) = 2.0_wp*pi*alpha*pi/180.0_wp ! CL = 2*pi*alpha 
+      aero_coeff(2) = 0.0_wp                      ! CD = 0.0         
+      aero_coeff(3) = 0.0_wp                      ! CM = 0.0
+      
+      ! dL = 1/2 * rho * v^2 * A * cl 
+      numerator = 0.5_wp * vel_nt_norm**2.0_wp * elems_ll(i_l)%p%area * aero_coeff(1)  
+      ! dL = rho * Gamma * (v x dl) 
+      denominator = vel_joukowski_nt_norm  
+      gamma_ll(i_l) = - numerator / denominator   
+      
       c_m(i_l,:) = aero_coeff
       a_v(i_l)   = alpha * pi/180.0_wp ! [rad]
-      elems_ll(i_l)%p%vel_outplane = dot_product(elems_ll(i_l)%p%bnorm_cen, vel)
-    enddo  ! i_l 
-!!$omp end parallel do
-    !stop 
-    ! === Update ll intensity ===
-      !elems_ll(i_l)%p%mag = ( dou_temp(i_l) + fp_damp*elems_ll(i_l)%p%mag )&
-      !                        /(1.0_wp+fp_damp)
+    !  elems_ll(i_l)%p%vel_outplane = dot_product(elems_ll(i_l)%p%bnorm_cen, vel)
+    enddo  
     
-    !diff_v(ic) = diff/max(max_mag_ll,1e-6_wp)
+    dgamma = gamma_ll - gamma_ll_prev
+    !write(*,*) 'gamma_ll: ', gamma_ll(1)
+    
+    gamma_ll_prev = gamma_ll_prev + 0.05_wp*dgamma   
 
-    if ( diff/max(max_mag_ll,1e-6_wp) .le. fp_tol ) exit ! convergence
-
+    mean_gamma = sum(abs(gamma_ll_prev))/size(gamma_ll_prev) 
+    convergence = maxval(abs(dgamma))/mean_gamma < 1e-6_wp 
+    do i_l = 1, size(elems_ll)
+      elems_ll(i_l)%p%mag = gamma_ll_prev(i_l)
+    enddo     
+    if (convergence) then 
+      write(*,*) 'Convergence reached after ', ic, ' iterations' 
+      exit  
+    endif 
   enddo !solver iterations
 
-  ! debug
+  ! store the last value of the intensity 
+  do i_l = 1, size(elems_ll)
+    elems_ll(i_l)%p%mag = gamma_ll(i_l)
+    elems_ll(i_l)%p%vel_outplane = dot_product(elems_ll(i_l)%p%bnorm_cen, vel_total(:,i_l)) 
+    !write(*,*) 'Final gamma: ', i_l, gamma_ll(i_l)
+  enddo
 
 
 
@@ -777,8 +762,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
   endif
 
   !clean up ---
-  deallocate(dou_temp, vel_w, vel_w_vort)
-  deallocate(a_v,c_m,u_v)
+  deallocate(vel_w, vel_w_vort)
+  deallocate(a_v, c_m, u_v)
   !deallocate(cl, kernel)
 
 
@@ -1406,7 +1391,7 @@ subroutine calc_geo_data_liftlin(this, vert)
   real(wp)        ,    intent(in) :: vert(:,:)
   real(wp)                        :: x_1(3), x_2(3), x_3(3), x_4(3) 
   real(wp)                        :: x_5(3), x_6(3), x_7(3), x_8(3)
-  real(wp)                        :: x_9(3), x_10(3)
+  real(wp)                        :: x_9(3), x_10(3), dl(3)  
   integer                         :: is
   
   this%ver = vert 
@@ -1426,8 +1411,9 @@ subroutine calc_geo_data_liftlin(this, vert)
 
   this%ac_points(:,1) = x_9
   this%ac_points(:,2) = x_10 
-  
-  this%cen = 0.5_wp*(x_9 + x_10) ! center located at mid point of 1/4 chord 
+  dl = (this%ac_points(:,2) - this%ac_points(:,1))
+
+  this%cen = x_9 + this%eta * dl !0.5_wp*(x_9 + x_10) ! center located at mid point of 1/4 chord 
 
   this%area = norm2(cross((x_6 - x_8), (x_7 - x_5))) 
 

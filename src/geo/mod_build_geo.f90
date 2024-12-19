@@ -172,7 +172,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   real(wp), allocatable        :: rr(:,:), rr_virtual(:,:)
   real(wp)                     :: y_fountain
   real(wp), allocatable        :: rr_sym(:,:), rr_sym_virtual(:,:)
-  real(wp), allocatable        :: theta_e(:), theta_p(:), chord_p(:)
+  real(wp), allocatable        :: theta_e(:), theta_p(:), chord_p(:), eta(:)
   character(len=max_char_len)  :: comp_el_type
   character                    :: ElType
   character(len=max_char_len)  :: mesh_file_type
@@ -761,7 +761,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
                         airfoil_list   , nelem_span_list   , &
                         i_airfoil_e    , normalised_coord_e, &
                         npoints_chord_tot, nelems_span, &
-                        chord_p, theta_p, theta_e)
+                        chord_p, theta_p, theta_e, eta)
       
       ! nelems_span_tot will be overwritten if symmetry is required (around l.220)
       nelems_span_tot = nelems_span
@@ -769,11 +769,11 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       ! correction of the following list, if symmetry is required ---------
       if ( mesh_symmetry ) then
         call symmetry_update_ll_lists( nelem_span_list , &
-              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e )
+              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e, eta )
       end if
       if ( mesh_mirror ) then
         call mirror_update_ll_lists( nelem_span_list , &
-              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e )
+              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e, eta)
       end if
 
       ! -------------------------------------------------------------------
@@ -785,6 +785,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       call write_hdf5(theta_e,'theta_e',geo_loc)
       call write_hdf5(i_airfoil_e,'i_airfoil_e',geo_loc)
       call write_hdf5(normalised_coord_e,'normalised_coord_e',geo_loc)
+      call write_hdf5(eta, 'eta', geo_loc) 
 
     elseif(ElType .eq. 'a') then ! ACTUATOR DISK
       call read_actuatordisk_parametric(trim(mesh_file),ee,rr)
@@ -877,13 +878,13 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       !> Correction of the following list, if symmetry is required 
       if ( mesh_symmetry ) then
         call symmetry_update_ll_lists( nelem_span_list , &
-              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e )
+              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e, eta )
       end if
 
       !> Correction of the following list, if mirror is required 
       if ( mesh_mirror ) then
         call mirror_update_ll_lists( nelem_span_list , &
-              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e )
+              theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e, eta )
       end if
 
       call write_hdf5(airfoil_list,       'airfoil_list',       geo_loc)
@@ -893,6 +894,7 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
       call write_hdf5(theta_e,            'theta_e',            geo_loc)
       call write_hdf5(i_airfoil_e,        'i_airfoil_e',        geo_loc)
       call write_hdf5(normalised_coord_e, 'normalised_coord_e', geo_loc)
+      call write_hdf5(eta,                'eta',                geo_loc)
     else
       call error(this_sub_name, this_mod_name, 'Requested an element of &
       &type '//trim(ElType)//' for the pointwise component '//trim(comp_tag)&
@@ -2368,17 +2370,17 @@ end subroutine build_te_parametric
 
 !> Updates lifting lines fields in case of symmetry
 subroutine symmetry_update_ll_lists ( nelem_span_list , &
-                theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e )
+                theta_e, theta_p , chord_p , i_airfoil_e , normalised_coord_e , eta)
 
   integer , allocatable , intent(inout) :: nelem_span_list(:)
   integer , allocatable , intent(inout) :: i_airfoil_e(:,:)
   real(wp), allocatable , intent(inout) :: normalised_coord_e(:,:)
-  real(wp), allocatable , intent(inout) :: theta_e(:), theta_p(:), chord_p(:)
+  real(wp), allocatable , intent(inout) :: theta_e(:), theta_p(:), chord_p(:), eta(:)
 
   integer , allocatable :: nelem_span_list_tmp(:)
   integer , allocatable :: i_airfoil_e_tmp(:,:)
   real(wp), allocatable :: normalised_coord_e_tmp(:,:)
-  real(wp), allocatable :: theta_e_tmp(:), theta_p_tmp(:), chord_p_tmp(:)
+  real(wp), allocatable :: theta_e_tmp(:), theta_p_tmp(:), chord_p_tmp(:), eta_p_tmp(:)
 
   integer :: nelem_span_section
   integer :: nelems
@@ -2429,6 +2431,13 @@ subroutine symmetry_update_ll_lists ( nelem_span_list , &
     theta_p_tmp( siz-i+1 ) = theta_p( i ) ; chord_p_tmp( siz-i+1 ) = chord_p( i )
   end do
 
+  allocate(eta_p_tmp(nelems)) 
+  siz = size(eta) 
+  do i = 1, siz
+    eta_p_tmp(siz+i) = eta(i)
+    eta_p_tmp(siz-i+1) = eta(i)
+  end do 
+
   ! Move_alloc to the original arrays -------------------------
   call move_alloc(    nelem_span_list_tmp ,     nelem_span_list )
   call move_alloc(        i_airfoil_e_tmp ,         i_airfoil_e )
@@ -2436,6 +2445,7 @@ subroutine symmetry_update_ll_lists ( nelem_span_list , &
   call move_alloc(            theta_e_tmp ,             theta_e )
   call move_alloc(            theta_p_tmp ,             theta_p )
   call move_alloc(            chord_p_tmp ,             chord_p )
+  call move_alloc(            eta_p_tmp ,             eta )
 
 end subroutine symmetry_update_ll_lists
 
@@ -2443,17 +2453,17 @@ end subroutine symmetry_update_ll_lists
 
 !> Updates lifting lines fields in case of mirroring
 subroutine mirror_update_ll_lists ( nelem_span_list , &
-          theta_e, theta_p, chord_p , i_airfoil_e , normalised_coord_e )
+          theta_e, theta_p, chord_p , i_airfoil_e , normalised_coord_e, eta)
 
   integer , allocatable , intent(inout) :: nelem_span_list(:)
   integer , allocatable , intent(inout) :: i_airfoil_e(:,:)
   real(wp), allocatable , intent(inout) :: normalised_coord_e(:,:)
-  real(wp), allocatable , intent(inout) :: theta_e(:), theta_p(:), chord_p(:)
+  real(wp), allocatable , intent(inout) :: theta_e(:), theta_p(:), chord_p(:), eta(:)
 
   integer , allocatable :: nelem_span_list_tmp(:)
   integer , allocatable :: i_airfoil_e_tmp(:,:)
   real(wp), allocatable :: normalised_coord_e_tmp(:,:)
-  real(wp), allocatable :: theta_e_tmp(:), theta_p_tmp(:), chord_p_tmp(:)
+  real(wp), allocatable :: theta_e_tmp(:), theta_p_tmp(:), chord_p_tmp(:), eta_p_tmp(:)  
 
   integer :: nelem_span_section
   integer :: nelem
@@ -2499,6 +2509,13 @@ subroutine mirror_update_ll_lists ( nelem_span_list , &
     theta_p_tmp( siz-i+1 ) = theta_p( i ) ; chord_p_tmp( siz-i+1 ) = chord_p( i )
   end do
 
+  allocate(eta_p_tmp(nelem))
+  siz = size(eta)
+  do i = 1, siz
+    eta_p_tmp(siz-i+1) = eta(i)
+  end do 
+
+
   ! Move_alloc to the original arrays -------------------------
   call move_alloc(    nelem_span_list_tmp ,     nelem_span_list )
   call move_alloc(        i_airfoil_e_tmp ,         i_airfoil_e )
@@ -2506,6 +2523,7 @@ subroutine mirror_update_ll_lists ( nelem_span_list , &
   call move_alloc(            theta_p_tmp ,             theta_p )
   call move_alloc(            chord_p_tmp ,             chord_p )
   call move_alloc(            theta_e_tmp ,             theta_e )
+  call move_alloc(            eta_p_tmp ,             eta )
 
 end subroutine mirror_update_ll_lists
 

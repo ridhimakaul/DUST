@@ -82,7 +82,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
                         airfoil_list_actual, nelem_span_list, &
                         i_airfoil_e , normalised_coord_e    , &
                         npoints_chord_tot , nelem_span_tot  , &
-                        chord_p,theta_p,theta_e)
+                        chord_p, theta_p, theta_e, eta)
 
   character(len=*), intent(in)                            :: mesh_file
   integer  , allocatable, intent(out)                     :: ee(:,:)
@@ -94,6 +94,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   real(wp) , allocatable, intent(out)                     :: normalised_coord_e(:,:)
   integer  ,              intent(out)                     :: npoints_chord_tot, nelem_span_tot
   real(wp) , allocatable, intent(out)                     :: chord_p(:),theta_p(:),theta_e(:)
+  real(wp) , allocatable, intent(out)                     :: eta(:) 
   real(wp) , intent(out)                                  :: y_fountain 
   type(t_parse)                                           :: pmesh_prs
 
@@ -116,7 +117,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   character                                               :: ElType
   logical                                                 :: symmetry
   !> Sections 1. 2.
-  real(wp), allocatable                                   :: ac_line(:,:) 
+  real(wp), allocatable                                   :: ac_line(:,:), span_ee(:)
   real(wp), allocatable                                   :: rrSection1(:,:) , rrSection2(:,:)
   real(wp)                                                :: dx_ref , dy_ref , dz_ref
   integer                                                 :: ista , iend , ich
@@ -278,6 +279,7 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
   allocate(chord_list  (nSections))  ; chord_list = 0.0_wp
   allocate(twist_list  (nSections))  ; twist_list = 0.0_wp
   allocate(airfoil_list(nSections))
+  
 
   do iSection= 1,nSections
     chord_list(iSection)   = getreal(pmesh_prs,'chord')
@@ -505,11 +507,28 @@ subroutine read_mesh_ll(mesh_file,ee,rr, y_fountain, &
 
   end do 
 
+  ! calculate eta (from Van-Garrel 2003) 
+  allocate(span_ee(ee_size)); span_ee = 0.0_wp 
+  allocate(eta(ee_size)); eta = 0.0_wp  
+  !> calculate the span of each element 
+
+  do i = 1, ee_size
+    span_ee(i) = abs(rr(2,ee(1,i)) - rr(2,ee(2,i)))
+  end do 
+
+  eta(1) = span_ee(1)/(span_ee(1) + span_ee(2)) 
+  eta(ee_size) = span_ee(ee_size-1)/(span_ee(ee_size - 1) + span_ee(ee_size)) 
+  
+  do i = 2, ee_size - 1  ! loop over elements  
+    eta(i) = 0.25_wp * (span_ee(i-1)/(span_ee(i-1) + span_ee(i)) + &
+                        span_ee(i)/(span_ee(i) + span_ee(i+1)) + 1) 
+  enddo 
+
   ! optional output ----
   npoints_chord_tot = npoint_chord_tot
   ! optional output ----
   ! clean up
-  deallocate(ac_line)
+  deallocate(ac_line, span_ee)
 
 end subroutine read_mesh_ll
 

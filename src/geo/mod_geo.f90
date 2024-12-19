@@ -253,6 +253,8 @@ type :: t_geo_component
   real(wp),allocatable :: normalised_coord_e(:,:)
   !> twist angle for flat elements
   real(wp),allocatable :: theta_e(:)
+  !> position of control point of lifing line (shift in the x direction) 
+  real(wp),allocatable :: eta(:) 
   !> Id of the airfoil elements (index in airfoil_list char array)
   integer ,allocatable :: i_airfoil_e(:,:)
   character(len=5) :: aero_correction
@@ -774,7 +776,7 @@ subroutine create_geometry(geo_file_name, ref_file_name, in_file_name,  geo, &
         do i = 1, size(geo%components(i_comp)%el)
           !> el(i)%cen could be in a dust-defined reference frame, convert it back to base reference
           ! to interface with coupling
-          ac_ll = sum ( geo%components(i_comp)%el(i)%ver(:,1:2),2 ) / 2.0_wp
+          ac_ll = sum ( geo%components(i_comp)%el(i)%ver(:,1:2),2 ) / 2.0_wp !!FIXME!!
           cen(:,i) = matmul(transpose(geo%refs(geo%components(i_comp)%ref_id)%R_g),&
             ac_ll -geo%refs(geo%components(i_comp)%ref_id)%of_g) 
         end do 
@@ -913,6 +915,7 @@ subroutine load_components(geo, in_file, out_file, te)
   real(wp), allocatable                 :: thickness(:,:)
   !> Lifting Line elements
   real(wp), allocatable                 :: normalised_coord_e(:,:), theta_e(:)
+  real(wp), allocatable                 :: eta(:) 
   integer                 , allocatable :: i_airfoil_e(:,:)
   character(max_char_len) , allocatable :: airfoil_list(:)
   integer                 , allocatable :: nelem_span_list(:)
@@ -1174,6 +1177,7 @@ subroutine load_components(geo, in_file, out_file, te)
         call read_hdf5_al(i_airfoil_e       ,'i_airfoil_e'       ,geo_loc)
         call read_hdf5_al(normalised_coord_e,'normalised_coord_e',geo_loc)
         call read_hdf5_al(theta_e,           'theta_e'           ,geo_loc)
+        call read_hdf5_al(eta,               'eta'               ,geo_loc)
 
         allocate(geo%components(i_comp)%airfoil_list(size(airfoil_list)))
         geo%components(i_comp)%airfoil_list = airfoil_list
@@ -1191,6 +1195,9 @@ subroutine load_components(geo, in_file, out_file, te)
 
         allocate(geo%components(i_comp)%theta_e(size(theta_e)))
         geo%components(i_comp)%theta_e = theta_e
+
+        allocate(geo%components(i_comp)%eta(size(eta)))
+        geo%components(i_comp)%eta = eta 
 
       elseif (comp_el_type(1:1) .eq. 'v') then
         
@@ -1550,6 +1557,7 @@ subroutine load_components(geo, in_file, out_file, te)
           call write_hdf5(i_airfoil_e        ,'i_airfoil_e'         ,geo_loc)
           call write_hdf5(normalised_coord_e ,'normalised_coord_e'  ,geo_loc)
           call write_hdf5(theta_e            ,'theta_e'             ,geo_loc)
+          call write_hdf5(eta                ,'eta'                 ,geo_loc)
 
         elseif (comp_el_type(1:1) .eq. 'v' ) then
           call write_hdf5(trim(aero_table)     ,'aero_table'        ,geo_loc)          
@@ -2056,6 +2064,7 @@ subroutine prepare_geometry(geo)
                         sum(geo%components(i_comp)%normalised_coord_e(:,ie))
           elem%i_airfoil =  geo%components(i_comp)%i_airfoil_e(:,ie)
           elem%twist     =  geo%components(i_comp)%theta_e(ie)
+          elem%eta       =  geo%components(i_comp)%eta(ie) 
         class is(t_vortlatt)
 
           
