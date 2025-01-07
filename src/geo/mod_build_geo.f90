@@ -2738,109 +2738,109 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
   
   !> Element types
   call geo_prs%CreateStringOption('el_type', &
-  'element type (temporary) p:panel, v:vortex ring, l:lifting line')
+                'element type (temporary) p:panel, v:vortex ring, l:lifting line')
   
   !> Coupled simulation component
   call geo_prs%CreateLogicalOption('coupled', &
-  'Component of a coupled simulation, w/ a structural solver?', 'F')
+                'Component of a coupled simulation, w/ a structural solver?', 'F')
   call geo_prs%CreateStringOption('coupling_type', &
-  'Type of the coupling: &
-  &ll   : ll/beam coupling, &
-  &rigid: rigid component/node, &
-  &rbf: rigid component/node, &
-  &none', 'none')
+                 'Type of the coupling: &
+                 &ll   : ll/beam coupling, &
+                 &rigid: rigid component/node, &
+                 &rbf: rigid component/node, &
+                 &none', 'none')
   call geo_prs%CreateRealArrayOption('coupling_node', &
-  'Node for rigid coupling in the reference configuration (x, y, z)', &
-  '(/0.0, 0.0, 0.0/)')
+                'Node for rigid coupling in the reference configuration (x, y, z)', &
+                '(/0.0, 0.0, 0.0/)')
   call geo_prs%CreateStringOption('coupling_node_file', &
-  'File containing the nodes for FSI (fluid structure interaction)')
+                'File containing the nodes for FSI (fluid structure interaction)')
   call geo_prs%CreateRealArrayOption('coupling_node_orientation', &
-  'Orientation of the node for rigid coupling. This array contains the &
-  &local components (in the local reference frame of the geometrical &
-  &component) of the unit vectors of the coupling node ref.frame: &
-  &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
-  '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+                'Orientation of the node for rigid coupling. This array contains the &
+                &local components (in the local reference frame of the geometrical &
+                &component) of the unit vectors of the coupling node ref.frame: &
+                &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
+                '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
   call geo_prs%CreateRealArrayOption('CouplingNodeOrientationMirror', &
-  'Orientation of the node for rigid coupling. This array contains the &
-  &local components (in the local reference frame of the geometrical &
-  &component) of the unit vectors of the coupling node ref.frame: &
-  &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
-  '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
+                'Orientation of the node for rigid coupling. This array contains the &
+                &local components (in the local reference frame of the geometrical &
+                &component) of the unit vectors of the coupling node ref.frame: &
+                &A = (/ I_nod_1^loc, I_nod_2^loc, I_nod_3^loc /)', &
+                '(/ 1.,0.,0., 0.,1.,0., 0.,0.,1. /)')
   !> ll xac offset (meant for coupled simulations)
   call geo_prs%CreateLogicalOption('Offset_xac', 'Offset in the chordwise &
-  &direction of the LL elem w.r.t. the structural nodes', 'F')
+               &direction of the LL elem w.r.t. the structural nodes', 'F')
   call geo_prs%CreateStringOption('Offset_xac_file','Filename of the &
-  &chordwise input')
+                &chordwise input')
   !hinges
   call hinge_input_parser( geo_prs, hinge_prs, fun_prs, file_prs, coupling_prs )
   
   !> Symmetry
   call geo_prs%CreateLogicalOption('mesh_symmetry',&
-  'Reflect and double the geometry?', 'F')
+                'Reflect and double the geometry?', 'F')
   call geo_prs%CreateRealArrayOption('symmetry_point', &
-  'Center point of symmetry plane, (x, y, z)', &
-  '(/0.0, 0.0, 0.0/)')
+                'Center point of symmetry plane, (x, y, z)', &
+                '(/0.0, 0.0, 0.0/)')
   call geo_prs%CreateRealArrayOption('symmetry_normal', &
-  'Normal of symmetry plane, (xn, yn, zn)', &
-  '(/0.0, 1.0, 0.0/)')
+                'Normal of symmetry plane, (xn, yn, zn)', &
+                '(/0.0, 1.0, 0.0/)')
   
   !> Mirroring
   call geo_prs%CreateLogicalOption('mesh_mirror',&
-  'Reflect and discard the original geometry', 'F')
+                'Reflect and discard the original geometry', 'F')
   call geo_prs%CreateRealArrayOption('mirror_point', &
-  'Center point of mirror plane, (x, y, z)', &
-  '(/0.0, 0.0, 0.0/)')
+               'Center point of mirror plane, (x, y, z)', &
+               '(/0.0, 0.0, 0.0/)')
   call geo_prs%CreateRealArrayOption('mirror_normal', &
-  'Normal of mirror plane, (xn, yn, zn)', &
-  '(/1.0, 0.0, 0.0/)')
+               'Normal of mirror plane, (xn, yn, zn)', &
+               '(/1.0, 0.0, 0.0/)')
   
   !> Parameters for the actuator disks
   call geo_prs%CreateRealOption('traction', &
-  'Traction of the rotor')
+               'Traction of the rotor')
   call geo_prs%CreateRealOption('radius', &
-  'Radius of the rotor')
+              'Radius of the rotor')
   
   !> Parameters for gap sewing and edge identification
   call geo_prs%CreateRealOption('tol_se_wing', &
-  'Dimension of the gaps that will be filled, to close TE', &
-  '0.001')  ! very rough default value
+              'Dimension of the gaps that will be filled, to close TE', &
+              '0.001')  ! very rough default value
   call geo_prs%CreateRealOption('inner_product_te', &
-  'Threshold of the inner product of adiacent elements &
-  &across the TE','-0.5')  ! very rough default value
+              'Threshold of the inner product of adiacent elements &
+              &across the TE','-0.5')  ! very rough default value
   
   !> Parameters for te unit tangent vector generation
   call geo_prs%CreateLogicalOption('proj_te','Remove some component &
-  &from te vectors.')
+               &from te vectors.')
   call geo_prs%CreateStringOption('proj_te_dir','Parallel or normal to &
-  &ProjTeVector direction.','parallel')
+               &ProjTeVector direction.','parallel')
   call geo_prs%CreateRealArrayOption('proj_te_vector','Vector used for &
-  &the te projection.')
+               &the te projection.')
   call geo_prs%CreateLogicalOption('suppress_te','Suppress the trailing edge &
-  &from the component','F')
+               &from the component','F')
   call geo_prs%CreateRealOption('scale_te','Scale the t.e. individually in &
-  &each component','1.0')
+               &each component','1.0')
   
   !> Section name from CGNS file
   call geo_prs%CreateStringOption('section_name', &
-  'Section name from CGNS file', multiple=.true.)
+              'Section name from CGNS file', multiple=.true.)
   
   !> Scaling factor to scale CGNS files
   call geo_prs%CreateRealArrayOption('offset',&
-  'Offset the points coordinates (before scaling)','(/0.0, 0.0, 0.0/)')
+              'Offset the points coordinates (before scaling)','(/0.0, 0.0, 0.0/)')
   call geo_prs%CreateRealOption('scaling_factor', &
-        'Scaling of the points coordinates.', '1.0')
+              'Scaling of the points coordinates.', '1.0')
   
   !> Body of revolution
   call geo_prs%CreateRealOption('rev_length',&
-  'Length of the body of revolution measured from nose to nose')
+              'Length of the body of revolution measured from nose to nose')
   call geo_prs%CreateRealOption('rev_radius', &
-  'Radius of the body of revolution section.')
+              'Radius of the body of revolution section.')
   call geo_prs%CreateRealOption('rev_nose_radius', &
-  'Radius of the body of revolution nose.')
+              'Radius of the body of revolution nose.')
   call geo_prs%CreateIntOption('rev_nelem_long', &
-  'Number of elements along the length of the body revolution.')
+               'Number of elements along the length of the body revolution.')
   call geo_prs%CreateIntOption('rev_nelem_rev', &
-  'Number of elements around the body of revolution circumference.')
+               'Number of elements around the body of revolution circumference.')
   
   !=====
   !===== Read the parameters ====
@@ -3138,7 +3138,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
 #endif
   
   !=====
-  !===== Write the geometry and connectivity
+  !===== 
   !=====
   !=====
   !===== Build mesh specific fields:
@@ -3266,7 +3266,7 @@ subroutine build_component_aa(geo_file, ref_tag, comp_tag, comp_id, &
     
     p_comps(comp_id)%hinge(i2)%act%rr = p_comps(comp_id)%hinge(i2)%ref%rr
 #if USE_PRECICE
-    coupling_node_rot = p_comps(comp_id)%hinge(i2)%coupling_node_rot
+    coupling_node_rot = p_comps(comp_id)%coupling_node_rot
 #else
     coupling_node_rot(1,:) = (/ 1._wp, 0._wp, 0._wp/)
     coupling_node_rot(2,:) = (/ 0._wp, 1._wp, 0._wp/)
