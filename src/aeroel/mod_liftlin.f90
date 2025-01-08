@@ -153,12 +153,6 @@ contains
   procedure, pass(this) :: compute_dforce   => compute_dforce_liftlin
   procedure, pass(this) :: calc_geo_data    => calc_geo_data_liftlin
 
-  !> new routines for load computations
-  procedure, pass(this) :: get_vel_ctr_pt   => get_vel_ctr_pt_liftlin
-  procedure, pass(this) :: compute_dforce_jukowski => &
-                          compute_dforce_jukowski_liftlin
-  !procedure, pass(this) :: compute_vel_self => compute_vel_self_liftlin 
-
 end type
 
 character(len=*), parameter :: this_mod_name='mod_liftlin'
@@ -673,12 +667,13 @@ subroutine calculate_liftlin(elems_ll, airfoil_data, vel_constant)
   type(t_aero_tab), intent(in)     :: airfoil_data(:) 
   real(wp), intent(in)             :: vel_constant(3, size(elems_ll)) 
   type(t_liftlin), pointer         :: el 
-  integer  :: fp_maxIter, ic, i_l, j  
+  integer  :: fp_maxIter, ic, i_l, j
+  real(wp), allocatable :: aero_coeff(:)  
   real(wp) :: vel_self(3, size(elems_ll)), vel_total(3, size(elems_ll)), v(3) 
   real(wp) :: ver_1(3), ver_2(3) 
   real(wp) :: vel(3), nor(3), tang(3), dl(3), vel_nt(3), vel_joukowski(3), vel_joukowski_nt(3)  
   real(wp) :: vel_norm, vel_nt_norm, vel_joukowski_nt_norm, u_v(size(elems_ll))
-  real(wp) :: alpha, mach, reynolds, aero_coeff(3), c_m(size(elems_ll),3), a_v(size(elems_ll)) 
+  real(wp) :: alpha, mach, reynolds, c_m(size(elems_ll),3), a_v(size(elems_ll)) 
   real(wp) :: numerator, denominator
   real(wp) :: gamma_ll(size(elems_ll)), gamma_ll_prev(size(elems_ll)), mean_gamma
   real(wp) :: residual_ll(size(elems_ll)), residual_ll_old(size(elems_ll)), residual_ll_delta(size(elems_ll)) 
@@ -719,6 +714,9 @@ subroutine calculate_liftlin(elems_ll, airfoil_data, vel_constant)
     enddo 
 !$omp end parallel do 
 
+!$omp parallel do private(i_l, vel, nor, tang, dl, vel_norm, vel_nt, vel_nt_norm, &
+!$omp      vel_joukowski, vel_joukowski_nt, vel_joukowski_nt_norm, alpha, mach, reynolds, &
+!$omp      aero_coeff, numerator, denominator) schedule(dynamic) 
     do i_l = 1,size(elems_ll) ! todo parallelize 
       !> store relevant data for the lifting line i_l 
       vel = vel_total(:,i_l) 
@@ -747,12 +745,12 @@ subroutine calculate_liftlin(elems_ll, airfoil_data, vel_constant)
                   elems_ll(i_l)%p%chord / sim_param%mu_inf
 
       ! Read the aero coeff from .c81 tables REMOVE comments!! 
-      !call interp_aero_coeff ( airfoil_data,  elems_ll(i_l)%p%csi_cen, elems_ll(i_l)%p%i_airfoil , &
-      !                          (/alpha, mach, reynolds/), aero_coeff ) 
+      call interp_aero_coeff ( airfoil_data,  elems_ll(i_l)%p%csi_cen, elems_ll(i_l)%p%i_airfoil , &
+                                (/alpha, mach, reynolds/), aero_coeff ) 
       ! Just to test  
-      aero_coeff(1) = 2.0_wp*pi*alpha*pi/180.0_wp ! CL = 2*pi*alpha 
-      aero_coeff(2) = 0.0_wp                      ! CD = 0.0         
-      aero_coeff(3) = 0.0_wp                      ! CM = 0.0
+      !aero_coeff(1) = 2.0_wp*pi*alpha*pi/180.0_wp ! CL = 2*pi*alpha 
+      !aero_coeff(2) = 0.0_wp                      ! CD = 0.0         
+      !aero_coeff(3) = 0.0_wp                      ! CM = 0.0
 
       ! dL = 1/2 * rho * v^2 * A * cl 
       numerator = 0.5_wp * vel_nt_norm**2.0_wp * elems_ll(i_l)%p%area * aero_coeff(1)  
@@ -763,7 +761,8 @@ subroutine calculate_liftlin(elems_ll, airfoil_data, vel_constant)
       c_m(i_l,:) = aero_coeff
       a_v(i_l)   = alpha * pi/180.0_wp ! [rad]
     enddo  
-    
+!$omp end parallel do  
+
     ! difference between current iteration and previous one 
     residual_ll = gamma_ll - gamma_ll_prev 
     ! differenece between the
@@ -792,6 +791,11 @@ subroutine calculate_liftlin(elems_ll, airfoil_data, vel_constant)
       exit  
     endif 
   enddo !solver iterations
+
+  !debug 
+  !do i_l = 1, size(elems_ll) 
+  !  write(*,*) 'i_l', i_l, c_m(i_l,1)
+  !enddo 
 
   if(sim_param%debug_level .ge. 3) then
     if(ic .ge. fp_maxIter) then
