@@ -233,11 +233,12 @@ subroutine read_c81_table ( filen , coeff )
         coeff%aero_coeff(iRe)%clmax(iMa) = maxval( coeff%aero_coeff(iRe)%coeff(1)%cf(:,iMa) )
         ! --- al(cl=0) ---
         alcl0 = alMin
+        ind_cl0 = -333
         do iAl = 1 , cl1
           if ( ( coeff%aero_coeff(iRe)%coeff(1)%par1(iAl) .ge. alMin ) .and. &
                 ( coeff%aero_coeff(iRe)%coeff(1)%par1(iAl) .lt. alMax ) ) then
             if ( coeff%aero_coeff(iRe)%coeff(1)%cf(iAl  ,iMa) * &
-                coeff%aero_coeff(iRe)%coeff(1)%cf(iAl+1,iMa) .le. -1e-16_wp ) then
+                coeff%aero_coeff(iRe)%coeff(1)%cf(iAl+1,iMa) .le. 1e-16_wp ) then
 
               al1 = coeff%aero_coeff(iRe)%coeff(1)%par1(iAl)
               al2 = coeff%aero_coeff(iRe)%coeff(1)%par1(iAl+1)
@@ -258,6 +259,9 @@ subroutine read_c81_table ( filen , coeff )
         ! --- cdmin --- cd = coeff(2)
         coeff%aero_coeff(iRe)%cdmin(iMa) = minval( coeff%aero_coeff(iRe)%coeff(2)%cf(:,iMa) )
         
+        ! Throw an error if cl0 is not found TODO improve dealing with edge cases
+        if (ind_cl0 .le. 0) call error(this_sub_name, this_mod_name, 'Error in finding CL = 0')
+
         ! --- positive and negative stall: alpha and cl ---
         istallp = ind_cl0 ; istallm = ind_cl0
         ! positive stall
