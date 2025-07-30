@@ -274,9 +274,9 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
     if(out_sectional .and. out_surfvel) then
       call load_res(floc, comps, vort, press, t, force, moment, sectional, surfvel)
     else if(out_sectional) then
-      call load_res(floc, comps, vort, press, t, force, moment, sectional)
+      call load_res(floc, comps, vort, press, t, force, moment, sec_force=sectional)
     else if(out_surfvel) then
-      call load_res(floc, comps, vort, press, t, force, moment, surfvel)
+      call load_res(floc, comps, vort, press, t, force, moment, surfvel=surfvel)
     else
       call load_res(floc, comps, vort, press, t, force, moment)
     endif

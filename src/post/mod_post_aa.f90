@@ -190,7 +190,7 @@ subroutine post_aeroacoustics( sbprms, basename, data_basename, an_name, ia, &
                                 filen = trim(filename) )
 
     !Load the results
-    call load_res(floc, comps, vort, press, t, surfvel)
+    call load_res(floc, comps, vort, press, t, surfvel=surfvel)
     ! num_el is the total number of elements (lines of the dat file, useful for parsing)
     num_el = 0
     do i_comp = 1,size(comps)   
