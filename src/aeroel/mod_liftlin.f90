@@ -576,8 +576,8 @@ subroutine solve_liftlin(elems_ll, elems_tot, &
       u_v(i_l) = norm2(up)
       up_x(i_l) = up(1)
       up_y(i_l) = up(2)
-      up_z(i_l) = vel_w(3,i_l) !up(3)
-      unorm = u_v(i_l)      ! velocity w/o induced velocity
+      up_z(i_l) = up(3)
+      unorm = u_v(i_l)
       ! Angle of incidence (full velocity)
       alpha = atan2(sum(up*el%nor), sum(up*el%tang_cen))
       alpha = alpha * 180.0_wp/pi  ! .c81 tables defined with angles in [deg]
