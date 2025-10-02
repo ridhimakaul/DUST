@@ -1307,7 +1307,7 @@ subroutine hinge_input_parser( geo_prs, hinge_prs, &
   call hinge_prs%CreateRealOption('hinge_merge_tol', & 
       'Tolerance for adaptive hinge mesh in chord percentage', '0.01')
   call hinge_prs%CreateLogicalOption('hinge_adaptive_mesh', & 
-      'Enable for adaptive hinge mesh', 'T')
+      'Enable for adaptive hinge mesh', 'F')
   !> Hinge_Rotation_Input
   call hinge_prs%CreateStringOption('hinge_rotation_input', &
       'Input type of the rotation: function, from_file, coupling')

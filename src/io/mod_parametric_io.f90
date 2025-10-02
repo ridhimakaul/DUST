@@ -1677,25 +1677,26 @@ subroutine define_division(type_mesh, nelem, division, &
     do iPoint = 1,nelem+1
       division(iPoint) = (1.0_wp - cos(pi*(real(iPoint-1,wp))*step))/2.0_wp
     enddo
-  case ("cosineLE", "cosineIB")
+  case ("cosine_le", "cosine_ib")
     do iPoint = 1,nelem+1
       division(iPoint) = 1.0_wp - cos(pi/2.0_wp*(real(iPoint-1,wp))*step)
     enddo
-  case ("cosineTE", "cosineOB")
+  case ("cosine_te", "cosine_ob")
     do iPoint = 1,nelem+1
       division(iPoint) = sin(pi/2.0_wp*((real(iPoint-1,wp))*step))
     enddo
-  case ("geoseriesLE", "geoseries_ib")
+  case ("geoseries_le", "geoseries_ib")
     call geoseries(0.0_wp, 1.0_wp, nelem, r, division, division_) 
-  case ("geoseriesTE", "geoseries_ob")
+  case ("geoseries_te", "geoseries_ob")
     call geoseries(0.0_wp, 1.0_wp, nelem, r, division_, division) 
   case ("geoseries")
     call geoseries_both(0.0_wp, 1.0_wp, nelem, xh, r_le, r_te, division)
-  case ("geoseries_hi", "geoseriesAS")
+  case ("geoseries_hi", "geoseries_as")
     call geoseries_hinge(0.0_wp, 1.0_wp, nelem, xh, r_le_aft, r_te_aft, r_le_fore, r_te_fore, division)
   case default
     call error(this_sub_name, this_mod_name, 'Incorrect input: &
-        & type_chord must be equal to uniform, cosine, cosineLE, cosineTE')
+        & type_chord must be equal to uniform, cosine, cosine_le, cosine_te, geoseries_le, geoseries_te, &
+        & geoseries, geoseries_hi')
   end select
 
 end subroutine define_division
