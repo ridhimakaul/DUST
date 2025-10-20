@@ -860,7 +860,7 @@ subroutine build_reference_line(mesh_file, npoint_span_tot   , points, lines    
     i2 = i1 + lines(i)%nelems
     ref_line_points(i2,:) = points( lines(i)%end_points(2) ) % coord
 
-    if (trim(lines(i)%l_type) .eq. 'Straight') then
+    if (trim(lines(i)%l_type) .eq. 'straight') then
 
       !> points for interpolation
       do j = i1 , i2
@@ -907,7 +907,7 @@ subroutine build_reference_line(mesh_file, npoint_span_tot   , points, lines    
       deallocate(s_in_1 , nor_in_1)
 
 
-    else if ( trim(lines(i)%l_type) .eq. 'Spline'   ) then
+    else if ( trim(lines(i)%l_type) .eq. 'spline'   ) then
 
       !> build t_spline structure
       n = lines(i)%end_points(2) - lines(i)%end_points(1) + 1
@@ -968,7 +968,7 @@ subroutine build_reference_line(mesh_file, npoint_span_tot   , points, lines    
     else
       write(*,*) ' error in build_reference_line(): '
       write(*,*) ' lines(',i,')%l_type = ' , lines(i)%l_type
-      write(*,*) ' but l_type must be either Spline or Straight.'
+      write(*,*) ' but l_type must be either spline or straight.'
       write(*,*) ' Stop. '; stop
     end if
 
@@ -1004,43 +1004,35 @@ subroutine straight_line( mesh_file, r1, r2, nelems, type_span, r_ib, r_ob, y_re
   do i = 1, nelems + 1
 
     !> rr
-    if ( trim(type_span) .eq. 'uniform' ) then 
-      ! uniform spacing
+    if ( trim(type_span) .eq. 'uniform' ) then ! uniform spacing
       rr(i,:) = r1 + real(i - 1,wp)/real(nelems,wp) * ( r2 - r1 )
-    elseif ( trim(type_span) .eq. 'cosine' ) then
-      ! cosine  spacing in span
+    elseif ( trim(type_span) .eq. 'cosine' ) then ! cosine  spacing in span
       rr(i,:) = 0.5_wp * ( r1 + r2 ) - &
                 0.5_wp * ( r2 - r1 ) * &
                 cos( real(i-1,wp)*pi/ real(nelems,wp) )
-    elseif ( trim(type_span) .eq. 'cosineOB' ) then
-      ! cosine  spacing in span: outboard refinement
+    elseif ( trim(type_span) .eq. 'cosine_ob' ) then ! cosine  spacing in span: outboard refinement
       rr(i,:) = r1 + &
                 ( r2 - r1 ) * &
                 sin( 0.5_wp*real(i-1,wp)*pi/ real(nelems,wp) )
-    elseif ( trim(type_span) .eq. 'cosineIB' ) then
-      ! cosine  spacing in span: inboard refinement
+    elseif ( trim(type_span) .eq. 'cosine_ib' ) then ! cosine  spacing in span: inboard refinement
       rr(i,:) = r2 - &
                 ( r2 - r1 ) * &
                 cos( 0.5_wp*real(i-1,wp)*pi/ real(nelems,wp) )
-    elseif ( trim(type_span) .eq. 'equalarea' ) then 
-      ! equalarea spacing in span 
+    elseif ( trim(type_span) .eq. 'equalarea' ) then ! equalarea spacing in span 
       rr(i,2) = sqrt(real(i-1,wp)/real(nelems,wp))*(r2(2) - r1(2)) + r1(2) 
       rr(i,1) = r1(1) + (rr(i,2) - r1(2))*(r2(1) - r1(1))/(r2(2) - r1(2))
       rr(i,3) = r1(3) + (rr(i,2) - r1(2))*(r2(3) - r1(3))/(r2(2) - r1(2))
-    elseif ( trim(type_span) .eq. 'geoseries') then 
-      ! geometric series spacing in span
+    elseif ( trim(type_span) .eq. 'geoseries') then ! geometric series spacing in span
       call geoseries_both(r1(2), r2(2), nelems, y_ref, r_ib, r_ob, division) 
       rr(i,2) = division(i) 
       rr(i,1) = r1(1) + (rr(i,2) - r1(2))*(r2(1) - r1(1))/(r2(2) - r1(2))
       rr(i,3) = r1(3) + (rr(i,2) - r1(2))*(r2(3) - r1(3))/(r2(2) - r1(2))
-    elseif ( trim(type_span) .eq. 'geoseries_ob') then
-      ! geometric series spacing in span: outboard refinement
+    elseif ( trim(type_span) .eq. 'geoseries_ob') then ! geometric series spacing in span: outboard refinement
       call geoseries(r1(2), r2(2), nelems, r_ob, divisionIB, divisionOB) 
       rr(i,2) = divisionOB(i)  
       rr(i,1) = r1(1) + (rr(i,2) - r1(2))*(r2(1) - r1(1))/(r2(2) - r1(2))
       rr(i,3) = r1(3) + (rr(i,2) - r1(2))*(r2(3) - r1(3))/(r2(2) - r1(2))  
-    elseif ( trim(type_span) .eq. 'geoseries_ib') then
-      ! geometric series spacing in span: inboard refinement
+    elseif ( trim(type_span) .eq. 'geoseries_ib') then ! geometric series spacing in span: inboard refinement
       call geoseries(r1(2), r2(2), nelems, r_ib, divisionIB, divisionOB)  
       rr(i,2) = divisionIB(i) 
       rr(i,1) = r1(1) + (rr(i,2) - r1(2))*(r2(1) - r1(1))/(r2(2) - r1(2))
@@ -1049,7 +1041,7 @@ subroutine straight_line( mesh_file, r1, r2, nelems, type_span, r_ib, r_ob, y_re
       write(*,*) ' Mesh file   : ' , trim(mesh_file)
       write(*,*) ' type_span   : ' , trim(type_span)
       call error(this_sub_name, this_mod_name, 'Incorrect input: &
-            & type_span must be equal to uniform, cosine, cosineIB, cosineOB, equalarea.')
+            & type_span must be equal to uniform, cosine, cosine_ib, cosine_ob, equalarea, geoseries, geoseries_ib, geoseries_ob.')
     end if
 
     !> nor
@@ -1197,22 +1189,22 @@ subroutine check_point_line_inputs( points , lines )
 
   !> if first or last lines are Splines, the user must provide the
   !  initial or final direction
-  if ( ( trim(lines(1)%l_type) .eq. 'Spline' ) .and. &
+  if ( ( trim(lines(1)%l_type) .eq. 'spline' ) .and. &
       ( .not. allocated(lines(1)%t_vec1) ) ) then
     write(*,*) ' error in check_point_lines_input: the first line is a Spline and &
                 &has no TangentVec1 provided as an input. Stop ' ; stop
   end if
 
-  if ( ( trim(lines(n_lines)%l_type) .eq. 'Spline' ) .and. &
+  if ( ( trim(lines(n_lines)%l_type) .eq. 'spline' ) .and. &
       ( .not. allocated(lines(n_lines)%t_vec2) ) ) then
-    write(*,*) ' error in check_point_lines_input: the last line is a Spline and &
+    write(*,*) ' error in check_point_lines_input: the last line is a spline and &
                 &has no TangentVec2 provided as an input. Stop. ' ; stop
   end if
 
   !> no consecutive splines are allowed so far
   do i = 1 , n_lines-1
-    if ( ( trim(lines(i  )%l_type) .eq. 'Spline' ) .and. &
-        ( trim(lines(i+1)%l_type) .eq. 'Spline' ) ) then
+    if ( ( trim(lines(i  )%l_type) .eq. 'spline' ) .and. &
+        ( trim(lines(i+1)%l_type) .eq. 'spline' ) ) then
       write(*,*) ' error in check_point_lines_input: two consecutive splines are not &
                   &allowed so far. '
       write(*,*) ' In future release, this could not be true anymore: '
@@ -1253,19 +1245,19 @@ subroutine update_ref_line_normal( points , ref_line_normal   , &
 
   !> set points(...)%sec_nor
   do i = 1 , size(points)
-    if ( trim(points(i)%sec_nor_str) .eq. 'referenceLine' ) then
+    if ( trim(points(i)%sec_nor_str) .eq. 'reference_line' ) then
       points(i)%sec_nor = nor_in(i,:)
-    elseif ( trim(points(i)%sec_nor_str) .eq. 'yAxis'    ) then
+    elseif ( trim(points(i)%sec_nor_str) .eq. 'y_axis'    ) then
       points(i)%sec_nor = (/ 0.0_wp , 1.0_wp , 0.0_wp /)
-    elseif ( trim(points(i)%sec_nor_str) .eq. 'yAxisNeg' ) then
+    elseif ( trim(points(i)%sec_nor_str) .eq. 'y_axis_neg' ) then
       points(i)%sec_nor = (/ 0.0_wp ,-1.0_wp , 0.0_wp /)
     elseif ( trim(points(i)%sec_nor_str) .eq. 'vector' ) then
       ! % sec_nor assigned during reading in read_points()
     else
       write(*,*) ' Error in mod_pointwise_io.f90: '
       write(*,*) ' points(',i,')%sec_nor_str : ' , trim(points(i)%sec_nor_str)
-      write(*,*) ' while the possible inputs are: "referenceLine" (default), '
-      write(*,*) ' "yAxis", "yAxisNeg" , "vector". Stop. ' ; stop
+      write(*,*) ' while the possible inputs are: "reference_line" (default), '
+      write(*,*) ' "y_axis", "y_axis_neg" , "vector". Stop. ' ; stop
     endif
   end do
 
@@ -1276,22 +1268,22 @@ subroutine update_ref_line_normal( points , ref_line_normal   , &
     str1 = trim( points( ref_line_interp_p(i,1) ) %sec_nor_str )
     str2 = trim( points( ref_line_interp_p(i,2) ) %sec_nor_str )
 
-    if (     trim(str1) .eq. 'yAxis'         ) then
+    if (     trim(str1) .eq. 'y_axis'         ) then
       nor1 = (/ 0.0_wp , 1.0_wp , 0.0_wp /)
-    elseif ( trim(str1) .eq. 'yAxisNeg'      ) then
+    elseif ( trim(str1) .eq. 'y_axis_neg'      ) then
       nor1 = (/ 0.0_wp ,-1.0_wp , 0.0_wp /)
     elseif ( trim(str1) .eq. 'vector'        ) then
       nor1 = points( ref_line_interp_p(i,1) )%sec_nor
-    elseif ( trim(str1) .eq. 'referenceLine' ) then
+    elseif ( trim(str1) .eq. 'reference_line' ) then
       nor1 = ref_line_normal(i,:)
     end if
-    if (     trim(str2) .eq. 'yAxis'         ) then
+    if (     trim(str2) .eq. 'y_axis'         ) then
       nor2 = (/ 0.0_wp , 1.0_wp , 0.0_wp /)
-    elseif ( trim(str2) .eq. 'yAxisNeg'      ) then
+    elseif ( trim(str2) .eq. 'y_axis_neg'      ) then
       nor2 = (/ 0.0_wp ,-1.0_wp , 0.0_wp /)
     elseif ( trim(str2) .eq. 'vector'        ) then
       nor2 = points( ref_line_interp_p(i,2) )%sec_nor
-    elseif ( trim(str2) .eq. 'referenceLine' ) then
+    elseif ( trim(str2) .eq. 'reference_line' ) then
       nor2 = ref_line_normal(i,:)
     end if
 
@@ -1345,7 +1337,7 @@ subroutine fill_line_tan_vec( points , lines )
   ! first straight lines
   do i = 1 , n_lines 
 
-    if ( trim(lines(i)%l_type) .eq. 'Straight' ) then
+    if ( trim(lines(i)%l_type) .eq. 'straight' ) then
 
       allocate( lines(i)%t_vec1(3) , lines(i)%t_vec2(3) ) ;
 
@@ -1366,7 +1358,7 @@ subroutine fill_line_tan_vec( points , lines )
   !> then splines
   do i = 1 , n_lines
 
-    if ( trim(lines(i)%l_type) .eq. 'Spline' ) then
+    if ( trim(lines(i)%l_type) .eq. 'spline' ) then
 
       if ( .not. allocated(lines(i)%t_vec1) ) then
 
@@ -1479,7 +1471,7 @@ subroutine read_lines ( pmesh_prs , line_prs , lines  , nelems_span_tot)
 
     lines(i)%l_type     = getstr(      line_prs , 'type'   )
     lines(i)%end_points = getintarray( line_prs , 'end_points' , 2 )
-    lines(i)%nelems     = getint(      line_prs , 'Nelems' )
+    lines(i)%nelems     = getint(      line_prs , 'nelem_line' )
     lines(i)%type_span  = getstr(      line_prs , 'type_span')
     !> geometric series parameters
     if ( trim(lines(i)%type_span) .eq. 'geoseries' ) then
@@ -1488,10 +1480,8 @@ subroutine read_lines ( pmesh_prs , line_prs , lines  , nelems_span_tot)
       lines(i)%y_ref = getreal( line_prs , 'y_refinement' )
     elseif ( trim(lines(i)%type_span) .eq. 'geoseries_ob' ) then
       lines(i)%r_ob = getreal( line_prs , 'r_ob' )
-      lines(i)%y_ref = getreal( line_prs , 'y_refinement' )
     elseif ( trim(lines(i)%type_span) .eq. 'geoseries_ib' ) then
       lines(i)%r_ib = getreal( line_prs , 'r_ib' )
-      lines(i)%y_ref = getreal( line_prs , 'y_refinement' )
     else 
       lines(i)%r_ib = 0.0_wp
       lines(i)%r_ob = 0.0_wp
@@ -1499,16 +1489,16 @@ subroutine read_lines ( pmesh_prs , line_prs , lines  , nelems_span_tot)
     end if
 
     !> tension , bias parameters
-    if ( trim(lines(i)%l_type) .eq. 'Spline' ) then
-      lines(i)%tension = getreal(line_prs , 'Tension')
-      lines(i)%bias    = getreal(line_prs , 'Bias'   )
+    if ( trim(lines(i)%l_type) .eq. 'spline' ) then
+      lines(i)%tension = getreal(line_prs , 'tension')
+      lines(i)%bias    = getreal(line_prs , 'bias'   )
     else
       lines(i)%tension = 0.0_wp
       lines(i)%bias    = 0.0_wp
     end if
 
     !> allocate tvec for spline if they are provided as a input
-    if ( trim(lines(i)%l_type) .eq.'Spline' ) then
+    if ( trim(lines(i)%l_type) .eq.'spline' ) then
 
       !> allocate tangent vec1 if specified as an input
       if ( countoption( line_prs , 'tangent_vec_1' ) .eq. 0 ) then
@@ -1518,7 +1508,7 @@ subroutine read_lines ( pmesh_prs , line_prs , lines  , nelems_span_tot)
         lines(i)%t_vec1 = getrealarray(line_prs , 'tangent_vec_1' , 3 )
       else
         write(*,*) ' Error in read_lines(). Provided more than one &
-                    &TangentVec1 as an input. Stop' ; stop
+                    &tangent_vec_1 as an input. Stop' ; stop
       end if
 
       !> allocate tangent vec2 if specified as an input
@@ -1529,7 +1519,7 @@ subroutine read_lines ( pmesh_prs , line_prs , lines  , nelems_span_tot)
         lines(i)%t_vec2 = getrealarray(line_prs , 'tangent_vec_2' , 3 )
       else
         write(*,*) ' Error in read_lines(). Provided more than one &
-                    &TangentVec2 as an input. Stop' ; stop
+                    &tangent_vec_2 as an input. Stop' ; stop
       end if
 
     end if
@@ -1553,8 +1543,8 @@ subroutine set_parser_pointwise( eltype , pmesh_prs , point_prs , line_prs )
 
     call pmesh_prs%CreateStringOption('type_chord', &
                     'type of chord-wise division: uniform, cosine, &
-                    &cosineLE, cosineTE, geoseries, geoseriesLE, &
-                    &geoseriesTE, geoseries_hi', 'uniform', & 
+                    &cosine_le, cosine_te, geoseries, geoseries_le, &
+                    &geoseries_te, geoseries_hi', 'uniform', & 
                     multiple=.false.)
       
       !> geometric series parameters 
@@ -1613,7 +1603,7 @@ subroutine set_parser_pointwise( eltype , pmesh_prs , point_prs , line_prs )
   call point_prs%CreateRealOption(      'twist', 'section twist angle' )
   call point_prs%CreateStringOption('section_normal', &
                 'normal vector (str) of the plane section containing the airfoil &
-                &points', 'referenceLine' ) ! default y-axis
+                &points', 'reference_line' ) ! default y-axis
   call point_prs%CreateRealArrayOption('section_normal_vector', &
                 'normal vector of the plane section containing the airfoil' )
   if ( ( eltype .eq. 'p' ) .or. ( eltype .eq. 'v' ) .or. ( eltype .eq. 'l' ) ) then
@@ -1634,28 +1624,25 @@ subroutine set_parser_pointwise( eltype , pmesh_prs , point_prs , line_prs )
   call line_prs%CreateIntArrayOption('end_points', &
                 'list of point id.s belonging to the line' )
 
-  call line_prs%CreateIntOption(        'Nelems', &
+  call line_prs%CreateIntOption(        'nelem_line', &
                 'n. spanwise elems of the line section' )
 
-  call line_prs%CreateRealOption('Tension', &
+  call line_prs%CreateRealOption('tension', &
                 'tension factor of the spline', '0.0' )
 
-  call line_prs%CreateRealOption('Bias', &
+  call line_prs%CreateRealOption('bias', &
                 'bias factor for the spline', '0.0' )
 
   call line_prs%CreateStringOption('type_span', 'type of span-wise division: &
-                &uniform, cosine, cosineIB, cosineOB, equalarea', &
+                &uniform, cosine, cosine_ib, cosine_ob, equalarea, geoseries, geoseries_ib, geoseries_ob', &
                 'uniform' ) ! default
 
   !> geo series parameters
-  call line_prs%CreateRealOption( 'r_ib', 'growth ratio of the elements inboard', &
-                multiple=.true.)
+  call line_prs%CreateRealOption( 'r_ib', 'growth ratio of the elements inboard')
 
-  call line_prs%CreateRealOption( 'r_ob', 'growth ratio of the elements at outboard', &
-                multiple=.true.)
+  call line_prs%CreateRealOption( 'r_ob', 'growth ratio of the elements at outboard')
 
-  call line_prs%CreateRealOption( 'y_refinement', 'spanwise station to which the refinement start', &
-                multiple=.true.) 
+  call line_prs%CreateRealOption( 'y_refinement', 'spanwise station to which the refinement start') 
 
   !> TangentVec1,2: in the code:
   ! straight lines: useles input -> tan vec computed

@@ -1489,7 +1489,7 @@ lines or Hermitian splines. The sections of a component are defined at each inpu
 of their plane coordinates, their dimensions and rotation around an axis perpendicular to their own plane.
 %
 The input file is mainly composed of three sections: a generic section for the types of the 
-aerodynamic elements and the symmetry and mirroring options, a section for the \param{point} 
+aerodynamic elements and the symmetry and mirroring options, a section for the \param{Point} 
 list and a section for the \param{Line}. The parameters of the first section are very similar 
 to the ones used in the \param{parametric} description, except for the \param{starting\_point}, 
 that is not needed here, since the point with \param{Id}$=1$ is meant to be the first point of 
@@ -1517,7 +1517,7 @@ reference_chord_fraction = 0.0
 mesh_flat = F
 
 nelem_chord = 20
-type_chord = cosineLE
+type_chord = cosine_le
 
 ! === Points ===
 point = {
@@ -1526,7 +1526,7 @@ point = {
   airfoil = NACA2412
   chord = 1.0
   twist = 5.0
-  section_normal = yAxis
+  section_normal = y_axis
 }
 point = {
   id = 2
@@ -1534,7 +1534,7 @@ point = {
   airfoil = NACA2412
   chord = 0.4
   twist = 0.0
-  section_normal = yAxis
+  section_normal = y_axis
 }
 point = {
   id = 3
@@ -1575,18 +1575,18 @@ point = {
 line = {
   type = straight
   end_points = (/ 1 , 2 /)
-  nelems = 5
+  nelem_line = 5
 }
 line = {
   type = spline
   end_points = (/ 2 , 5 /)
-  nelems = 10
+  nelem_line = 10
   ! see documentation for optional inputs
 }
 line = {
   type = straight
   end_points = (/ 5 , 6 /)
-  nelems = 5
+  nelem_line = 5
 }
 
 \end{inputfile}
@@ -1595,7 +1595,7 @@ line = {
 \centering
 \includegraphics[width=.50\textwidth]{pointwise_2_referenceLine}
     \caption{Pointwise definition of a component: reference line by 
-    \param{point}s and \param{Line}s connecting them.}
+    \param{Point}s and \param{Line}s connecting them.}
 \label{fig:pointwise_reference_line}
 \end{figure}
 %
@@ -1604,13 +1604,13 @@ line = {
 \includegraphics[width=.70\textwidth]{pointwise_3_component_flip}
     \caption{Pointwise definition of a component: section parameters 
     (\param{airfoil}, \param{chord}, \param{twist}, \param{section_normal}) at 
-    \param{point}s of the reference line and the number \param{nelems} of 
+    \param{Point}s of the reference line and the number \param{nelem_line} of 
     elements along the reference line for each \param{line}. 
     The parameter \param{flip\_section} can be set to \param{.true.} 
     in order to flip the $y$-coordinate of the airfoil, in the section 
     reference frame: the comparison between the goemetry with 
-    \param{flip\_section} equal to \param{F} or \param{T}  at \param{point} with 
-    \param{id} = 5, 6 is shown in the picture for a non-symmetrical airfoil.}
+    \param{flip\_section} equal to \param{F} or \param{T}  at \param{Point} with 
+    \param{Id} = 5, 6 is shown in the picture for a non-symmetrical airfoil.}
 \label{fig:pointwise_component}
 \end{figure}
 
@@ -1659,8 +1659,8 @@ point around which to mirror the mesh.
 
 Direction in which to mirror the mesh.
 
-\item \param{reference\_chod\_fraction} \textit{required:} no. \textit{multiple:} no. 
-\textit{default:} 0.0 \textit{type:} real
+\item \param{reference\_chord\_fraction} \textit{required:} no. \textit{multiple:} no. 
+\textit{default:} 0.25 \textit{type:} real
 
 Fraction of the chord at which to place the axis which will be rotated of the sweep 
 and dihedral angles, and around which airfoils are twisted. 
@@ -1746,11 +1746,11 @@ describe the reference line of the component. The parameters of a
     the vector that is normal to the plane of the section.
 
 \item \param{section\_normal} \textit{required}: no, \textit{multiple}: no , 
-\textit{default}: \param{reference_line} , \textit{type}: string.
+\textit{default}: \param{reference\_line} , \textit{type}: string.
 
-    String to define the plane of the section. It can be: \param{reference_line}, 
-    for sections perpendicular to the reference line; \param{y_axis}, 
-    \param{y_axis_neg} for sections perpendicular to the $y$-axis or 
+    String to define the plane of the section. It can be: \param{reference\_line}, 
+    for sections perpendicular to the reference line; \param{y\_axis}, 
+    \param{y\_axis\_neg} for sections perpendicular to the $y$-axis or 
     $-y$-axis of the component local reference frame; \param{vector}, 
     to define a generic vector. 
 
@@ -1767,9 +1767,9 @@ describe the reference line of the component. The parameters of a
 
 \end{itemize}
 %
-A list of \param{line} groups follows. These lines are used to build the 
+A list of \param{Line} groups follows. These lines are used to build the 
 reference line of the component connecting the points defined above. 
-The parameters of a \param{line} element are:
+The parameters of a \param{Line} element are:
 \begin{itemize}
 
 \item \param{type} \textit{required}: yes, \textit{multiple}: no, \textit{type}: string.
@@ -1777,10 +1777,10 @@ The parameters of a \param{line} element are:
     Line type. It can be: \param{straight} for straight lines, 
     \param{spline} for Hermitian splines.
 
-\item \param{end_points}  \textit{required}: yes, \textit{multiple}: no, 
+\item \param{end\_points}  \textit{required}: yes, \textit{multiple}: no, 
 \textit{type}: integer array, length 2.
 
-    \param{id} numbers of the beginning and ending \param{point}s of the line. 
+    \param{Id} numbers of the beginning and ending \param{Point}s of the line. 
     For \param{straight} lines, this two numbers must be consecutive. 
     For \param{spline}s the spline is built using these ones as the first 
     and last points and all the points with \param{Id} in between as interior 
@@ -1804,13 +1804,13 @@ The parameters of a \param{line} element are:
       blades since it guarantees the constant area for each trailed-wake panel.
       \item \opt{geoseries} for a geometric series distribution, refined both inboard and outboard.
       In this case, the parameters \param{r\_ib} and \param{r\_ob} represent the growth ratio inboard and outboard respectively. 
-      \item \opt{geoseries_ib} for a half geometric series refined only inboard.
-      In this case the parameter \param{r} represents the growth ratio.
-      \item \opt{geoseries_ob} for a half geometric series refined only outboard.
-      In this case the parameter \param{r} represents the growth ratio.  
+      \item \opt{geoseries\_ib} for a half geometric series refined only inboard.
+      In this case the parameter \param{r\_ib} represents the growth ratio.
+      \item \opt{geoseries\_ob} for a half geometric series refined only outboard.
+      In this case the parameter \param{r\_ob} represents the growth ratio.  
     \end{itemize} 
   
-\item \param{tangent\_vec1} \textit{required}: if \param{Line\%type = spline} 
+\item \param{tangent\_vec\_1} \textit{required}: if \param{Line\%type = spline} 
 and \param{Line\%end\_points(1) = 1}, \textit{multiple}: no, 
 \textit{type}: real array, length 3. 
 
@@ -1819,7 +1819,7 @@ and \param{Line\%end\_points(1) = 1}, \textit{multiple}: no,
     is not present, the spline inherits the tangent vector from the 
     neighboring line (that must be a \param{straight} line).
 
-\item \param{tangent\_vec2} \textit{required}: if \param{Line\%type = spline} 
+\item \param{tangent\_vec\_2} \textit{required}: if \param{Line\%type = spline} 
 and \param{Line\%EndPoints(2)} is the last point of the reference line, 
 \textit{multiple}: no, \textit{type}: real array, length 3. 
 
@@ -1887,8 +1887,8 @@ So far, the code has the following limitations:
     an arbitrary number of points. 
     
     \item it is not possible to define the first or last line as a \param{spline}, 
-    without providing the tangent vector at the free end, i.e. the \param{tangent\_vec1} 
-    must be provided to the first line, \param{tangent\_vec2} 
+    without providing the tangent vector at the free end, i.e. the \param{tangent\_vec\_1} 
+    must be provided to the first line, \param{tangent\_vec\_2} 
     to the last line. spline routines have the capability to 
     treat free ends, with second derivative equal to zero, but 
     some modifications in the pointwise definition of a component 

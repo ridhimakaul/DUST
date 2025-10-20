@@ -40,3 +40,4 @@ CMakeFiles/
 *.avi 
 __pycache__
 precice-profiling
+!doc/DUST_user_manual.pdf

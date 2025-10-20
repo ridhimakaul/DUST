@@ -255,9 +255,9 @@ subroutine hermite_spline ( mesh_file, spl, nelems , par_tension , par_bias     
     s_spl = (/ ( real(j,wp) , j = 0, nelems ) /) / real(nelems,wp)
   elseif ( trim(type_span) .eq. 'cosine' ) then
     s_spl = 0.5_wp * ( 1.0_wp - cos( (/ (real(j,wp) , j = 0, nelems) /)*pi/ real(nelems,wp) ) )
-  elseif ( trim(type_span) .eq. 'cosineOB' ) then
+  elseif ( trim(type_span) .eq. 'cosine_ob' ) then
     s_spl = sin( 0.5_wp*(/(real(j,wp) , j = 0, nelems)/)*pi/ real(nelems,wp) )
-  elseif ( trim(type_span) .eq. 'cosineIB' ) then
+  elseif ( trim(type_span) .eq. 'cosine_ib' ) then
     s_spl = 1.0_wp - cos(0.5_wp*(/(real(j,wp) , j = 0, nelems)/)*pi/ real(nelems,wp) )
   elseif ( trim(type_span) .eq. 'equalarea' ) then
     s_spl = sqrt((/(real(j,wp) , j = 0, nelems)/)/real(nelems,wp)) 
