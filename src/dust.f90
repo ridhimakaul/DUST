@@ -1168,18 +1168,31 @@ end if
         max_diff = 0.0_wp
         diff = 0.0_wp
         
+        !> geo quantities must be updated for all components before computing anything
+        !  todo: consider moving this out of the loop, with all others geo updates
+        !  also consider the effect on precice loops etc
         do i_c = 1, size(geo%components)
           if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
-            trim(geo%components(i_c)%aero_correction) .eq. 'true') then 
-              
-            !> calculate geo data and initial correction 
+            trim(geo%components(i_c)%aero_correction) .eq. 'true') then
             if (it_vl .eq. 0) then 
+            !> calculate geo data
               !> calc geo quantities  
               !$omp parallel do private(i_s)
               do i_s = 1, size(geo%components(i_c)%stripe)
                 call geo%components(i_c)%stripe(i_s)%calc_geo_data(geo%components(i_c)%stripe(i_s)%ver) 
               end do 
               !$omp end parallel do 
+            endif
+          endif
+        end do
+            
+            
+        do i_c = 1, size(geo%components)
+          if (trim(geo%components(i_c)%comp_el_type) .eq. 'v' .and. &
+            trim(geo%components(i_c)%aero_correction) .eq. 'true') then 
+              
+            !> calculate initial correction 
+            if (it_vl .eq. 0) then 
 
               !> calc induced velocity from all non corrected components: vel_w
               !$omp parallel do private(i_s)
