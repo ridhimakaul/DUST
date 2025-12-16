@@ -256,6 +256,8 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
   character(len=max_char_len) :: xac_offset_filen
   logical                     :: xac_offset_io
   real(wp), allocatable       :: xac_p(:)
+  
+  integer, allocatable :: dummy_nelem_span_list(:)
 
   character(len=*), parameter :: this_sub_name = 'build_component'
 
@@ -837,6 +839,20 @@ subroutine build_component(gloc, geo_file, ref_tag, comp_tag, comp_id, &
 
       !> Write additional fields for vl correction
       if (aero_table) then 
+      
+      !> updates for symmetry and mirror must be done also for pointwise
+      !  todo clean this up
+      allocate(dummy_nelem_span_list(size(thickness)))
+      if ( mesh_symmetry ) then
+          call symmetry_update_vl_lists( dummy_nelem_span_list , &
+                i_airfoil_e , normalised_coord_e, thickness)
+        end if
+        if ( mesh_mirror ) then
+          call mirror_update_vl_lists( dummy_nelem_span_list , &
+                  i_airfoil_e , normalised_coord_e, thickness )
+        end if
+      deallocate(dummy_nelem_span_list)
+        
         call write_hdf5(airfoil_list,       'airfoil_list',       geo_loc)
         call write_hdf5(i_airfoil_e,        'i_airfoil_e',        geo_loc)
         call write_hdf5(normalised_coord_e, 'normalised_coord_e', geo_loc)        
@@ -2632,6 +2648,7 @@ subroutine mirror_update_vl_lists ( nelem_span_list , &
   end do
 
   allocate(thickness_tmp( 2, size(thickness,2) ))
+  siz = size(thickness,2)
   do i = 1 , siz
     thickness_tmp( 1:2 , siz-i+1 ) = thickness( 2:1:-1 , i )
   end do
