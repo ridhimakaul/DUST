@@ -1120,20 +1120,22 @@ end if
     linsys%A = A_tmp !> restore the A matrix for the next time iteration
   endif !> sim_param%kutta 
 
-!> check normal for hinged surfaces: mesure deviation from the reference hinge axis and panel normal
-!  if it is greater than 10 deg, set the pressure and force to zero 
+!> Zeroing pressure and force for lateral hinge panels (i.e. blending region) to avoid unphysical forces
+!  Crude hardcoded workaround, checking angle between panel normal and hinge axis for >10 deg and then
+!  checking if the panel is actually close to the hinge (hardcoded 2*max edge) by looking at the distance
+!  in the hinge axis direction. 
+!  Todo: fix it by adding a reference to the actual blending region 
+!  Warning: might give issues with large dihedrals/deflections near the hinge or for unconventional geometries
 !$omp parallel do private(i_el, ih)
   do i_el = 1, sel 
     if (size(geo%components(elems(i_el)%p%comp_id)%hinge) .gt. 0) then 
-      do ih = 1, size(geo%components(elems(i_el)%p%comp_id)%hinge) 
-        if (abs(dot_product(((geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr0 -  &
-                              geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr1)/  & 
-                          norm2((geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr0 - &
-                              geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr1))) , &
-                              elems(i_el)%p%nor)) .gt. sin(10*pi/180.0_wp)) then
-                                
-          elems(i_el)%p%dforce = 0.0_wp 
-          elems(i_el)%p%pres = 0.0_wp
+      do ih = 1, size(geo%components(elems(i_el)%p%comp_id)%hinge)
+        if(abs(dot_product(elems(i_el)%p%nor, geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%h(:,1))) .gt. sin(10.0_wp*pi/180.0_wp) .and. &
+          min(abs(dot_product(elems(i_el)%p%cen-geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr0,geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%h(:,1))),&
+              abs(dot_product(elems(i_el)%p%cen-geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%rr1,geo%components(elems(i_el)%p%comp_id)%hinge(ih)%ref%h(:,2))))&
+              .lt. 2.0_wp*maxval(elems(i_el)%p%edge_len))then                        
+                elems(i_el)%p%dforce = 0.0_wp 
+                elems(i_el)%p%pres = 0.0_wp
         endif  
       enddo   
     endif 
@@ -1392,6 +1394,7 @@ end if
       precice_convergence = .true.
 #else
 #endif
+
 
     !> Print the results 
     if(time_2_out)  then
