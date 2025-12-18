@@ -159,6 +159,9 @@ use mod_math, only: &
 use mod_wind, only: &
   variable_wind
 
+use mod_info, only: &
+  parse_command_line_arguments
+
 implicit none
 
 !> Run-id
@@ -259,6 +262,8 @@ type(t_octree)                    :: octree
   integer                         :: it_precice = 0
 #endif
 
+!> Print version info or help
+call parse_command_line_arguments('dust')
 
 call printout(nl//'>>>>>> DUST beginning >>>>>>'//nl)
 
