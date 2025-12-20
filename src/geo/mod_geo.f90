@@ -2619,7 +2619,7 @@ subroutine update_geometry(geo, te, t, update_static, time_cycle)
 
           !> Update geometrical data of the elements, after geometry motion
           do ie = 1,size(comp%el)
-            call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver))
+            call comp%el(ie)%calc_geo_data(geo%points(:,comp%el(ie)%i_ver)) 
           enddo
           do ie = 1,size(comp%el_virtual)
             call comp%el_virtual(ie)%calc_geo_data_virtual(geo%points_virtual(:,comp%el_virtual(ie)%i_ver))

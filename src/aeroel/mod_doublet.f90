@@ -132,10 +132,11 @@ subroutine potential_calc_doublet(this, dou, pos)
   ! unit normal
   e3 = this%nor
   ! Control point (Q): distance (normal proj) of the point <pos> from the panel <this>
-  zQ = dot_product((pos - this%cen),e3)
+  zQ = dot_product((pos - this%cen), e3)
 
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
     dou = zQ * this%area / radius**3.0_wp
+    !write(*,*) 'far-field approximation (1)'
   else
     !> initialisation
     dou = 0.0_wp
@@ -169,9 +170,9 @@ subroutine potential_calc_doublet(this, dou, pos)
 
     ! Correct the result to obtain the solid angle (from Gauss-Bonnet theorem)
     !TODO: use "sign" here and check the results
-    if     ( dou .lt. -real(this%n_ver-2,wp)*pi + eps ) then
+    if     ( dou .lt. - real(this%n_ver-2,wp)*pi + eps ) then
       dou = dou + real(this%n_ver-2,wp) * pi
-    elseif ( dou .gt. +real(this%n_ver-2,wp)*pi - eps ) then
+    elseif ( dou .gt. + real(this%n_ver-2,wp)*pi - eps ) then
       dou = dou - real(this%n_ver-2,wp) * pi
     end if
 
@@ -198,7 +199,7 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
   real(wp)                      :: R1 , R2
   real(wp)                      :: radius_v(3)
   real(wp)                      :: radius , rati
-  real(wp)                      :: r_Ran
+  real(wp)                      :: r_Ran, denominator, sigma, n
   integer                       :: i1
   ! WARNING:
   ! to introduce the FLAT-PANEL APPROXIMATION, the projection of the nodes
@@ -208,7 +209,8 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
   v_dou = 0.0_wp
   radius_v = pos - this%cen
   radius   = norm2(radius_v)
-  
+  sigma = 0.01_wp ! TODO: put in sim_param 
+  n = 2.0_wp  
   if ( radius .gt. ff_ratio * maxval(this%edge_len) ) then ! far-field approximation (1)
 
     rati = 3.0_wp * this%area * dot_product(radius_v, this%nor) / radius**5.0_wp
@@ -243,20 +245,24 @@ subroutine velocity_calc_doublet(this, v_dou, pos)
       hi = norm2(hv)
       
       ! === TEST THRESHOLDS ===
-      !> Relative threshold ---
+      !> Relative threshold --- (normal doublet)
       if ( hi .gt. this%edge_len(i1)*r_Rankine ) then
-        v_dou = v_dou + ( (this%edge_len(i1)-ai)/r2 + ai/r1 )/(hi**2.0_wp) * &
+        v_dou = v_dou + ( (this%edge_len(i1)-ai)/R2 + ai/R1 )/(hi**2.0_wp) * &
                         cross(this%edge_uni(:,i1),hv)
       else
-        ! === TEST THRESHOLDS ===
-        !> Relative threshold ---
+      !  ! === TEST THRESHOLDS ===
+      !  !> Relative threshold ---
         if ( ( R1 .gt. this%edge_len(i1)*r_cutoff ) .and. &! avoid singularity
             ( R2 .gt. this%edge_len(i1)*r_cutoff )   ) then
-          r_Ran = r_Rankine * this%edge_len(i1)
-          v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+          !r_Ran = r_Rankine * this%edge_len(i1)
+          !v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+          !    cross(this%edge_uni(:,i1),hv)
+          denominator = (hi**(2.0_wp*n) + sigma*this%edge_len(i1)**(2.0_wp*n))**(1.0_wp/n) 
+          v_dou = v_dou + ((this%edge_len(i1)-ai)/R2 + ai/R1)/(denominator)* &
                           cross(this%edge_uni(:,i1),hv)
         end if
       end if
+      
     end do
   end if
 

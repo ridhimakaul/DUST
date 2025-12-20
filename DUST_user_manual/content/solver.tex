@@ -679,14 +679,14 @@ level parent box.
 
 Degree of the expansions in the multipole method. 
 
-\item \param{dynamic_layers}: \textit{required:} no. \textit{multiple:} no. 
+\item \param{dyn_layers}: \textit{required:} no. \textit{multiple:} no. 
 \textit{default:} False. \textit{type:} logical.
 
 Use dynamic octree layers, i.e. a further division layer in the octree 
 is added every time the time spent in the particle to particle calculations 
 is greater than the one spent in the fast multipole part.
 
-\item \param{nmax_octree_levels}: \textit{required:} yes if \param{dynamic_layers} is True. 
+\item \param{nmax_octree_levels}: \textit{required:} yes if \param{dyn_layers} is True. 
 \textit{multiple:} no. \textit{type:} integer.
 
 Maximum number of divisions allowed during dynamic layers. The number of starting 
@@ -698,7 +698,7 @@ The number of cells in the octree increases really rapidly at each subdivision,
 and after 7 layers it is easy to fill the complete memory just with the pointers 
 necessary to keep the track of the connectivity. 
 
-\item \param{leaves_time_ratio}: \textit{required:} yes if \param{dynamic_layers} is True. 
+\item \param{leaves_time_ratio}: \textit{required:} yes if \param{dyn_layers} is True. 
 \textit{multiple:} no. \textit{type:} real.
 
 Ratio between the time spent in the particle to particle computations in the 

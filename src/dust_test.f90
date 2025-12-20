@@ -66,9 +66,15 @@ use mod_aeroel, only: &
 use mod_vortpart, only: &
   initialize_vortpart
 
+#if defined(USE_CUDA)
 use mod_wake_test, only: &
-  t_wake, update_wake, initialize_wake, &
-  prepare_wake, complete_wake
+  t_wake, update_wake_CPU, update_wake_GPU,  &
+  initialize_wake, prepare_wake, complete_wake
+#else
+use mod_wake_test, only: &
+  t_wake, update_wake_CPU,  &
+  initialize_wake, prepare_wake, complete_wake
+#endif 
 
 use mod_vtk_out, only: &
   vtk_out_bin
@@ -186,7 +192,7 @@ sim_param%part_vol       = particlesMat(:,8)
 if ( sim_param%tend .le. sim_param%t0 ) then
   write(message,*) 'The end time of the simulation',sim_param%tend,'is&
                   & lower or equal to the start time',sim_param%t0,'.&
-                  & Remembver that when restarting without resetting the&
+                  & Remember that when restarting without resetting the&
                   & time the start time is taken from the restart result!'
   call error('dust_test','',message)
 end if
@@ -262,16 +268,23 @@ do while ( ( it .lt. nstep ) )
     !  this means that in the following routines the wake points are already
     !  updated to the next step, so we can immediatelt
     !  add the new particles if needed
-    
     t0 = dust_time()
     if ( mod( it, sim_param%ndt_update_wake ) .eq. 0 ) then     
-      call update_wake(wake, octree)   
-    end if
+#if USE_CUDA       
+      if (.not. sim_param%use_gpu) then
+        call update_wake_CPU(wake, octree)   
+      else
+        call update_wake_GPU(wake, octree)   
+      end if 
+#else
+  call update_wake_CPU(wake, octree)   
+#endif 
+    endif 
     t1 = dust_time()
 
     !> debug message
     if(sim_param%debug_level .ge. 1) then
-      write(message,'(A,F9.3,A)') 'Updated wake in: ' , t1 - t0,' s.'
+      write(message,'(A,F19.8,A)') 'Updated wake in: ' , t1 - t0,' s.'
       call printout(message)
     endif
 

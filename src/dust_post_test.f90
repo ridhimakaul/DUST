@@ -112,6 +112,9 @@ use mod_post_probes_test, only: &
 use mod_post_flowfield_test, only: &
   post_flowfield
 
+use mod_post_diagnostics, only: &
+  post_diagnostics 
+
 implicit none
 
 !Input
@@ -129,6 +132,7 @@ character(len=max_char_len), allocatable  :: var_names(:)
 character(len=max_char_len)               :: lowstr
 character(len=max_char_len)               :: out_frmt
 logical                                   :: average
+logical                                   :: use_gpu 
 
 call printout(nl//'>>>>>> DUST POSTPROCESSOR beginning >>>>>>'//nl)
 call initialize_hdf5()
@@ -153,9 +157,8 @@ basename = getstr(prms,'basename')
 data_basename = getstr(prms,'data_basename')
 
 sim_param%RankineRad = getreal(prms, 'rankine_rad')
-sim_param%VortexRad = getreal(prms, 'vortex_rad')
+sim_param%VortexRad  = getreal(prms, 'vortex_rad')
 sim_param%CutoffRad  = getreal(prms, 'cutoff_rad')
-
 
 n_analyses = countoption(prms,'analysis')
 
@@ -200,8 +203,11 @@ do ia = 1, n_analyses
     case('flow_field')
       call post_flowfield( sbprms , basename , data_basename , an_name , ia , &
                           out_frmt , an_start , an_end , an_step, average)
-                          
+    case('diagnostics')
+      call post_diagnostics( sbprms , basename , data_basename , an_name , ia , &
+                          out_frmt , an_start , an_end , an_step, average)
     case default
+
 
       call error('dust_post','','Unknown type of analysis: '//trim(an_type))
   end select

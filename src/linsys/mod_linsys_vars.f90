@@ -74,7 +74,8 @@ type :: t_linsys
 
   !> Linear system matrix, will include Morino-kutta effect
   real(wp), allocatable :: A(:,:)
-
+  !> Linear system matrix, will include Morino-kutta effect (only static part)
+  real(wp), allocatable :: A_static(:,:) 
   !> Linear system matrix, will not include Morino-kutta effect
   real(wp), allocatable :: A_wake_free(:,:)
 
@@ -97,7 +98,8 @@ type :: t_linsys
   !! The contributions from surface panels that do not actually move can be
   !! calculated just once, than multiplied for the freestream velocity and
   !! finally the contribution of the moving panels is added
-  real(wp), allocatable :: b_static(:,:)
+  real(wp), allocatable :: b_static(:,:) 
+  real(wp), allocatable :: b_moving(:,:) 
   !> static part for integral equation (for pressure integral equation)
   real(wp), allocatable :: b_static_pres(:,:) ! not strictly required
   ! OSS -> b_static_pres = b_static(1:idSurfPan_static , 1:idSurfPan_static )

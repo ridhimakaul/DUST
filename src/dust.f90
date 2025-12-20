@@ -83,10 +83,17 @@ use mod_vortlatt, only: &
 use mod_stripe, only: &
   t_stripe
 
+#if defined(USE_CUDA)
+use mod_liftlin, only: &
+  update_liftlin, t_liftlin_p, &
+  build_ll_kernel, &
+  solve_liftlin, solve_liftlin_GPU
+#else 
 use mod_liftlin, only: &
   update_liftlin, t_liftlin_p, &
   build_ll_kernel, &
   solve_liftlin
+#endif
 
 use mod_actuatordisk, only: &
   update_actdisk
@@ -106,9 +113,15 @@ use mod_c81, only: &
 use mod_linsys_vars, only: &
   t_linsys
 
+#if defined(USE_CUDA)
+use mod_linsys, only: &
+  initialize_linsys, assemble_linsys, assemble_linsys_GPU, solve_linsys, destroy_linsys, &
+  factorize_kutta, dump_linsys 
+#else 
 use mod_linsys, only: &
   initialize_linsys, assemble_linsys, solve_linsys, destroy_linsys, &
   factorize_kutta, dump_linsys 
+#endif 
 
 use mod_pressure_equation, only: &
   dump_linsys_pres, press_normvel_der, initialize_pressure_sys, &
@@ -322,7 +335,7 @@ call initialize_surfpan()
 if ( sim_param%tend .le. sim_param%t0 ) then
   write(message,*) 'The end time of the simulation',sim_param%tend,'is&
                   & lower or equal to the start time',sim_param%t0,'.&
-                  & Remembver that when restarting without resetting the&
+                  & Remember that when restarting without resetting the&
                   & time the start time is taken from the restart result!'
   call error('dust','',message)
 end if
@@ -565,6 +578,13 @@ it = 1
 #endif
 
     sim_param%time_old = sim_param%time
+    ! vel
+    if (sim_param%time_varying_u_inf) then
+      do i = 1, 3
+        call linear_interp(sim_param%u_inf_comps(i,:), sim_param%u_inf_time, &
+                            time , sim_param%u_inf(i)) 
+      end do
+    endif 
 
     if(sim_param%debug_level .ge. 1) then
       write(message,'(A,I5,A,I5,A,F9.4)') nl//'--> Step ',it,' of ', &
@@ -707,8 +727,15 @@ it = 1
     !>-------------- Assemble the system ------
     t0 = dust_time()
     sel = size(elems) ! total number of elements
-    call assemble_linsys(linsys, geo, elems, elems_expl, wake)
-    !call assemble_pressure_sys(linsys, geo, elems, wake)
+#if defined(USE_CUDA)
+    if (sim_param%use_gpu) then
+      call assemble_linsys_GPU(linsys, geo, elems, elems_expl, wake) 
+    else
+      call assemble_linsys(linsys, geo, elems, elems_expl, wake)
+    endif 
+#else
+  call assemble_linsys(linsys, geo, elems, elems_expl, wake)
+#endif 
     t1 = dust_time()
     
     if(sim_param%debug_level .ge. 1) then
@@ -763,8 +790,19 @@ if (sim_param%debug_level .ge. 20 .and. time_2_debug_out) &
           elems_ll(i_el)%p%Gamma_old = elems_ll(i_el)%p%mag
         enddo
       endif
-      call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+#if defined(USE_CUDA)
+      if (sim_param%use_gpu) then 
+        call solve_liftlin_GPU(elems_ll, elems_tot, elems, elems_ad,    &
+              (/ wake%pan_p, wake%rin_p/), wake%part_p, wake%end_vorts, & 
+              wake%n_prt, wake%nmax_prt, airfoil_data, it)
+      else 
+        call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
               (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
+      endif 
+#else
+  call solve_liftlin(elems_ll, elems_tot, elems , elems_ad , &
+                    (/ wake%pan_p, wake%rin_p/), wake%vort_p, airfoil_data, it)
+#endif
   else
     call error('dust','dust',' Wrong string for LLsolver. &
           &This parameter should have been set equal to "GammaMethod" (default) &

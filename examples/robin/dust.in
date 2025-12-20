@@ -23,7 +23,7 @@ reference_file = ./References.in
 
 ! Model parameters ---------------------
 vortex_rad = 0.03
-fmm = T
+fmm = F
 vortstretch = T
 diffusion = T
 penetration_avoidance = T

@@ -1,5 +1,6 @@
 *.swp
 *.o
+*.so
 *.mod
 src/general/mod_version.f90
 *.asv
@@ -38,6 +39,7 @@ CMakeFiles/
 *.nc
 *.out 
 *.avi 
+*.ncu-reps
 __pycache__
 precice-profiling
 !doc/DUST_user_manual.pdf

@@ -43,6 +43,7 @@
 !!          Federico Fonte
 !!          Davide Montagnani
 !!          Matteo Tugnoli
+!!          Alessandro Cocco 
 !!=========================================================================
 
 !> Module containing the subroutines to perform flowfield visualizations
@@ -56,7 +57,7 @@ use mod_sim_param, only: &
   sim_param
 
 use mod_handling, only: &
-  error, warning, printout
+  error, warning, printout, dust_time
 
 use mod_geometry, only: &
   t_geo, t_geo_component, destroy_elements
@@ -102,6 +103,15 @@ use mod_aeroel, only: &
 
 use mod_surfpan, only: &
   t_surfpan
+
+use iso_c_binding, only: &
+  c_intptr_t, c_float, c_int, c_ptr, c_sizeof, c_loc
+
+#if defined (USE_CUDA)
+use mod_cudainterface, only: &
+  cuda_stream_create, cuda_stream_synchronize, cuda_stream_destroy, &
+  async_memcpy, alloc_dev_ptr, cuda_free, cuda_update_vel_async 
+#endif
 
 implicit none
 
@@ -173,8 +183,8 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
 
   integer                                                  :: ip , ipp, ic , ie , i1 , it, itave, nelems_comp
   
-  logical                                                  :: ex
-  real(wp)                                                 :: dummy 
+  logical                                                  :: ex, use_gpu 
+  real(wp)                                                 :: dummy, t0, t1
 
   character(len=max_char_len)                              :: str_a, var_name
   character(len=max_char_len)                              :: filename
@@ -183,6 +193,8 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   write(msg,'(A,I0,A)') nl//'++++++++++ Analysis: ',ia,' flowfield'//nl
   call printout(trim(msg))
 
+  use_gpu    = getlogical(sbprms, 'gpu')
+  
   ! Select all the components
   !   components_names is allocated in load_components_postpro()
   !   and deallocated in dust_post at the end of each analysis
@@ -376,9 +388,7 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
       end do
       !$omp end parallel do
     end do
-    
-    
-    
+
     if (probe_p) then ! load also previous timestep for unsteady contribution
       ! Open the result file ----------------------
       write(filename,'(A,I4.4,A)') trim(data_basename)// &
@@ -415,102 +425,28 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
       
     end if
 
-  !> Compute fields to be plotted +++++++++++++++++++++++++++++
-!$omp parallel do collapse(3) private(iz,iy,ix,vel_probe, pres_probe, vort_probe, &
-                                      !$omp ic, ie, v, ipp, pot_probe, pot_probe_old, phi)
-    ! Loop over the nodes of the box
-    do iz = 1 , size(zbox)  ! z-coord
-      do iy = 1 , size(ybox)  ! y-coord
-        do ix = 1 , size(xbox)  ! x-coord
-
-          ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
-
-          if ( probe_vel .or. probe_p ) then
-
-            ! Compute velocity
-            vel_probe = 0.0_wp ; pres_probe = 0.0_wp ; vort_probe = 0.0_wp ; pot_probe = 0.0_wp; pot_probe_old = 0.0_wp
-            ! body
-            do ic = 1,size(comps) ! Loop on components
-              do ie = 1 , size( comps(ic)%el ) ! Loop on elems of the comp
-                call comps(ic)%el(ie)%compute_vel( (/xbox(ix), ybox(iy), zbox(iz)/), v)
-                vel_probe = vel_probe + v
-              end do
-            end do
-
-            !> wake
-            do ie = 1, size(wake_elems)
-              call wake_elems(ie)%p%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
-              vel_probe = vel_probe + v
-            enddo
-
-            !> + u_inf
-            vel_probe = vel_probe*one_4pi + variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
-          end if
-
-          if ( probe_vel ) then
-            vars(1:3,ipp) = vel_probe
-          end if
-
-          if ( probe_p ) then
-            ! Bernoulli equation
-            ! rho * dphi/dt + P + 0.5*rho*V^2 = P_infty + 0.5*rho*V_infty^2
-
-            !WIND TODO
-            
-            ! compute current phi
-            do ic = 1,size(comps)
-              do ie = 1 , size( comps(ic)%el )
-                call comps(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                pot_probe = pot_probe + phi
-              end do
-            end do
-            
-            do ie = 1, size(wake_elems)
-              select type(el => wake_elems(ie)%p)
-                class is (c_pot_elem)
-                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                  pot_probe = pot_probe + phi
-              end select  
-            enddo
-          
-            ! compute previous phi
-            do ic = 1,size(comps_old)
-              do ie = 1 , size( comps_old(ic)%el )
-                call comps_old(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                pot_probe_old = pot_probe_old + phi
-              end do
-            end do
-            
-            do ie = 1, size(wake_elems_old)
-              select type(el => wake_elems_old(ie)%p)
-                class is (c_pot_elem)
-                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
-                  pot_probe_old = pot_probe_old + phi
-              end select  
-            enddo
-            
-            pres_probe = P_inf + 0.5_wp*rho*norm2(u_inf)**2 - 0.5_wp*rho*norm2(vel_probe)**2-&
-                  & rho*(pot_probe-pot_probe_old)/(t-t_old)
-                  
-            if (probe_cp) then ! output pressure coefficient
-              if (norm2(u_inf) .gt. 1e-6_wp) then
-                vars(i_var_v+1,ipp) = (pres_probe - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
-              else ! todo add u_ref
-                call error(this_mod_name,this_sub_name,'Pressure coefficient requested, but u_inf =0')
-              end if
-            else ! output pressure
-              vars(i_var_v+1,ipp) = pres_probe
-            end if  
-          end if
-
-          if ( probe_vort ) then
-            !TODO: add vorticity output
-            ! ...
-          end if
-        end do  ! x-coord
-      end do  ! y-coord
-    end do  ! z-coord
-!$omp end parallel do
+    !> Compute fields to be plotted +++++++++++++++++++++++++++++
+    t0 = dust_time() 
+#if defined(USE_CUDA)
+    if (use_gpu) then 
+      call compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wake, &
+                                xbox, ybox, zbox, t, t_old,                         &
+                                probe_vel, probe_p, probe_cp, probe_vort,           &
+                                vars)
+    else
+      call compute_velocity_CPU(comps, comps_old, wake_elems, wake_elems_old,  &
+                                xbox, ybox, zbox, t, t_old,                    &
+                                probe_vel, probe_p, probe_cp, probe_vort,      &
+                                vars)
+    end if
+#else
+    call compute_velocity_CPU(comps, comps_old, wake_elems, wake_elems_old,  &
+                                xbox, ybox, zbox, t, t_old,                    &
+                                probe_vel, probe_p, probe_cp, probe_vort,      &
+                                vars)
+#endif  
+    t1 = dust_time() 
+    write(*,'(A,F6.2,A)') 'Time to compute velocity field: ', t1-t0, ' s' 
 
     !> Output or average +++++++++++++++++++++++++++++++++++++++++++++++++
     if (average) then
@@ -630,6 +566,416 @@ subroutine post_flowfield( sbprms, basename, data_basename, an_name, ia, &
   call printout(trim(msg))
 
 end subroutine post_flowfield
+
+subroutine compute_velocity_CPU(comps, comps_old, wake_elems, wake_elems_old, &
+                                xbox, ybox, zbox, t, t_old,                    &
+                                probe_vel, probe_p, probe_cp, probe_vort,     &
+                                vars) 
+  type(t_geo_component),  intent(inout) :: comps(:), comps_old(:)
+  type(t_elem_p),         intent(in) :: wake_elems(:), wake_elems_old(:)
+  real(wp),               intent(in) :: xbox(:), ybox(:), zbox(:)
+  real(wp),               intent(in) :: t, t_old
+  logical,                intent(in) :: probe_vel, probe_p, probe_cp, probe_vort
+  real(wp),              intent(out) :: vars(:,:)
+
+  integer :: iz, iy, ix, ipp, ie, i_var_v, ic
+  real(wp) :: dummy
+  real(wp) :: vel_probe(3), pres_probe, vort_probe, pot_probe, pot_probe_old, v(3), phi
+  real(wp) :: u_inf(3), P_inf, rho 
+  character(len=*), parameter        :: this_sub_name = 'compute_velocity_CPU'
+  
+  u_inf = sim_param%u_inf
+  P_inf = sim_param%P_inf
+  rho = sim_param%rho_inf
+
+!$omp parallel do collapse(3) private(iz,iy,ix,vel_probe, pres_probe, vort_probe, &
+                                      !$omp ic, ie, v, ipp, pot_probe, pot_probe_old, phi)
+    ! Loop over the nodes of the box
+    do iz = 1 , size(zbox)  ! z-coord
+      do iy = 1 , size(ybox)  ! y-coord
+        do ix = 1 , size(xbox)  ! x-coord
+
+          ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+
+          if ( probe_vel .or. probe_p ) then
+
+            ! Compute velocity
+            vel_probe = 0.0_wp ; pres_probe = 0.0_wp ; vort_probe = 0.0_wp ; pot_probe = 0.0_wp; pot_probe_old = 0.0_wp
+            ! body
+            do ic = 1,size(comps) ! Loop on components
+              do ie = 1 , size( comps(ic)%el ) ! Loop on elems of the comp
+                call comps(ic)%el(ie)%compute_vel( (/xbox(ix), ybox(iy), zbox(iz)/), v)
+                vel_probe = vel_probe + v
+              end do
+            end do
+
+            !> wake
+            do ie = 1, size(wake_elems)
+              call wake_elems(ie)%p%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
+              vel_probe = vel_probe + v
+            enddo
+            u_inf = variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t) 
+            !> + u_inf
+            vel_probe = vel_probe*one_4pi + u_inf 
+          end if
+
+          if ( probe_vel ) then
+            vars(1:3,ipp) = vel_probe
+          end if
+
+          if ( probe_p ) then
+            ! Bernoulli equation
+            ! rho * dphi/dt + P + 0.5*rho*V^2 = P_infty + 0.5*rho*V_infty^2
+
+            !WIND TODO
+            
+            ! compute current phi
+            do ic = 1,size(comps)
+              do ie = 1 , size( comps(ic)%el )
+                call comps(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                pot_probe = pot_probe + phi
+              end do
+            end do
+            
+            do ie = 1, size(wake_elems)
+              select type(el => wake_elems(ie)%p)
+                class is (c_pot_elem)
+                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                  pot_probe = pot_probe + phi
+              end select  
+            enddo
+          
+            ! compute previous phi
+            do ic = 1,size(comps_old)
+              do ie = 1 , size( comps_old(ic)%el )
+                call comps_old(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                pot_probe_old = pot_probe_old + phi
+              end do
+            end do
+            
+            do ie = 1, size(wake_elems_old)
+              select type(el => wake_elems_old(ie)%p)
+                class is (c_pot_elem)
+                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                  pot_probe_old = pot_probe_old + phi
+              end select  
+            enddo
+            
+            pres_probe = P_inf + 0.5_wp*rho*norm2(u_inf)**2 - 0.5_wp*rho*norm2(vel_probe)**2-&
+                  & rho*(pot_probe-pot_probe_old)/(t-t_old)
+                  
+            if (probe_cp) then ! output pressure coefficient
+              if (norm2(u_inf) .gt. 1e-6_wp) then
+                vars(i_var_v+1,ipp) = (pres_probe - P_inf)/(0.5_wp*rho*norm2(u_inf)**2)
+              else ! todo add u_ref
+                !call error(this_mod_name,this_sub_name,'Pressure coefficient requested, but u_inf =0')
+              end if
+            else ! output pressure
+              vars(i_var_v + 1, ipp) = pres_probe
+            end if  
+          end if
+
+          if ( probe_vort ) then
+            !TODO: add vorticity output
+            ! ...
+          end if
+        end do  ! x-coord
+      end do  ! y-coord
+    end do  ! z-coord
+!$omp end parallel do
+end subroutine compute_velocity_CPU
+
+
+subroutine compute_velocity_GPU(comps, comps_old, wake_elems, wake_elems_old, wake, &
+                                xbox, ybox, zbox, t, t_old,                    &
+                                probe_vel, probe_p, probe_cp, probe_vort,     &
+                                vars) 
+  type(t_geo_component),  intent(inout) :: comps(:), comps_old(:)
+  type(t_elem_p),         intent(in) :: wake_elems(:), wake_elems_old(:)
+  type(t_wake),           intent(in) :: wake
+  real(wp),               intent(in) :: xbox(:), ybox(:), zbox(:)
+  real(wp),               intent(in) :: t, t_old 
+  logical,                intent(in) :: probe_vel, probe_p, probe_cp, probe_vort
+  real(wp),              intent(out) :: vars(:,:)
+  real(wp),  allocatable             :: delta_pot_probe(:)
+  integer(c_int)              :: n_prt, n_box, max_prt
+  real(wp)                    :: dummy
+  real(wp)                    :: t0, t1
+  !> host array  
+  integer(c_int), allocatable, target :: id_part(:)
+  real(c_float),  allocatable, target :: cen(:), box_pos(:) 
+  real(c_float),  allocatable, target :: dir(:), mag(:), rVortex(:)
+  real(c_float),  allocatable, target :: vel_part(:) 
+  !> host pointers
+  type(c_ptr)                         :: h_id_part_prt
+  type(c_ptr)                         :: h_cen_prt, h_box_pos_prt 
+  type(c_ptr)                         :: h_dir_prt, h_mag_prt, h_rVortex_prt
+  type(c_ptr)                         :: h_vel_part_prt
+  !> device pointers 
+  type(c_ptr)                         :: d_id_part
+  type(c_ptr)                         :: d_cen, d_box_pos 
+  type(c_ptr)                         :: d_dir, d_mag, d_rVortex
+  type(c_ptr)                         :: d_vel_part 
+  !> cuda stream
+  integer(c_intptr_t)  :: stream 
+  integer(c_int)  :: ierr 
+  
+  integer  :: iz, iy, ix, ipp, ie, i_var_v, ip, ic, iw 
+  real(wp) :: vel_pot(3),  vel_probe(3)
+  real(wp) :: pres_probe, vort_probe, pot_probe, pot_probe_old, v(3), phi
+  real(wp) :: P_inf, rho, u_inf(3), q_dyn
+  character(len=*), parameter        :: this_sub_name = 'compute_velocity_GPU' 
+
+  u_inf = sim_param%u_inf
+  P_inf = sim_param%P_inf
+  rho = sim_param%rho_inf
+  
+  n_prt = wake%n_prt
+  n_box = size(xbox)*size(ybox)*size(zbox)  
+  max_prt = n_prt 
+
+  ! Allocate the arrays 
+  allocate(id_part(n_prt));    id_part  = 0
+  allocate(cen(3*n_prt));      cen      = 0.0_wp
+  allocate(dir(3*n_prt));      dir      = 0.0_wp
+  allocate(mag(n_prt));        mag      = 0.0_wp
+  allocate(rVortex(n_prt));    rVortex  = 0.0_wp 
+  allocate(box_pos(3*n_box));  box_pos  = 0.0_wp 
+  allocate(vel_part(3*n_box)); vel_part = 0.0_wp 
+  allocate(delta_pot_probe(n_box)); delta_pot_probe = 0.0_wp 
+  
+  !> Fill the arrays (particle)
+  do ip = 1, n_prt
+    id_part(ip)       = ip 
+    cen((ip-1)*3 + 1) = real(wake%part_p(ip)%p%cen(1),   kind=4)   
+    cen((ip-1)*3 + 2) = real(wake%part_p(ip)%p%cen(2),   kind=4)   
+    cen((ip-1)*3 + 3) = real(wake%part_p(ip)%p%cen(3),   kind=4)   
+    dir((ip-1)*3 + 1) = real(wake%part_p(ip)%p%dir(1),   kind=4)   
+    dir((ip-1)*3 + 2) = real(wake%part_p(ip)%p%dir(2),   kind=4)   
+    dir((ip-1)*3 + 3) = real(wake%part_p(ip)%p%dir(3),   kind=4)   
+    rVortex(ip)       = real(wake%part_p(ip)%p%r_Vortex, kind=4) 
+    mag(ip)           = real(wake%part_p(ip)%p%mag,      kind=4)  
+  end do    
+
+  !> Fill the box_pos array
+  do iz = 1, size(zbox)  ! z-coord
+    do iy = 1, size(ybox)  ! y-coord
+      do ix = 1, size(xbox)  ! x-coord
+        ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+        box_pos((ipp-1)*3 + 1) = xbox(ix)
+        box_pos((ipp-1)*3 + 2) = ybox(iy)
+        box_pos((ipp-1)*3 + 3) = zbox(iz)
+      end do
+    end do
+  end do 
+
+#if defined(USE_CUDA)
+
+  !> Allocate the arrays on the device
+  call alloc_dev_ptr(d_id_part,  int(n_prt,    c_intptr_t), c_sizeof(int(c_int)),    ierr) 
+  call alloc_dev_ptr(d_cen,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_dir,      int(3*n_prt,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_mag,      int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_rVortex,  int(n_prt,    c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  call alloc_dev_ptr(d_box_pos,  int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr)
+  call alloc_dev_ptr(d_vel_part, int(3*n_box,  c_intptr_t), c_sizeof(real(c_float)), ierr) 
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'alloc_dev_ptr failed')
+    return
+  end if
+  
+  !> Obtain the host pointers
+  h_id_part_prt = c_loc(id_part) 
+  h_cen_prt     = c_loc(cen)
+  h_dir_prt     = c_loc(dir)
+  h_mag_prt     = c_loc(mag)
+  h_rVortex_prt = c_loc(rVortex) 
+  h_box_pos_prt = c_loc(box_pos) 
+  h_vel_part_prt= c_loc(vel_part)
+
+  !> Create a CUDA stream
+  ierr = cuda_stream_create(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamCreate failed')
+    return
+  end if 
+
+  !> Copy the arrays to the GPU memory
+  call async_memcpy(d_id_part, h_id_part_prt, int(n_prt, c_intptr_t),    c_sizeof(int(c_int)),   1, stream, ierr) 
+  call async_memcpy(d_cen,     h_cen_prt,     int(3*n_prt, c_intptr_t), c_sizeof(real(c_float)), 1, stream, ierr) 
+  call async_memcpy(d_dir,     h_dir_prt,     int(3*n_prt, c_intptr_t), c_sizeof(real(c_float)), 1, stream, ierr) 
+  call async_memcpy(d_mag,     h_mag_prt,     int(n_prt, c_intptr_t),   c_sizeof(real(c_float)), 1, stream, ierr)
+  call async_memcpy(d_rVortex, h_rVortex_prt, int(n_prt, c_intptr_t),   c_sizeof(real(c_float)), 1, stream, ierr) 
+  call async_memcpy(d_box_pos, h_box_pos_prt, int(3*n_box, c_intptr_t), c_sizeof(real(c_float)), 1, stream, ierr) 
+
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if
+
+  !> Call the GPU function to obtain the velocity induced by particles 
+  call cuda_update_vel_async(n_prt, max_prt, n_box, d_id_part,      &
+                            d_cen, d_box_pos, d_dir, d_mag, d_rVortex,    &  
+                            d_vel_part, stream)   
+  
+
+  !$omp parallel do collapse(3) private(iz,iy,ix, ipp, ic, ie, ip, iw, vel_pot, u_inf, &
+                                      !$omp vel_probe, pres_probe, vort_probe, &
+                                      !$omp v, pot_probe, pot_probe_old, phi)
+    ! Loop over the nodes of the box
+    do iz = 1 , size(zbox)  ! z-coord
+      do iy = 1 , size(ybox)  ! y-coord
+        do ix = 1 , size(xbox)  ! x-coord
+          ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+  
+          !> Compute velocity due to potential components 
+          vel_pot = 0.0_wp
+
+          !> body
+          do ic = 1,size(comps) ! Loop on components
+            do ie = 1 , size(comps(ic)%el) ! Loop on elems of the comp
+              call comps(ic)%el(ie)%compute_vel( (/xbox(ix), ybox(iy), zbox(iz)/), v)
+              vel_pot = vel_pot + v
+            end do
+          end do
+  
+          !> wake panels 
+          do ip = 1, wake%pan_wake_len
+            do iw = 1, wake%n_pan_stripes
+              call wake%wake_panels(iw,ip)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
+              vel_pot = vel_pot + v
+            enddo 
+          enddo 
+          
+          !> wake endvorts
+          do ie = 1, size(wake%end_vorts) 
+            call wake%end_vorts(ie)%compute_vel((/ xbox(ix), ybox(iy), zbox(iz)/), v)
+            vel_pot = vel_pot + v
+          enddo
+        
+          vel_pot = vel_pot * one_4pi
+          
+          if ( probe_vel ) then
+            vars(1:3, ipp) = vel_pot 
+          end if 
+  
+          if ( probe_p ) then
+
+            ! compute current phi
+            do ic = 1,size(comps)
+              do ie = 1 , size( comps(ic)%el )
+                call comps(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                pot_probe = pot_probe + phi
+              end do
+            end do
+            
+            do ie = 1, size(wake_elems)
+              select type(el => wake_elems(ie)%p)
+                class is (c_pot_elem)
+                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                  pot_probe = pot_probe + phi
+              end select  
+            enddo
+          
+            ! compute previous phi
+            do ic = 1,size(comps_old)
+              do ie = 1, size( comps_old(ic)%el )
+                call comps_old(ic)%el(ie)%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                pot_probe_old = pot_probe_old + phi
+              end do
+            end do
+            
+            do ie = 1, size(wake_elems_old)
+              select type(el => wake_elems_old(ie)%p)
+                class is (c_pot_elem)
+                  call el%compute_pot(phi, dummy, (/xbox(ix), ybox(iy), zbox(iz)/), 1, 2)
+                  pot_probe_old = pot_probe_old + phi
+              end select  
+            enddo
+
+            delta_pot_probe(ipp) = pot_probe - pot_probe_old  
+          end if
+        enddo 
+      enddo
+    enddo
+  !$omp end parallel do  
+  
+  ierr = cuda_stream_synchronize(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamSynchronize failed')
+    return
+  end if
+  
+  !> Copy the results back to the host
+  call async_memcpy(h_vel_part_prt, d_vel_part, int(3*n_box, c_intptr_t), c_sizeof(real(c_float)), 2, stream, ierr)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'async_memcpy failed')
+    return
+  end if 
+
+  !> clean up
+  ierr = cuda_free(d_id_part)
+  ierr = cuda_free(d_cen)
+  ierr = cuda_free(d_dir)
+  ierr = cuda_free(d_mag)
+  ierr = cuda_free(d_rVortex)
+  ierr = cuda_free(d_box_pos)
+  ierr = cuda_free(d_vel_part) 
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaFree failed')
+    return
+  end if
+
+  ! Destroy the CUDA stream
+  ierr = cuda_stream_destroy(stream)
+  if (ierr .ne. 0) then
+    call error('compute_velocity_GPU', 'cudaStreamDestroy failed')
+    return
+  end if
+
+  !> sum velocity of the particle with the potential velocity u_psi + u_pot + u_inf
+  !$omp parallel do collapse(3) private(iz,iy,ix, ipp, pres_probe, u_inf, q_dyn)  
+  do iz = 1 , size(zbox)  ! z-coord
+    do iy = 1 , size(ybox)  ! y-coord
+      do ix = 1 , size(xbox)  ! x-coord
+        !> get index
+        ipp = ix + (iy-1)*size(xbox) + (iz-1)*size(xbox)*size(ybox)
+        !> get u_inf
+        u_inf = variable_wind((/ xbox(ix) , ybox(iy) , zbox(iz) /), t)
+        !> dynamic pressure
+        q_dyn = 0.5_wp*rho*norm2(u_inf)**2 
+
+        !> sum the velocity of the particle with the potential velocity u_psi + u_pot + u_inf 
+        vars(1:3, ipp) = vars(1:3, ipp) + vel_part((ipp-1)*3 + 1 : ipp*3) + u_inf 
+
+        if (probe_p) then 
+          ! Bernoulli equation
+          ! rho * dphi/dt + P + 0.5*rho*V^2 = P_infty + 0.5*rho*V_infty^2 => 
+          ! P = P_infty + q_dyn - 0.5*rho*norm2(V)^2 - rho*dphi/dt 
+          pres_probe = P_inf + q_dyn - 0.5_wp*rho*norm2(vars(1:3, ipp))**2 - &
+                              & rho*(delta_pot_probe(ipp))/(t-t_old)
+          if (probe_cp) then
+            if (norm2(u_inf) .gt. 1e-6_wp) then
+              vars(i_var_v+1, ipp) = (pres_probe - P_inf)/q_dyn
+            else 
+              call error(this_mod_name, this_sub_name,'Pressure coefficient requested, but u_inf =0')
+            end if
+          else 
+            vars(i_var_v + 1, ipp) = pres_probe
+          end if 
+        endif 
+      end do
+    end do
+  end do
+  !$omp end parallel do
+  
+  !> Deallocate the arrays
+  deallocate(id_part, cen, dir, mag, rVortex, box_pos, vel_part, delta_pot_probe) 
+  
+#endif 
+
+endsubroutine compute_velocity_GPU
+
 
 ! ----------------------------------------------------------------------
 

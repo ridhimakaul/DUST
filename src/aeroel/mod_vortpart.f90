@@ -43,9 +43,10 @@
 !!          Federico Fonte
 !!          Davide Montagnani
 !!          Matteo Tugnoli
+!!          Alessandro Cocco 
 !!=========================================================================
 
-!> Module containing the specific subroutines for a single vortex line
+!> Module containing the specific subroutines for a single vortex particle
 module mod_vortpart
 
 use mod_param, only: &
@@ -73,6 +74,9 @@ use mod_c81, only: &
 use mod_aeroel, only: &
   c_elem, c_pot_elem, c_vort_elem, c_impl_elem, c_expl_elem, &
   t_elem_p, t_pot_elem_p, t_vort_elem_p, t_impl_elem_p, t_expl_elem_p
+
+use iso_c_binding, only: &
+  c_float
 !----------------------------------------------------------------------
 
 implicit none
@@ -85,14 +89,13 @@ public :: t_vortpart, t_vortpart_p, initialize_vortpart
 type, extends(c_vort_elem) :: t_vortpart
   !> Orientation of the vorticity vector
   real(wp) :: dir(3)
+  
   real(wp) :: vel(3)
   real(wp) :: cen_prev(3)
   real(wp) :: dir_prev(3)
   real(wp) :: mag_prev(3)
   real(wp) :: vel_prev(3) 
-  real(wp) :: vel_old(3)
   real(wp) :: stretch(3)
-  real(wp) :: stretch_old(3)
   real(wp) :: stretch_prev(3) 
   real(wp) :: stretch_alone(3) 
   logical  :: free=.true.
@@ -103,6 +106,7 @@ type, extends(c_vort_elem) :: t_vortpart
   real(wp) :: r_cutoff
   real(wp) :: vol
   real(wp) :: parent_id
+  integer  :: id
   logical  :: initial_layer=.false.
 contains
 
@@ -111,8 +115,12 @@ contains
   procedure, pass(this) :: compute_stretch    => compute_stretch_vortpart
   procedure, pass(this) :: compute_rotu       => compute_rotu_vortpart
   procedure, pass(this) :: compute_diffusion  => compute_diffusion_vortpart
-  procedure, pass(this) :: calc_geo_data      => calc_geo_data_vortpart
   procedure, pass(this) :: compute_quantities => compute_quantities_vortpart 
+  procedure, pass(this) :: compute_impulse    => compute_impulse
+  procedure, pass(this) :: compute_energy     => compute_energy
+  procedure, pass(this) :: compute_energy_self=> compute_energy_self
+  procedure, pass(this) :: compute_enstropy   => compute_enstropy 
+  procedure, pass(this) :: calc_geo_data      => calc_geo_data_vortpart
 
 end type
 
@@ -195,7 +203,6 @@ subroutine compute_stretch_vortpart (this, pos, alpha, r_Vortex_p, stretch)
 
   dist = pos-this%cen
   distn = norm2(dist)
-  r_ave = (this%r_Vortex + r_Vortex_p)*0.5_wp
 
   !transpose, generic
   vecprod = cross(alpha, this%dir*this%mag)
@@ -223,13 +230,40 @@ subroutine compute_rotu_vortpart (this, pos, alpha, r_Vortex_p, rotu)
 
   dist = pos-this%cen
   distn = norm2(dist)
-  r_ave = (this%r_Vortex + r_Vortex_p)*0.5_wp
 
   !generic
   call kernel_coeffs(this%r_Vortex, distn, c, d)
   rotu = -2.0_wp * c * this%dir*this%mag + d * cross(dist, cross(dist, this%dir*this%mag))
 
 end subroutine compute_rotu_vortpart
+
+
+!> compute quantities of particle (when stretching, divfilter are enabled) 
+subroutine compute_quantities_vortpart (this, pos, alpha, r_Vortex_p, vel, stretch, rotu) 
+  class(t_vortpart), intent(in) :: this
+  real(wp), intent(in)  :: pos(:)
+  real(wp), intent(in)  :: alpha(3)
+  real(wp), intent(in)  :: r_Vortex_p ! vortex rad of the particle p (induced on)
+  
+  real(wp), intent(out) :: vel(3)
+  real(wp), intent(out) :: stretch(3)
+  real(wp), intent(out) :: rotu(3) 
+  real(wp) :: dist(3), distn, c, d, vecprod(3) 
+
+  !> calc kernel coeffs (compute only once) 
+  dist = pos-this%cen
+  distn = norm2(dist) 
+  call kernel_coeffs(this%r_Vortex, distn, c, d)  
+
+  !> compute velocity
+  vel = c * cross(dist, this%dir)*this%mag 
+  !> compute stretching 
+  vecprod = cross(alpha, this%dir*this%mag) 
+  stretch = -( c * vecprod + d * dist * dot_product(dist,vecprod) ) 
+  !> compute rotu 
+  rotu = -2.0_wp * c * this%dir*this%mag + d * cross(dist, cross(dist, this%dir*this%mag)) 
+  
+end subroutine compute_quantities_vortpart
 
 !----------------------------------------------------------------------
 !> Compute kernel derivatives coefficients
@@ -282,33 +316,6 @@ subroutine kernel_coeffs(r_vort, rr, c, d)
 end subroutine
 
 
-!> compute quantities of particle (when stretching, divfilter are enabled) 
-subroutine compute_quantities_vortpart (this, pos, alpha, r_Vortex_p, vel, stretch, rotu) 
-  class(t_vortpart), intent(in) :: this
-  real(wp), intent(in)  :: pos(:)
-  real(wp), intent(in)  :: alpha(3)
-  real(wp), intent(in)  :: r_Vortex_p ! vortex rad of the particle p (induced on)
-  
-  real(wp), intent(out) :: vel(3)
-  real(wp), intent(out) :: stretch(3)
-  real(wp), intent(out) :: rotu(3) 
-  real(wp) :: dist(3), distn, c, d, r_ave, vecprod(3) 
-
-  !> calc kernel coeffs (compute only once) 
-  dist = pos-this%cen
-  distn = norm2(dist) 
-  r_ave = (this%r_Vortex + r_Vortex_p)*0.5_wp
-  call kernel_coeffs(this%r_Vortex, distn, c, d)  
-
-  !> compute velocity
-  vel = c * cross(dist, this%dir)*this%mag 
-  !> compute stretching 
-  vecprod = cross(alpha, this%dir*this%mag) 
-  stretch = -( c * vecprod + d * dist * sum(dist*vecprod) ) 
-  !> compute rotu 
-  rotu = -2.0_wp * c * this%dir*this%mag + d * cross(dist, cross(dist, this%dir*this%mag)) 
-
-end subroutine compute_quantities_vortpart
 !----------------------------------------------------------------------
 !> Compute the vorticity diffusion induced by a vortex particle
 !! in a prescribed position with a prescribed vorticity (i.e. another particle)
@@ -318,14 +325,14 @@ subroutine compute_diffusion_vortpart (this, pos, alpha, r_Vortex_p, volp, diff)
   real(wp), intent(in)          :: pos(:)
   real(wp), intent(in)          :: alpha(3)
   real(wp), intent(in)          :: r_Vortex_p ! vortex rad of the particle p (induced on)
-  real(wp), intent(out)         :: diff(3)
-  real(wp)                      :: dist(3), distn
   real(wp), intent(in)          :: volp
-  real(wp)                      :: volq
-  logical                       :: condition 
-  dist = pos-this%cen
-  distn = norm2(dist)
+  real(wp), intent(out)         :: diff(3)
 
+  real(wp)                      :: dist(3), distn
+  real(wp)                      :: volq
+  
+  dist = pos - this%cen
+  distn = norm2(dist)
   volq = this%vol
   
   !> check singularities (vorticities on the pair of particles are zero) 
@@ -335,19 +342,8 @@ subroutine compute_diffusion_vortpart (this, pos, alpha, r_Vortex_p, volp, diff)
   !else 
   !  diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn,this%r_Vortex) 
   !endif 
-  diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn,this%r_Vortex) 
-  !> debug 
-  !write(*,*) 'condition', condition
-  !write(*,*) 'diff', diff
-  !write(*,*) 'volp', volp
-  !write(*,*) 'volq', volq
-  !write(*,*) 'alpha', alpha
-  !write(*,*) 'this%dir*this%mag', this%dir*this%mag
-  !write(*,*) 'etaeps', etaeps(distn,this%r_Vortex) 
-  !write(*,*) 'distn', distn
-  !write(*,*) 'this%r_Vortex', this%r_Vortex
-  !write(*,*) 'dist', dist 
-  !write(*,*) 'pos', pos   
+
+  diff = 1.0_wp/(this%r_Vortex**2.0_wp)*(volp*this%dir*this%mag - volq*alpha)*etaeps(distn, this%r_Vortex) 
 
 end subroutine compute_diffusion_vortpart
 
@@ -370,6 +366,92 @@ function etaeps(dist, eps) result(eta)
   eta = eta/(eps**3.0_wp)
 
 end function etaeps
+
+!----------------------------------------------------------------------
+subroutine compute_impulse(this, impulse)
+  class(t_vortpart), intent(in) :: this
+  real(wp), intent(out) :: impulse(3)
+
+  real(wp) :: alpha(3) 
+
+  alpha = this%dir*this%mag
+  impulse = 0.5_wp * cross(this%cen, alpha)  
+
+end subroutine compute_impulse 
+
+!---------------------------------------------------------------------- 
+subroutine compute_energy(this, pos, mag_p, dir_p, energy) 
+  class(t_vortpart), intent(in) :: this
+  real(wp), intent(in)  :: pos(3)
+  real(wp), intent(in)  :: mag_p
+  real(wp), intent(in)  :: dir_p(3)
+  real(wp), intent(out) :: energy 
+
+  real(wp) :: dist(3), distn, rho, alpha_p(3), alpha_q(3)
+  real(wp) :: dot_alpha, dot_alpha_p, dot_alpha_q  
+
+  dist = pos - this%cen
+  distn = norm2(dist)
+  rho = distn/this%r_Vortex   
+  alpha_p = dir_p*mag_p
+  alpha_q = this%dir*this%mag 
+
+  dot_alpha =   dot_product(alpha_p, alpha_q)
+  dot_alpha_p = dot_product(dist, alpha_p)
+  dot_alpha_q = dot_product(dist, alpha_q) 
+  
+  energy = (1.0_wp/(16.0_wp*pi))*(1.0_wp/distn)*(                   &
+            2*rho/(rho**2.0_wp + 1.0_wp)**(0.5_wp) * dot_alpha  + &
+            rho**3.0_wp/(rho**2.0_wp + 1.0_wp)**(1.5_wp)*         &
+            ((dot_alpha_p*dot_alpha_q)/distn**2.0_wp - dot_alpha) &
+            )
+  
+end subroutine compute_energy 
+
+subroutine compute_energy_self(this, energy) 
+  class(t_vortpart), intent(in) :: this
+  real(wp),         intent(out) :: energy 
+
+  real(wp) :: alpha(3), dot_alpha 
+
+  alpha = this%dir*this%mag 
+  dot_alpha = dot_product(alpha, alpha) 
+
+  energy = (1.0_wp/(16.0_wp*pi))*dot_alpha/this%r_Vortex  
+
+end subroutine compute_energy_self 
+
+subroutine compute_enstropy(this, pos, mag_p, dir_p, enstropy)
+  class(t_vortpart), intent(in) :: this
+  real(wp), intent(in)  :: pos(3)
+  real(wp), intent(in)  :: mag_p
+  real(wp), intent(in)  :: dir_p(3)
+  real(wp), intent(out) :: enstropy 
+
+  real(wp) :: dist(3), distn, rho, alpha_p(3), alpha_q(3) 
+  real(wp) :: dot_alpha, dot_alpha_p, dot_alpha_q 
+  real(wp) :: denominator_1, numerator_1, denominator_2, numerator_2 
+
+  dist = pos-this%cen 
+  distn = norm2(dist) 
+  alpha_p = dir_p*mag_p 
+  alpha_q = this%dir*this%mag 
+  
+  dot_alpha = dot_product(alpha_p, alpha_q) 
+  dot_alpha_p = dot_product(dist, alpha_p) 
+  dot_alpha_q = dot_product(dist, alpha_q) 
+
+  denominator_1 = (distn**2.0_wp + this%r_Vortex**2.0_wp)**3.5_wp 
+  denominator_2 = (distn**2.0_wp + this%r_Vortex**2.0_wp)**4.5_wp 
+
+  numerator_1 = 10.0_wp*this%r_Vortex**4.0_wp + 3.5_wp*(this%r_Vortex*distn)**2.0_wp + distn**4.0_wp
+  numerator_2 = 7.0_wp*this%r_Vortex**4.0_wp + 9.0_wp*(this%r_Vortex*distn)**2.0_wp + 2.0_wp*distn**4.0_wp
+
+  enstropy =  (1.0_wp/(4.0_wp*pi)) * ((numerator_1/denominator_1)*dot_alpha          -  &
+                            1.5_wp*(numerator_2/denominator_2)*dot_alpha_p*dot_alpha_q)  
+
+end subroutine compute_enstropy
+
 !----------------------------------------------------------------------
 subroutine calc_geo_data_vortpart(this, vert)
   class(t_vortpart), intent(inout) :: this

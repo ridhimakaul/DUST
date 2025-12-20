@@ -77,7 +77,6 @@ use mod_tecplot_out, only: &
 use mod_vtk_out_test, only: &
   vtk_out_viz
 
-
 use mod_vtk_utils, only: &
   t_output_var, add_output_var, copy_output_vars, clear_output_vars
 
@@ -184,7 +183,7 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
   ires = 0
   do it = an_start, an_end, an_step
 
-    ires = ires+1
+    ires = ires + 1
 
     ! Open the file
     write(filename_in,'(A,I4.4,A)') trim(data_basename)//'_res_',it,'.h5'
@@ -215,22 +214,22 @@ subroutine post_viz( sbprms , basename , data_basename , an_name , ia , &
       if(out_vort) then
         call add_output_var(out_vars_vp(i_var), vpvort, &
                 'Singularity_Intensity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_turbvisc) then
         call add_output_var(out_vars_vp(i_var), vpturbvisc, &
                 'Turbulent_Viscosity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_vort_vec) then
         call add_output_var(out_vars_vp(i_var), vpvort_v, &
                 'Vorticity',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif
       if(out_vrad) then
         call add_output_var(out_vars_vp(i_var), v_rad, &
                 'VortexRad',.false.)
-        i_var = i_var +1
+        i_var = i_var + 1
       endif 
       
       !Output the results (with wake)

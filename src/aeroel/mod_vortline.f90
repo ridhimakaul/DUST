@@ -120,7 +120,7 @@ end subroutine initialize_vortline
 !! WARNING: the velocity calculated, to be consistent with the formulation of
 !! the equations is multiplied by 4*pi, to obtain the actual velocity the
 !! result of the present subroutine MUST be DIVIDED by 4*pi
-subroutine compute_vel_vortline (this, pos, vel)
+subroutine compute_vel_vortline (this, pos, vel) ! DUST version 
   class(t_vortline), intent(in) :: this
   real(wp), intent(in) :: pos(:)
   real(wp), intent(out) :: vel(3)
@@ -129,11 +129,11 @@ subroutine compute_vel_vortline (this, pos, vel)
   real(wp) :: av(3) , hv(3)
   real(wp) :: ai    , hi
   real(wp) :: R1 , R2
-  real(wp) :: r_Ran
+  real(wp) :: r_Ran, denominator, sigma, n 
 
-  !TODO: add far field approximations
-  !radius_v = pos-this%cen
-  !radius   = norm2(radius_v)
+  sigma = 0.01_wp ! TODO: put in sim_param
+  n = 2.0_wp 
+  !TODO: add far field approximations 
   if(associated(this%mag)) then
 
     ! use this%ver instead of its projection this%verp
@@ -143,19 +143,26 @@ subroutine compute_vel_vortline (this, pos, vel)
     R2 = norm2(pos-this%ver(:,2))
     hv = av - ai*this%edge_uni(:)
     hi = norm2(hv)
+
+    !denominator = (hi**(2.0_wp*n) + sigma*this%edge_len**(2.0_wp*n))**(1.0_wp/n) 
     if ( hi .gt. this%edge_len*r_Rankine ) then
       ! (a/r+(s-a)/r)/h
+      !vdou = ( (this%edge_len-ai)/r2 + ai/r1 )/denominator * &
+      !                cross(this%edge_uni(:),hv)
       vdou = ( (this%edge_len-ai)/r2 + ai/r1 )/(hi**2.0_wp) * &
                       cross(this%edge_uni(:),hv)
     else
 !     ! (a/r+(s-a)/r)* h/r_Rankine^2.
       if ((R1 .gt. this%edge_len*r_cutoff) .and. &! avoid singularity
           (R2 .gt. this%edge_len*r_cutoff)) then
-        r_Ran = r_Rankine * this%edge_len
-        vdou = ((this%edge_len-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
-                         cross(this%edge_uni(:),hv)
-     else
-      vdou = 0.0_wp
+        !r_Ran = r_Rankine * this%edge_len
+        !vdou = ((this%edge_len-ai)/R2 + ai/R1)/(r_Ran**2.0_wp)* &
+        !                cross(this%edge_uni(:),hv)
+        denominator = (hi**(2.0_wp*n) + sigma*this%edge_len**(2.0_wp*n))**(1.0_wp/n) 
+        vdou = ((this%edge_len-ai)/R2 + ai/R1)/denominator* &
+                        cross(this%edge_uni(:),hv)
+      else
+        vdou = 0.0_wp
       end if
     end if
     vel = vdou*this%mag
@@ -233,12 +240,10 @@ end subroutine compute_grad_vortline
 !----------------------------------------------------------------------
 
 subroutine calc_geo_data_vortline(this, vert)
- class(t_vortline), intent(inout) :: this
- real(wp), intent(in) :: vert(:,:)
-
+  class(t_vortline), intent(inout) :: this
+  real(wp), intent(in) :: vert(:,:)
 
   this%ver = vert
-
 
   ! center, for lines  is the mid-point
   this%cen =  sum ( this%ver(:,1:2),2 ) / 2.0_wp

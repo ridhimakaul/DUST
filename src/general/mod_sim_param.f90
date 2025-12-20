@@ -250,7 +250,8 @@ type t_sim_param
   !> Use AVL expression for inviscid load computation ( ~ VL )
   logical  :: llLoadsAVL
 
-  
+  ! GPU parameters
+  logical :: use_gpu 
   !FMM parameters
   !> Employing the FMM method
   logical :: use_fmm
@@ -426,7 +427,8 @@ subroutine create_param_main(prms)
   call prms%CreateRealOption('rho_inf', "free stream density", '1.225')   
   call prms%CreateRealOption('a_inf', "Speed of sound", '340.0')        ! m/s   for dimensional sim
   call prms%CreateRealOption('mu_inf', "Dynamic viscosity", '0.000018') ! kg/ms
-
+  !> GPU options 
+  call prms%CreateLogicalOption('gpu','Employ GPU','F')
   !> Wake 
   call prms%CreateIntOption('n_wake_panels', 'number of wake panels','1')
   call prms%CreateIntOption('n_wake_particles', 'number of wake particles', '10000')
@@ -533,7 +535,7 @@ subroutine create_param_main(prms)
   call prms%CreateIntArrayOption('n_box','number of boxes in each direction')
   call prms%CreateRealArrayOption( 'octree_origin', "rigid wake velocity" )
   call prms%CreateIntOption('n_octree_levels','number of octree levels')
-  call prms%CreateIntOption('min_octree_part','minimum number of octree particles')
+  call prms%CreateIntOption('min_octree_part','minimum number of octree particles', '1')
   call prms%CreateIntOption('multipole_degree','multipole expansion degree')
   call prms%CreateLogicalOption('dyn_layers','Use dynamic layers','F')
   call prms%CreateIntOption('nmax_octree_levels','maximum number of octree levels')
@@ -658,6 +660,7 @@ subroutine create_param_post(prms, sbprms, bxprms)
   call sbprms%CreateStringOption('file','File containing the coordinates of the probes',&
                                 multiple=.true.)
   ! flow field output --------
+  call sbprms%CreateLogicalOption('gpu', 'Use GPU for the computation of the flow field', 'F') 
   call sbprms%CreateIntArrayOption( 'n_xyz','number of points per coordinate',&
                                 multiple=.true.)
   call sbprms%CreateRealArrayOption('min_xyz','lower bounds of the box',&
@@ -758,7 +761,8 @@ subroutine create_param_test_particle(prms)
         "Radius coefficient of vortex core, for particles", '1.0') ! default is ON
   call prms%CreateRealOption('cutoff_rad', &
         "Radius of complete cutoff  for vortex induction near core", '0.001')
-
+  !> GPU options 
+  call prms%CreateLogicalOption('gpu','Employ GPU','F')
   !> Octree and multipole data 
   call prms%CreateLogicalOption('fmm','Employ fast multipole method?','T')
   call prms%CreateLogicalOption('fmm_panels','Employ fast multipole method &
@@ -767,7 +771,7 @@ subroutine create_param_test_particle(prms)
   call prms%CreateIntArrayOption('n_box','number of boxes in each direction')
   call prms%CreateRealArrayOption( 'octree_origin', "rigid wake velocity" )
   call prms%CreateIntOption('n_octree_levels','number of octree levels')
-  call prms%CreateIntOption('min_octree_part','minimum number of octree particles')
+  call prms%CreateIntOption('min_octree_part','minimum number of octree particles', '1')
   call prms%CreateIntOption('multipole_degree','multipole expansion degree')
   call prms%CreateLogicalOption('dyn_layers','Use dynamic layers','F')
   call prms%CreateIntOption('nmax_octree_levels','maximum number of octree levels')
@@ -839,7 +843,8 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
 
   sim_param%nu_inf              = sim_param%mu_inf/sim_param%rho_inf
   sim_param%u_inf               = getrealarray(prms, 'u_inf', 3)
-  
+  !> GPU
+  sim_param%use_gpu              = getlogical(prms, 'gpu') 
   !> Check on reference velocity
   if ( countoption(prms,'u_ref') .gt. 0 ) then
     sim_param%u_ref = getreal(prms, 'u_ref')
@@ -1073,7 +1078,6 @@ subroutine init_sim_param(sim_param, prms, nout, output_start)
     
     sim_param%u_inf_time  = sim_param%u_inf_mat(:,1)
     sim_param%u_inf_comps = transpose(sim_param%u_inf_mat(:,2:4))
-
   elseif (sim_param%non_uniform_u_inf) then
     if ( countoption(prms,'u_inf_file') .eq. 0 ) then
       call error(this_mod_name, this_sub_name, 'Non-uniform u_inf file .dat not defined')
@@ -1312,7 +1316,8 @@ subroutine init_sim_param_particle(sim_param, prms, nout, output_start)
     sim_param%f                   = getreal(prms, 'f')
     sim_param%g                   = getreal(prms, 'g')
   endif
-
+  !> GPU
+  sim_param%use_gpu              = getlogical(prms, 'gpu') 
   !> Octree and FMM parameters
   sim_param%use_fmm                       = getlogical(prms, 'fmm')
 

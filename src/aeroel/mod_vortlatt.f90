@@ -53,7 +53,7 @@
 module mod_vortlatt
 
 use mod_handling, only: &
-  internal_error
+  internal_error, error
 
 use mod_doublet, only: &
   potential_calc_doublet , &
@@ -83,7 +83,6 @@ use mod_c81, only: &
 use mod_vortpart, only: &
   t_vortpart_p
 
-
 use mod_wind, only: &
   variable_wind
 !----------------------------------------------------------------------
@@ -110,7 +109,8 @@ type, extends(c_impl_elem) :: t_vortlatt
   !TODO: consider applying the correct element pointer here
   contains
 
-  procedure, pass(this) :: build_row                => build_row_vortlatt
+  procedure, pass(this) :: build_row_A              => build_row_A_vortlatt
+  procedure, pass(this) :: build_row_b              => build_row_b_vortlatt
   procedure, pass(this) :: build_row_static         => build_row_static_vortlatt
   procedure, pass(this) :: add_wake                 => add_wake_vortlatt
   procedure, pass(this) :: add_expl                 => add_expl_vortlatt
@@ -142,7 +142,31 @@ contains
 !! Only the dynamic part of the linear system is actually built here:
 !! the rest of the system was already built in the \ref build_row_static
 !! subroutine.
-subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
+subroutine build_row_A_vortlatt(this, elems, linsys, ie, ista, iend)
+  class(t_vortlatt), intent(inout) :: this
+  type(t_impl_elem_p), intent(in)  :: elems(:)
+  type(t_linsys), intent(inout)    :: linsys
+  integer, intent(in)              :: ie
+  integer, intent(in)              :: ista, iend
+
+  integer :: j1
+  real(wp) :: b1, wind(3)
+
+  ! ista and iend will be the end of the unknowns vector, containing
+  ! the moving elements
+  do j1 = ista , iend
+    call elems(j1)%p%compute_psi( linsys%A(ie,j1), linsys%b_moving(ie,j1),  &
+                                  this%cen, this%nor, ie, j1 )
+  end do
+  
+end subroutine build_row_A_vortlatt
+
+!> Build a row of the linear system for a vortex ring
+!!
+!! Only the dynamic part of the linear system is actually built here:
+!! the rest of the system was already built in the \ref build_row_static
+!! subroutine.
+subroutine build_row_b_vortlatt(this, elems, linsys, ie, ista, iend)
   class(t_vortlatt), intent(inout) :: this
   type(t_impl_elem_p), intent(in)  :: elems(:)
   type(t_linsys), intent(inout)    :: linsys
@@ -157,41 +181,34 @@ subroutine build_row_vortlatt(this, elems, linsys, ie, ista, iend)
   
   linsys%b(ie) = 0.0_wp
 
-    do j1 = 1,ista-1
-
-      wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-      linsys%b(ie) = linsys%b(ie) +  &
-          linsys%b_static(ie,j1) *sum(elems(j1)%p%nor*(-wind-elems(j1)%p%uvort))
-    
-    enddo
+  do j1 = 1,ista-1
+    wind = variable_wind(elems(j1)%p%cen, sim_param%time)
+    linsys%b(ie) = linsys%b(ie) + linsys%b_static(ie,j1) * &
+                  dot_product(elems(j1)%p%nor, (-wind - elems(j1)%p%uvort))
+  enddo
 
   ! ista and iend will be the end of the unknowns vector, containing
   ! the moving elements
   do j1 = ista , iend
 
-    call elems(j1)%p%compute_psi( linsys%A(ie,j1), b1,  &
-                                  this%cen, this%nor, ie, j1 )
-
+    wind = variable_wind(elems(j1)%p%cen, sim_param%time)
     if (ie .eq. j1) then
       
       !> Diagonal, we are certainly employing vortrin, enforce the b.c. on ie
-      wind = variable_wind(elems(ie)%p%cen, sim_param%time)
-      linsys%b(ie) = linsys%b(ie) + &
-                b1*sum(elems(ie)%p%nor*(elems(ie)%p%ub-wind-elems(j1)%p%uvort))
+      linsys%b(ie) = linsys%b(ie) + linsys%b_moving(ie,j1) * &
+                    dot_product(elems(ie)%p%nor, (elems(ie)%p%ub - wind - elems(j1)%p%uvort))
     
     else
 
       !> off-diagonal: if it is a vortrin b1 is zero, if it is a surfpan
       !  enforce the boundary condition on it (j1)
-      wind = variable_wind(elems(j1)%p%cen, sim_param%time)
-      linsys%b(ie) = linsys%b(ie) + &
-                b1*sum(elems(j1)%p%nor*(elems(j1)%p%ub-wind-elems(j1)%p%uvort))
+      linsys%b(ie) = linsys%b(ie) + linsys%b_moving(ie, j1) * &
+                    dot_product(elems(j1)%p%nor, (elems(j1)%p%ub - wind - elems(j1)%p%uvort))
 
     endif
-
   end do
-
-end subroutine build_row_vortlatt
+  
+end subroutine build_row_b_vortlatt
 
 !----------------------------------------------------------------------
 
@@ -218,23 +235,17 @@ subroutine build_row_static_vortlatt(this, elems, expl_elems, linsys, &
   !> Cycle just all the static elements, ista and iend will be the beginning of
   !  the result vector. Then save the rhs in b_static
   do j1 = ista , iend
-
-    call elems(j1)%p%compute_psi( linsys%A(ie,j1), b1,  &
+    call elems(j1)%p%compute_psi( linsys%A(ie,j1), linsys%b_static(ie,j1),  &
                                   this%cen, this%nor, ie, j1 )
-
-    linsys%b_static(ie,j1) = b1
-
   end do
 
   !> Now build the static contribution from the lifting line elements
   do j1 = 1,linsys%nstatic_expl
-
     call expl_elems(j1)%p%compute_psi( linsys%L_static(ie,j1), b1,  &
                                   this%cen, this%nor,  1, 2 )
-
   enddo
-  !The rest of the dynamic part will be completed during the first
-  ! iteration of the assempling
+  ! The rest of the dynamic part will be completed during the first
+  ! iteration of the assembling
 
 end subroutine build_row_static_vortlatt
 
@@ -265,7 +276,6 @@ subroutine add_expl_vortlatt(this, expl_elems, linsys, &
   do j1 = ista, iend
 
     call expl_elems(j1)%p%compute_psi( a, b, this%cen, this%nor, 1, 2 )
-
 
     linsys%b(ie) = linsys%b(ie) - a*expl_elems(j1)%p%mag
 
@@ -387,7 +397,7 @@ subroutine compute_psi_vortlatt(this, A, b, pos, nor, i, j )
 
   call velocity_calc_doublet(this, vdou, pos)
 
-  A = sum(vdou * nor)
+  A = dot_product(vdou, nor)
 
   ! b = ... (from boundary conditions)
   !TODO: consider moving this outside
@@ -530,10 +540,15 @@ subroutine compute_dforce_jukowski_vortlatt(this, correction)
   gam = cross ( this%vel_ctr_pt, this%edge_vec(:,1) )
   i_stripe = size(this%stripe_elem)
   if (correction) then 
+    if (mach .gt. 1.0_wp) then 
+      call error('compute_dforce_jukowski_vortlatt', this_mod_name, &
+                          'mach number greater than 1.0')
+    endif 
     !> apply the prantdl glauert correction (for non corrected vl)
     if ( i_stripe .gt. 1 ) then
       this%dforce = sim_param%rho_inf * gam &
-                  * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )  / sqrt(1 - mach**2)
+                  * ( this%mag - this%stripe_elem(i_stripe-1)%p%mag )  / sqrt(1 - mach**2) 
+                  
     else
       this%dforce = sim_param%rho_inf * gam * this%mag / sqrt(1 - mach**2)
     end if
@@ -553,8 +568,6 @@ subroutine compute_dforce_jukowski_vortlatt(this, correction)
 
 
 end subroutine compute_dforce_jukowski_vortlatt
-
-
 
 
 !----------------------------------------------------------------------
@@ -589,7 +602,7 @@ subroutine get_vel_ctr_pt_vortlatt(this, elems, wake_elems, vort_elems)
     this%vel_ctr_pt = this%vel_ctr_pt + v
   enddo
 
-  do j = 1,size(vort_elems) ! wake vorticity elements 
+  do j = 1,size(vort_elems) ! wake vorticity elements (particles and end_vort)
     call vort_elems(j)%p%compute_vel(x0, v)
     this%vel_ctr_pt = this%vel_ctr_pt + v
   enddo
@@ -619,7 +632,7 @@ subroutine calc_geo_data_vortlatt(this, vert)
 
   this%ver = vert
   nsides = this%n_ver
-  this%cen =  sum ( this%ver,2 ) / real(nsides,wp)
+  this%cen =  sum ( this%ver, 2 ) / real(nsides,wp)
 
   ! unit normal and area
   if ( nsides .eq. 4 ) then
@@ -644,7 +657,6 @@ subroutine calc_geo_data_vortlatt(this, vert)
   
   ! local tangent unit vector as in PANAIR
   tanl = 0.5_wp * ( this%ver(:,nsides) + this%ver(:,1) ) - this%cen
-
   this%tang(:,1) = tanl / norm2(tanl)
   this%tang(:,2) = cross( this%nor, this%tang(:,1)  )
 
